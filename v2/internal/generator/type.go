@@ -1,0 +1,473 @@
+package generator
+
+import (
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+
+	"dario.cat/mergo"
+	"github.com/dave/jennifer/jen"
+	"github.com/getkin/kin-openapi/openapi3"
+	"github.com/mikekonan/go-oas3/v2/internal/configurator"
+)
+
+const (
+	goType              = "x-go-type"
+	goMapType           = "x-go-map-type"
+	goTypeStringParse   = "x-go-type-string-parse"
+	goPointer           = "x-go-pointer"
+	goRegex             = "x-go-regex"
+	goStringTrimmable   = "x-go-string-trimmable"
+	goOmitempty         = "x-go-omitempty"
+	goSkipValidation    = "x-go-skip-validation"
+	goSkipSecurityCheck = "x-go-skip-security-check"
+	goGenerics          = "x-go-generics"
+)
+
+// isSchemaType safely checks if schema type matches the given type string.
+// Handles nil Type pointer (returns false if nil).
+func isSchemaType(t *openapi3.Types, typ string) bool {
+	return t != nil && t.Is(typ)
+}
+
+// parseExtensionString parses an extension value as a string.
+// Handles both json.RawMessage (old kin-openapi) and native string (new kin-openapi).
+func parseExtensionString(ext any) string {
+	switch v := ext.(type) {
+	case json.RawMessage:
+		var s string
+		if err := json.Unmarshal(v, &s); err != nil {
+			panic(err)
+		}
+		return s
+	case string:
+		return v
+	default:
+		panic(fmt.Sprintf("unexpected extension type for string value: %T", ext))
+	}
+}
+
+// parseExtensionBool parses an extension value as a bool.
+// Handles both json.RawMessage (old kin-openapi) and native bool (new kin-openapi).
+func parseExtensionBool(ext any) bool {
+	switch v := ext.(type) {
+	case json.RawMessage:
+		var b bool
+		if err := json.Unmarshal(v, &b); err != nil {
+			panic(err)
+		}
+		return b
+	case bool:
+		return v
+	default:
+		panic(fmt.Sprintf("unexpected extension type for bool value: %T", ext))
+	}
+}
+
+type Type struct {
+	normalizer *Normalizer
+	config     *configurator.Config
+}
+
+func (typ *Type) fillJsonTag(into *jen.Statement, schemaRef *openapi3.SchemaRef, name string) {
+	tag := formatTagName(name)
+	// Check for x-go-omitempty in SchemaRef.Extensions (for $ref with extensions)
+	// or in Schema.Extensions (for inline schemas)
+	if typ.getXGoOmitemptyFromSchemaRef(schemaRef) {
+		tag += ",omitempty"
+	}
+	into.Tag(map[string]string{"json": tag})
+}
+
+// getXGoOmitemptyFromSchemaRef checks for x-go-omitempty extension in both
+// SchemaRef.Extensions (for $ref with sibling extensions) and Schema.Extensions.
+func (typ *Type) getXGoOmitemptyFromSchemaRef(schemaRef *openapi3.SchemaRef) bool {
+	// First check SchemaRef.Extensions (for extensions placed alongside $ref)
+	if len(schemaRef.Extensions) > 0 && schemaRef.Extensions[goOmitempty] != nil {
+		return parseExtensionBool(schemaRef.Extensions[goOmitempty])
+	}
+	// Fallback to Schema.Extensions (for inline schemas)
+	if schemaRef.Value != nil {
+		return typ.getXGoOmitempty(schemaRef.Value)
+	}
+	return false
+}
+
+func (typ *Type) fillAdditionalProperties(into *jen.Statement, schema *openapi3.Schema) {
+	// Sort property names to ensure deterministic ordering
+	var propNames []string
+	for propName := range schema.Properties {
+		propNames = append(propNames, propName)
+	}
+	slices.Sort(propNames)
+
+	for _, propName := range propNames {
+		propSchema := schema.Properties[propName]
+		fieldName := typ.normalizer.normalize(propName)
+		field := jen.Id(fieldName)
+
+		typ.fillGoType(field, "", fieldName, propSchema, false, false)
+		typ.fillJsonTag(field, propSchema, propName)
+		into.Line().Add(field)
+	}
+}
+
+func (typ *Type) fillGoType(into *jen.Statement, parentTypeName string, typeName string, schemaRef *openapi3.SchemaRef, asPointer bool, needAliasing bool) {
+	if asPointer || typ.getXGoPointer(schemaRef.Value) {
+		into.Op("*")
+	}
+
+	if pkg, typee, ok := typ.getXGoType(schemaRef.Value); ok && schemaRef.Value.AdditionalProperties.Has == nil && schemaRef.Value.AdditionalProperties.Schema == nil {
+		if needAliasing {
+			into.Op("=")
+		}
+
+		if pkg == "" {
+			into.Id(typee)
+			return
+		}
+		into.Qual(pkg, typee)
+		return
+	}
+
+	schema := schemaRef.Value
+
+	if schema.AnyOf != nil || schema.OneOf != nil {
+		into.Interface()
+		return
+	}
+
+	if schemaRef.Ref != "" {
+		into.Qual(typ.config.ComponentsPackage, typ.normalizer.extractNameFromRef(schemaRef.Ref))
+		return
+	}
+
+	if len(schema.AllOf) > 0 {
+		var refSchema *openapi3.SchemaRef
+		var inlineSchemas []*openapi3.SchemaRef
+
+		for _, s := range schema.AllOf {
+			if s.Ref != "" {
+				if refSchema == nil {
+					refSchema = s
+				}
+			} else {
+				inlineSchemas = append(inlineSchemas, s)
+			}
+		}
+
+		if refSchema != nil {
+			typ.fillGoType(into, parentTypeName, typeName, refSchema, false, needAliasing)
+
+			if len(inlineSchemas) > 0 {
+				mergedInline := &openapi3.Schema{}
+				for _, s := range inlineSchemas {
+					if err := mergo.Merge(mergedInline, s.Value, mergo.WithOverride); err != nil {
+						panic(err)
+					}
+				}
+				typ.fillAdditionalProperties(into, mergedInline)
+			}
+
+			return
+		}
+
+		mergedSchema := &openapi3.Schema{}
+		for _, s := range schema.AllOf {
+			if s.Value == nil {
+				continue
+			}
+
+			if err := mergo.Merge(mergedSchema, s.Value, mergo.WithOverride); err != nil {
+				panic(err)
+			}
+		}
+		typ.fillGoType(into, parentTypeName, typeName, &openapi3.SchemaRef{Value: mergedSchema}, false, needAliasing)
+		return
+	}
+
+	if len(schema.Enum) > 0 {
+		into.Qual(typ.config.ComponentsPackage, typeName)
+		return
+	}
+
+	if isSchemaType(schema.Type, "object") {
+		if schemaRef.Ref != "" {
+			typeName := typ.normalizer.normalize(typ.normalizer.extractNameFromRef(schemaRef.Ref))
+			into.Qual(typ.config.ComponentsPackage, typeName)
+			return
+		}
+
+		// Open map only when the spec says so: a typed `additionalProperties`
+		// schema, or `additionalProperties: true`. `additionalProperties:
+		// false` keeps the closed-struct path below — emitting a map for
+		// `false` would silently turn declared-shape objects into open-ended
+		// maps, the opposite of what the spec demands.
+		hasOpenMap := schema.AdditionalProperties.Schema != nil ||
+			(schema.AdditionalProperties.Has != nil && *schema.AdditionalProperties.Has)
+		if hasOpenMap {
+			keyCode := jen.Null()
+
+			keyPkg, keyValue, ok := typ.getXGoType(schemaRef.Value)
+			if ok {
+				if keyPkg == "" {
+					keyCode.Id(keyValue)
+				} else {
+					keyCode.Qual(keyPkg, keyValue)
+				}
+			} else {
+				keyCode.String()
+			}
+
+			into.Map(keyCode)
+
+			// `additionalProperties: true` leaves Schema nil — recursing
+			// into fillGoType with nil NPEs, so emit `interface{}` here.
+			if schema.AdditionalProperties.Schema == nil {
+				into.Interface()
+				return
+			}
+
+			typ.fillGoType(into, parentTypeName, typeName, schema.AdditionalProperties.Schema, false, false)
+
+			return
+		}
+
+		if len(schema.Properties) == 0 {
+			into.Interface()
+			return
+		}
+		return
+	} else if isSchemaType(schema.Type, "array") {
+		if needAliasing {
+			into.Op("=")
+		}
+		into.Index()
+
+		typ.fillGoType(into, parentTypeName, typeName, schema.Items, false, false)
+		return
+	} else if isSchemaType(schema.Type, "integer") {
+		into.Int()
+		return
+	} else if isSchemaType(schema.Type, "number") {
+		into.Float64()
+		return
+	} else if isSchemaType(schema.Type, "boolean") {
+		into.Bool()
+		return
+	} else if isSchemaType(schema.Type, "string") {
+		if needAliasing {
+			into.Op("=")
+		}
+
+		switch schema.Format {
+		case "byte":
+			into.Index().Byte()
+			return
+		case "binary":
+			into.Index().Byte()
+			return
+		case "email":
+			into.String()
+			return
+		case "date":
+			into.String()
+			return
+		case "date-time":
+			into.String()
+			return
+		case "iso4217-currency-code":
+			into.Qual("github.com/mikekonan/go-types/v2/currency", "Code")
+			return
+		case "iso3166-alpha-2":
+			into.Qual("github.com/mikekonan/go-types/v2/country", "Alpha2Code")
+			return
+		case "iso3166-alpha-3":
+			into.Qual("github.com/mikekonan/go-types/v2/country", "Alpha3Code")
+			return
+		case "uuid":
+			into.Qual("github.com/google/uuid", "UUID")
+			return
+		case "json":
+			into.Qual("encoding/json", "RawMessage")
+			return
+		default:
+			into.String()
+			return
+		}
+	}
+
+	into.Interface()
+}
+
+func (typ *Type) hasXGoType(schema *openapi3.Schema) bool {
+	if len(schema.Extensions) > 0 && schema.Extensions[goType] != nil {
+		return true
+	}
+
+	return false
+}
+
+func (typ *Type) hasXGoMapType(schema *openapi3.Schema) bool {
+	if len(schema.Extensions) > 0 && schema.Extensions[goMapType] != nil {
+		return true
+	}
+
+	return false
+}
+
+func (typ *Type) hasXGoPointer(schema *openapi3.Schema) bool {
+	if len(schema.Extensions) > 0 && schema.Extensions[goPointer] != nil {
+		return true
+	}
+
+	return false
+}
+
+func (typ *Type) hasXGoTypeStringParse(schema *openapi3.Schema) bool {
+	if typ.hasXGoType(schema) && schema.Extensions[goTypeStringParse] != nil {
+		return true
+	}
+
+	return false
+}
+
+func (typ *Type) getXGoTypeStringParse(schema *openapi3.Schema) (string, string, bool) {
+	if typ.hasXGoTypeStringParse(schema) {
+		customType := parseExtensionString(schema.Extensions[goTypeStringParse])
+
+		index := strings.LastIndex(customType, ".")
+
+		return customType[:index], customType[index+1:], true
+	}
+
+	return "", "", false
+}
+
+func (typ *Type) getXGoMapType(schema *openapi3.Schema) (keyPkg string, key string, keyIsType bool, valuePkg string, value string, valueIsType bool, isValueArr bool, found bool) {
+	if typ.hasXGoMapType(schema) {
+		customType := parseExtensionString(schema.Extensions[goMapType])
+
+		if strings.HasPrefix(customType, "map[") {
+			keyPkg = customType[4:]
+			keyPkg = keyPkg[:strings.Index(keyPkg, "]")]
+			dotIndex := strings.LastIndex(keyPkg, ".")
+			if dotIndex > 0 {
+				keyIsType = true
+				key = keyPkg[dotIndex+1:]
+				keyPkg = keyPkg[:dotIndex]
+			}
+
+			valuePkg = customType[strings.Index(customType, "]")+1:]
+
+			isValueArr = strings.HasPrefix(valuePkg, "[]")
+			if isValueArr {
+				valuePkg = valuePkg[2:]
+			}
+
+			dotIndex = strings.LastIndex(valuePkg, ".")
+			if dotIndex > 0 {
+				valueIsType = true
+				value = valuePkg[dotIndex+1:]
+				valuePkg = valuePkg[:dotIndex]
+			}
+
+			found = true
+		}
+	}
+
+	return
+}
+
+func (typ *Type) hasXGoSkipValidation(schema *openapi3.Schema) bool {
+	return schema != nil && len(schema.Extensions) > 0 && schema.Extensions[goSkipValidation] != nil
+}
+
+func (typ *Type) getXGoSkipValidation(schema *openapi3.Schema) bool {
+	var value = false
+
+	if typ.hasXGoSkipValidation(schema) {
+		value = parseExtensionBool(schema.Extensions[goSkipValidation])
+	}
+
+	return value
+}
+
+func (typ *Type) getXGoType(schema *openapi3.Schema) (string, string, bool) {
+	if typ.hasXGoType(schema) {
+		customType := parseExtensionString(schema.Extensions[goType])
+
+		index := strings.LastIndex(customType, ".")
+		if index == -1 {
+			return "", customType, true
+		}
+
+		return customType[:index], customType[index+1:], true
+	}
+
+	return "", "", false
+}
+
+func (typ *Type) getXGoPointer(schema *openapi3.Schema) bool {
+	var value = false
+
+	if typ.hasXGoPointer(schema) {
+		value = parseExtensionBool(schema.Extensions[goPointer])
+	}
+
+	return value
+}
+
+func (typ *Type) hasXGoOmitempty(schema *openapi3.Schema) bool {
+	if len(schema.Extensions) > 0 && schema.Extensions[goOmitempty] != nil {
+		return true
+	}
+
+	return false
+}
+
+func (typ *Type) getXGoOmitempty(schema *openapi3.Schema) bool {
+	var value = false
+
+	if typ.hasXGoOmitempty(schema) {
+		value = parseExtensionBool(schema.Extensions[goOmitempty])
+	}
+
+	return value
+}
+
+func (typ *Type) isCustomType(schema *openapi3.Schema) bool {
+	return isSchemaType(schema.Type, "string") && (schema.Format != "" || typ.hasXGoTypeStringParse(schema))
+}
+
+func (typ *Type) hasXGoSkipSecurityCheck(operation *openapi3.Operation) bool {
+	return operation != nil && len(operation.Extensions) > 0 && operation.Extensions[goSkipSecurityCheck] != nil
+}
+
+func (typ *Type) getXGoSkipSecurityCheck(operation *openapi3.Operation) bool {
+	var value = false
+
+	if typ.hasXGoSkipSecurityCheck(operation) {
+		switch v := operation.Extensions[goSkipSecurityCheck].(type) {
+		case json.RawMessage:
+			if err := json.Unmarshal(v, &value); err != nil {
+				panic(err)
+			}
+		case bool:
+			value = v
+		default:
+			panic(fmt.Sprintf("unexpected type for %s extension: %T", goSkipSecurityCheck, v))
+		}
+	}
+
+	return value
+}
+
+func formatTagName(name string) string {
+	if name == strings.ToUpper(name) {
+		return strings.ToLower(name)
+	}
+
+	return strings.ToLower(name[:1]) + name[1:]
+}
