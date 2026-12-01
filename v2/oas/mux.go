@@ -1,0 +1,419 @@
+package oas
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"encoding/xml"
+	"errors"
+	"fmt"
+	"io"
+	"mime"
+	"net/http"
+)
+
+// Router is where the mux registers its handlers. chi.Router implements it.
+type Router interface {
+	Method(method string, pattern string, h http.Handler)
+}
+
+// PathFunc reads a path parameter from a request, such as chi.URLParam.
+type PathFunc func(r *http.Request, name string) string
+
+// Operation describes one operation of the spec. The generator writes one
+// per operation; observers and wrappers read it.
+type Operation struct {
+	Name    string
+	Method  string
+	Pattern string
+	Tags    []string
+	// ContentType is the content type of the request body, or "".
+	ContentType string
+	// Security lists the requirement branches: any branch passes when all
+	// of its schemes pass.
+	Security          [][]SecurityScheme
+	SkipSecurityCheck bool
+	// NoContent is true when no response of the operation declares a body.
+	// The body of such a response is never written.
+	NoContent bool
+}
+
+// Option configures a Mux.
+type Option func(m *Mux)
+
+// Mux collects the operations of a generated package and registers them on
+// a Router when Done is called.
+type Mux struct {
+	router    Router
+	path      PathFunc
+	observers []Observer
+	wraps     []func(op Operation, next http.Handler) http.Handler
+	routeBy   func(op Operation) Router
+	buffer    bool
+	schemes   map[SecurityScheme]scheme
+	routes    []*route
+	errs      []error
+}
+
+type route struct {
+	op       Operation
+	branches [][]scheme
+	serve    func(w http.ResponseWriter, r *http.Request, rt *route)
+}
+
+// call is the state of one request.
+type call struct {
+	ctx context.Context
+	r   *http.Request
+	op  *Operation
+	obs []Observer
+}
+
+var errNilResponse = errors.New("service returned a nil response")
+
+// NewMux starts a mux on r. path reads path parameters.
+func NewMux(r Router, path PathFunc, opts ...Option) *Mux {
+	m := &Mux{router: r, path: path, schemes: map[SecurityScheme]scheme{}}
+	for _, opt := range opts {
+		opt(m)
+	}
+
+	return m
+}
+
+// Observe sends every event of every operation to the observers. Nil
+// observers are skipped.
+func Observe(observers ...Observer) Option {
+	return func(m *Mux) {
+		for _, o := range observers {
+			if o != nil {
+				m.observers = append(m.observers, o)
+			}
+		}
+	}
+}
+
+// Wrap puts middleware around the handler of every operation. The first
+// Wrap is the outermost.
+func Wrap(wrap func(op Operation, next http.Handler) http.Handler) Option {
+	return func(m *Mux) {
+		m.wraps = append(m.wraps, wrap)
+	}
+}
+
+// RouteBy picks the router of each operation, for example a sub-router
+// with its own middleware. A nil result means the router of NewMux.
+func RouteBy(pick func(op Operation) Router) Option {
+	return func(m *Mux) {
+		m.routeBy = pick
+	}
+}
+
+// BufferBody reads the request body before parsing, so the service can
+// read it again through RawBody and Raw. This is -pass-raw-request of v1.
+func BufferBody() Option {
+	return func(m *Mux) {
+		m.buffer = true
+	}
+}
+
+// Scheme registers how the security scheme name is read and checked.
+func (m *Mux) Scheme(name SecurityScheme, extract Extractor, check CheckFunc) {
+	m.schemes[name] = scheme{name: name, extract: extract, check: check}
+}
+
+// Require records an error when a service is missing. It returns ok, so
+// the generated code skips the operations of a missing service.
+func (m *Mux) Require(name string, ok bool) bool {
+	if !ok {
+		m.errs = append(m.errs, fmt.Errorf("service %s is not set", name))
+	}
+
+	return ok
+}
+
+// Done checks the operations and registers them. Nothing is registered
+// when there is an error.
+func (m *Mux) Done() error {
+	for _, rt := range m.routes {
+		m.resolve(rt)
+	}
+
+	if err := errors.Join(m.errs...); err != nil {
+		return err
+	}
+
+	type key struct{ method, pattern string }
+
+	groups := map[key][]*route{}
+	var order []key
+	for _, rt := range m.routes {
+		k := key{rt.op.Method, rt.op.Pattern}
+		if _, ok := groups[k]; !ok {
+			order = append(order, k)
+		}
+
+		groups[k] = append(groups[k], rt)
+	}
+
+	for _, k := range order {
+		rts := groups[k]
+		m.pick(rts[0].op).Method(k.method, k.pattern, m.byContentType(rts))
+	}
+
+	return nil
+}
+
+// Handle adds an operation. parse fills the request, serve is the method of
+// the service. The types of both bind the request and the response to the
+// operation, so a service method of another operation does not compile.
+func Handle[Req any, K any, P interface {
+	*Req
+	meta() *RequestMeta
+}](m *Mux, op Operation, parse func(req P, p *Parser), serve func(ctx context.Context, req Req) Response[K]) {
+	m.routes = append(m.routes, &route{op: op, serve: func(w http.ResponseWriter, r *http.Request, rt *route) {
+		defer r.Body.Close()
+
+		var req Req
+		c := &call{ctx: r.Context(), r: r, op: &rt.op, obs: m.observers}
+		p, ok := m.begin(w, c, rt, P(&req).meta())
+		if !ok {
+			return
+		}
+
+		parse(&req, p)
+		if !p.failed {
+			c.emit(Event{Kind: EventParsed})
+		}
+
+		c.respond(w, serve(c.ctx, req).r)
+	}})
+}
+
+// begin reads the body when buffering and runs the security checks.
+func (m *Mux) begin(w http.ResponseWriter, c *call, rt *route, meta *RequestMeta) (*Parser, bool) {
+	meta.raw = c.r
+	p := &Parser{c: c, meta: meta, path: m.path, body: c.r.Body}
+	if m.buffer {
+		data, err := io.ReadAll(c.r.Body)
+		if err != nil {
+			http.Error(w, "failed to read request body", http.StatusInternalServerError)
+
+			return nil, false
+		}
+
+		_ = c.r.Body.Close()
+		c.r.Body = io.NopCloser(bytes.NewReader(data))
+		meta.body = data
+		p.body = bytes.NewReader(data)
+	}
+
+	if len(rt.op.Security) == 0 {
+		return p, true
+	}
+
+	results, ok := checkSecurity(c, rt.branches, rt.op.SkipSecurityCheck)
+	meta.SecurityCheckResults = results
+	if !ok {
+		p.fail(Event{Kind: EventSecurityFailed}, SecurityParseFailed, errFailedPassingSecurityChecks)
+
+		return p, true
+	}
+
+	c.emit(Event{Kind: EventSecurityPassed})
+
+	return p, true
+}
+
+// resolve turns the scheme names of an operation into schemes.
+func (m *Mux) resolve(rt *route) {
+	rt.branches = make([][]scheme, 0, len(rt.op.Security))
+	for _, names := range rt.op.Security {
+		branch := make([]scheme, 0, len(names))
+		for _, name := range names {
+			s, ok := m.schemes[name]
+			if !ok || s.extract == nil || s.check == nil {
+				m.errs = append(m.errs, fmt.Errorf("operation %s: security scheme %s is not set", rt.op.Name, name))
+
+				continue
+			}
+
+			branch = append(branch, s)
+		}
+
+		rt.branches = append(rt.branches, branch)
+	}
+}
+
+func (m *Mux) pick(op Operation) Router {
+	if m.routeBy != nil {
+		if r := m.routeBy(op); r != nil {
+			return r
+		}
+	}
+
+	return m.router
+}
+
+func (m *Mux) wrap(rt *route) http.Handler {
+	var h http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rt.serve(w, r, rt)
+	})
+	for i := len(m.wraps) - 1; i >= 0; i-- {
+		h = m.wraps[i](rt.op, h)
+	}
+
+	return h
+}
+
+// byContentType serves one method and pattern. When several operations
+// share them, the request Content-Type picks one; the last is the default.
+func (m *Mux) byContentType(rts []*route) http.Handler {
+	handlers := make([]http.Handler, len(rts))
+	for i, rt := range rts {
+		handlers[i] = m.wrap(rt)
+	}
+
+	if len(rts) == 1 {
+		return handlers[0]
+	}
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ct, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+		for i, rt := range rts {
+			if rt.op.ContentType == ct {
+				handlers[i].ServeHTTP(w, r)
+
+				return
+			}
+		}
+
+		handlers[len(handlers)-1].ServeHTTP(w, r)
+	})
+}
+
+func (c *call) emit(e Event) {
+	e.Op, e.Request = c.op, c.r
+	for _, o := range c.obs {
+		o.Observe(c.ctx, e)
+	}
+}
+
+// respond writes the response the way go-oas3 v1 did, event for event.
+func (c *call) respond(w http.ResponseWriter, x reply) {
+	if !x.set {
+		c.fail(w, Event{Kind: EventMarshalFailed, Err: errNilResponse})
+
+		return
+	}
+
+	if x.undeclared {
+		c.fail(w, Event{Kind: EventUndeclared, Status: x.status, Err: fmt.Errorf("status %d is not declared", x.status)})
+
+		return
+	}
+
+	h := w.Header()
+	for k, vs := range x.headers {
+		h[k] = vs
+	}
+
+	for i := range x.cookies {
+		http.SetCookie(w, &x.cookies[i])
+	}
+
+	if x.url != "" && isRedirect(x.status) {
+		c.emit(Event{Kind: EventRedirect, URL: x.url})
+		http.Redirect(w, c.r, x.url, x.status)
+		c.emit(Event{Kind: EventCompleted})
+
+		return
+	}
+
+	c.emit(Event{Kind: EventHandled})
+
+	if c.op.NoContent {
+		w.WriteHeader(x.status)
+		c.emit(Event{Kind: EventCompleted})
+
+		return
+	}
+
+	body, ok := c.encode(w, x)
+	if !ok {
+		return
+	}
+
+	if x.ct != "" {
+		h.Set("Content-Type", x.ct)
+	}
+
+	w.WriteHeader(x.status)
+	c.write(w, body)
+}
+
+// encode runs before WriteHeader, so a failure can still become a 500.
+func (c *call) encode(w http.ResponseWriter, x reply) ([]byte, bool) {
+	if x.body == nil {
+		return x.raw, true
+	}
+
+	body, err := encodeBody(x.ct, x.body)
+	if err != nil {
+		c.fail(w, Event{Kind: EventMarshalFailed, Err: err})
+
+		return nil, false
+	}
+
+	c.emit(Event{Kind: EventMarshaled})
+
+	return body, true
+}
+
+func (c *call) write(w http.ResponseWriter, body []byte) {
+	if len(body) > 0 {
+		n, err := w.Write(body)
+		if err != nil {
+			c.emit(Event{Kind: EventWriteFailed, Written: n, Err: err})
+
+			return
+		}
+
+		c.emit(Event{Kind: EventWritten, Written: n})
+	}
+
+	c.emit(Event{Kind: EventCompleted})
+}
+
+func (c *call) fail(w http.ResponseWriter, e Event) {
+	e.Writer = w
+	c.emit(e)
+	http.Error(w, "internal server error", http.StatusInternalServerError)
+}
+
+func encodeBody(ct string, body any) ([]byte, error) {
+	switch ct {
+	case "application/xml":
+		return xml.Marshal(body)
+	case "application/octet-stream":
+		b, ok := body.([]byte)
+		if !ok {
+			return nil, errors.New("body is not []byte")
+		}
+
+		return b, nil
+	case "text/html":
+		return fmt.Append(nil, body), nil
+	default:
+		return json.Marshal(body)
+	}
+}
+
+func isRedirect(status int) bool {
+	switch status {
+	case 301, 302, 303, 307, 308:
+		return true
+	default:
+		return false
+	}
+}

@@ -1,0 +1,434 @@
+package oas_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"net/http"
+	"net/http/httptest"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/mikekonan/go-oas3/v2/oas"
+)
+
+// The types below are what the generator writes for one operation:
+// PUT /things/{name} with a header, a path, a query and a JSON body.
+
+type opPut struct{}
+
+type status string
+
+type thingHeader struct{ ID string }
+
+type thingPath struct{ Name string }
+
+type thingQuery struct {
+	Status status
+	Limit  int
+	Tag    string
+}
+
+type thingBody struct {
+	Title string `json:"title" xml:"title"`
+}
+
+type rateHeaders struct{ Limit int }
+
+type putRequest struct {
+	oas.Request[opPut]
+	Header thingHeader
+	Path   thingPath
+	Query  thingQuery
+	Body   thingBody
+}
+
+type putResponse = oas.Response[opPut]
+
+type stdRouter struct{ *http.ServeMux }
+
+type recorder struct {
+	log []string
+	req putRequest
+	n   int
+}
+
+var (
+	reHex = regexp.MustCompile("^[0-9a-f]+$")
+
+	put200   = oas.Reply[oas.Headers[rateHeaders, oas.Content[opPut, thingBody]]](200, "application/json")
+	put202   = oas.Reply[oas.Headers[rateHeaders, oas.Content[opPut, thingBody]]](202, "application/json")
+	put201   = oas.Reply[oas.Content[opPut, thingBody]](201, "application/xml")
+	put302   = oas.Reply[oas.Redirect[putResponse]](302, "")
+	putOctet = oas.Reply[oas.Binary[opPut, []byte]](200, "application/octet-stream")
+
+	putOp = oas.Operation{
+		Name:        "PutThing",
+		Method:      http.MethodPut,
+		Pattern:     "/things/{name}",
+		ContentType: "application/json",
+		Security:    [][]oas.SecurityScheme{{"Bearer"}, {"Key"}},
+	}
+)
+
+func (s status) Check() error {
+	if s == "on" || s == "off" {
+		return nil
+	}
+
+	return fmt.Errorf("invalid status %q", string(s))
+}
+
+func (thingHeader) Validate() error { return nil }
+
+func (thingPath) Validate() error { return nil }
+
+func (q thingQuery) Validate() error {
+	if q.Limit > 100 {
+		return errors.New("limit: must be no greater than 100")
+	}
+
+	return nil
+}
+
+func (b thingBody) Validate() error {
+	if b.Title == "" {
+		return errors.New("title: cannot be blank")
+	}
+
+	return nil
+}
+
+func (h rateHeaders) Apply(dst http.Header) {
+	dst.Set("X-Rate-Limit", strconv.Itoa(h.Limit))
+}
+
+func (r *putRequest) parse(p *oas.Parser) {
+	p.Header("x-id", &r.Header.ID, oas.Str, oas.Required, oas.Match(reHex))
+	p.Validate(oas.InHeader, r.Header.Validate)
+	p.Path("name", &r.Path.Name, oas.Str, oas.Required)
+	p.Validate(oas.InPath, r.Path.Validate)
+	p.Query("status", &r.Query.Status, oas.Enum, oas.Optional)
+	p.Query("limit", &r.Query.Limit, oas.Lax(toInt))
+	p.Query("tag", &r.Query.Tag, oas.Str, oas.Match(reHex))
+	p.Validate(oas.InQuery, r.Query.Validate)
+	p.Body(&r.Body, oas.JSON)
+	p.Validate(oas.InBody, r.Body.Validate)
+}
+
+func (s stdRouter) Method(method string, pattern string, h http.Handler) {
+	s.Handle(method+" "+pattern, h)
+}
+
+func toInt(v any) int {
+	n, _ := strconv.Atoi(fmt.Sprint(v))
+
+	return n
+}
+
+func checkScheme(want string) oas.CheckFunc {
+	return func(_ *http.Request, _ oas.SecurityScheme, _ string, value string) error {
+		if value != want {
+			return errors.New("bad token")
+		}
+
+		return nil
+	}
+}
+
+func (rec *recorder) hooks() *oas.Hooks {
+	add := func(s string) { rec.log = append(rec.log, s) }
+	h2 := func(s string) func(*http.Request, string) {
+		return func(*http.Request, string) { add(s) }
+	}
+	h3 := func(s string) func(*http.Request, string, oas.RequestProcessingResult) {
+		return func(_ *http.Request, _ string, res oas.RequestProcessingResult) { add(s + ":" + res.Err().Error()) }
+	}
+	h4 := func(s string) func(*http.Request, string, string, oas.RequestProcessingResult) {
+		return func(_ *http.Request, _ string, field string, res oas.RequestProcessingResult) {
+			add(s + ":" + field + ":" + res.Err().Error())
+		}
+	}
+
+	return &oas.Hooks{
+		RequestSecurityParseFailed:    h3("SecurityParseFailed"),
+		RequestSecurityParseCompleted: h2("SecurityParseCompleted"),
+		RequestSecurityCheckFailed:    h4("SecurityCheckFailed"),
+		RequestSecurityCheckCompleted: func(_ *http.Request, _ string, scheme string) { add("SecurityCheckCompleted:" + scheme) },
+		RequestBodyUnmarshalFailed:    h3("BodyUnmarshalFailed"),
+		RequestHeaderParseFailed:      h4("HeaderParseFailed"),
+		RequestPathParseFailed:        h4("PathParseFailed"),
+		RequestQueryParseFailed:       h4("QueryParseFailed"),
+		RequestBodyValidationFailed:   h3("BodyValidationFailed"),
+		RequestHeaderValidationFailed: h3("HeaderValidationFailed"),
+		RequestPathValidationFailed:   h3("PathValidationFailed"),
+		RequestQueryValidationFailed:  h3("QueryValidationFailed"),
+		RequestBodyUnmarshalCompleted: h2("BodyUnmarshalCompleted"),
+		RequestHeaderParseCompleted:   h2("HeaderParseCompleted"),
+		RequestPathParseCompleted:     h2("PathParseCompleted"),
+		RequestQueryParseCompleted:    h2("QueryParseCompleted"),
+		RequestParseCompleted:         h2("ParseCompleted"),
+		RequestProcessingCompleted:    h2("ProcessingCompleted"),
+		RequestRedirectStarted:        func(_ *http.Request, _ string, url string) { add("RedirectStarted:" + url) },
+		ResponseBodyMarshalCompleted:  h2("MarshalCompleted"),
+		ResponseBodyWriteCompleted:    func(_ *http.Request, _ string, n int) { add("WriteCompleted:" + strconv.Itoa(n)) },
+		ResponseBodyMarshalFailed:     func(_ http.ResponseWriter, _ *http.Request, _ string, err error) { add("MarshalFailed:" + err.Error()) },
+		ResponseBodyWriteFailed:       func(_ *http.Request, _ string, _ int, err error) { add("WriteFailed:" + err.Error()) },
+		ServiceCompleted:              h2("ServiceCompleted"),
+	}
+}
+
+// serve mounts PutThing with reply as the service and runs one request.
+func (rec *recorder) serve(t *testing.T, r *http.Request, reply func(req putRequest) putResponse, opts ...oas.Option) *httptest.ResponseRecorder {
+	t.Helper()
+
+	mux := http.NewServeMux()
+	m := oas.NewMux(stdRouter{mux}, (*http.Request).PathValue, append(opts, oas.Observe(rec.hooks()))...)
+	m.Scheme("Bearer", oas.HTTPAuth("Authorization", "Bearer "), checkScheme("good"))
+	m.Scheme("Key", oas.APIKeyHeader("X-Key"), checkScheme("k1"))
+	oas.Handle(m, putOp, (*putRequest).parse, func(_ context.Context, req putRequest) putResponse {
+		rec.req = req
+		rec.n++
+
+		return reply(req)
+	})
+
+	if err := m.Done(); err != nil {
+		t.Fatalf("Done: %v", err)
+	}
+
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, r)
+
+	return w
+}
+
+func goodRequest(mods ...func(r *http.Request)) *http.Request {
+	r := httptest.NewRequest(http.MethodPut, "/things/abc?status=on&limit=5&tag=ab", strings.NewReader(`{"title":"t"}`))
+	r.Header.Set("x-id", "ab")
+	r.Header.Set("Authorization", "Bearer good")
+	r.Header.Set("Content-Type", "application/json")
+	for _, mod := range mods {
+		mod(r)
+	}
+
+	return r
+}
+
+func echo(req putRequest) putResponse {
+	return put200.Headers(rateHeaders{Limit: req.Query.Limit}).Body(req.Body)
+}
+
+func TestHandleSuccessHookOrder(t *testing.T) {
+	var rec recorder
+	w := rec.serve(t, goodRequest(), echo)
+
+	want := []string{
+		"SecurityCheckCompleted:Bearer", "SecurityParseCompleted",
+		"HeaderParseCompleted", "PathParseCompleted", "QueryParseCompleted", "BodyUnmarshalCompleted",
+		"ParseCompleted", "ProcessingCompleted", "MarshalCompleted", "WriteCompleted:13", "ServiceCompleted",
+	}
+	if !slices.Equal(rec.log, want) {
+		t.Fatalf("hooks:\n got %q\nwant %q", rec.log, want)
+	}
+
+	if w.Code != 200 || w.Body.String() != `{"title":"t"}` || w.Header().Get("X-Rate-Limit") != "5" ||
+		w.Header().Get("Content-Type") != "application/json" {
+		t.Fatalf("response: %d %q %v", w.Code, w.Body.String(), w.Header())
+	}
+
+	got := rec.req
+	if got.Header.ID != "ab" || got.Path.Name != "abc" || got.Query != (thingQuery{"on", 5, "ab"}) ||
+		got.SecurityCheckResults["Bearer"] != "good" || got.ProcessingResult.Type() != oas.ParseSucceed {
+		t.Fatalf("request: %+v", got)
+	}
+}
+
+func TestHandleParseFailures(t *testing.T) {
+	setHeader := func(k string, v string) func(*http.Request) {
+		return func(r *http.Request) { r.Header.Set(k, v) }
+	}
+	setQuery := func(q string) func(*http.Request) {
+		return func(r *http.Request) { r.URL.RawQuery = q }
+	}
+	setBody := func(b string) func(*http.Request) {
+		return func(r *http.Request) { r.Body = io.NopCloser(strings.NewReader(b)) }
+	}
+
+	tests := []struct {
+		name string
+		mod  func(r *http.Request)
+		typ  oas.ResultType
+		hook string
+	}{
+		{"required header", setHeader("x-id", ""), oas.HeaderParseFailed, "HeaderParseFailed:x-id:x-id is empty"},
+		{"regex", setHeader("x-id", "zz"), oas.HeaderParseFailed, "HeaderParseFailed:x-id:x-id not matched by the '^[0-9a-f]+$' regex"},
+		{"enum", setQuery("status=bad&tag=ab"), oas.QueryParseFailed, `QueryParseFailed:status:invalid status "bad"`},
+		{"empty optional with regex", setQuery("status=on"), oas.QueryParseFailed, "QueryParseFailed:tag:tag not matched by the '^[0-9a-f]+$' regex"},
+		{"query validation", setQuery("limit=500&tag=ab"), oas.QueryValidationFailed, "QueryValidationFailed:limit: must be no greater than 100"},
+		{"body decode", setBody("{"), oas.BodyUnmarshalFailed, "BodyUnmarshalFailed:unexpected EOF"},
+		{"body validation", setBody(`{"title":""}`), oas.BodyValidationFailed, "BodyValidationFailed:title: cannot be blank"},
+		{"security", setHeader("Authorization", "Bearer bad"), oas.SecurityParseFailed, "SecurityParseFailed:failed passing security checks"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var rec recorder
+			w := rec.serve(t, goodRequest(tt.mod), echo)
+
+			res := rec.req.ProcessingResult
+			if rec.n != 1 || res.Type() != tt.typ || w.Code != 200 {
+				t.Fatalf("calls %d, type %d, code %d", rec.n, res.Type(), w.Code)
+			}
+
+			i := slices.Index(rec.log, tt.hook)
+			if i < 0 || slices.Contains(rec.log, "ParseCompleted") || rec.log[i+1] != "ProcessingCompleted" {
+				t.Fatalf("hooks: %q", rec.log)
+			}
+		})
+	}
+}
+
+func TestSecurityBranches(t *testing.T) {
+	var rec recorder
+	rec.serve(t, goodRequest(func(r *http.Request) {
+		r.Header.Set("Authorization", "Bearer bad")
+		r.Header.Set("X-Key", "k1")
+	}), echo)
+
+	want := map[oas.SecurityScheme]string{"Key": "k1"}
+	if !maps.Equal(rec.req.SecurityCheckResults, want) || rec.req.ProcessingResult.Type() != oas.ParseSucceed {
+		t.Fatalf("results %v, type %d", rec.req.SecurityCheckResults, rec.req.ProcessingResult.Type())
+	}
+
+	if rec.log[0] != "SecurityCheckFailed:Bearer:bad token" || rec.log[1] != "SecurityCheckCompleted:Key" {
+		t.Fatalf("hooks: %q", rec.log)
+	}
+}
+
+func TestRespond(t *testing.T) {
+	type named []byte
+
+	tests := []struct {
+		name  string
+		reply func(req putRequest) putResponse
+		code  int
+		body  string
+		head  [2]string
+		hook  string
+	}{
+		{"nil response", func(putRequest) putResponse { return putResponse{} }, 500, "internal server error\n",
+			[2]string{}, "MarshalFailed:service returned a nil response"},
+		{"undeclared", func(req putRequest) putResponse {
+			return oas.Pick(500, put200, put202).Headers(rateHeaders{}).Body(req.Body)
+		}, 500, "internal server error\n", [2]string{}, "MarshalFailed:status 500 is not declared"},
+		{"picked", func(req putRequest) putResponse {
+			return oas.Pick(202, put200, put202).Headers(rateHeaders{}).Body(req.Body)
+		}, 202, `{"title":"t"}`, [2]string{"X-Rate-Limit", "0"}, "WriteCompleted:13"},
+		{"xml", func(req putRequest) putResponse { return put201.Body(req.Body) }, 201,
+			"<thingBody><title>t</title></thingBody>", [2]string{"Content-Type", "application/xml"}, "MarshalCompleted"},
+		{"redirect", func(putRequest) putResponse { return put302.To("/x") }, 302, "", [2]string{"Location", "/x"}, "RedirectStarted:/x"},
+		{"octet", func(putRequest) putResponse { return putOctet.Body([]byte("raw")) }, 200, "raw",
+			[2]string{"Content-Type", "application/octet-stream"}, "WriteCompleted:3"},
+		{"encoded", func(putRequest) putResponse { return put201.BodyBytesWithEncoding("gzip", []byte("zz")) }, 201, "zz",
+			[2]string{"Content-Encoding", "gzip"}, "WriteCompleted:2"},
+		{"free html", func(putRequest) putResponse {
+			return oas.NewResponse[opPut]().Status(418).TextHtml().Body(42).Header("X-A", "b").Build()
+		}, 418, "42", [2]string{"X-A", "b"}, "WriteCompleted:2"},
+		{"free octet of a named type", func(putRequest) putResponse {
+			return oas.NewResponse[opPut]().ApplicationOctetStream().Body(named("x")).Build()
+		}, 500, "internal server error\n", [2]string{}, "MarshalFailed:body is not []byte"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var rec recorder
+			w := rec.serve(t, goodRequest(), tt.reply)
+
+			if w.Code != tt.code || (tt.body != "" && w.Body.String() != tt.body) {
+				t.Fatalf("response %d %q", w.Code, w.Body.String())
+			}
+
+			if tt.head[0] != "" && w.Header().Get(tt.head[0]) != tt.head[1] {
+				t.Fatalf("header %s = %q", tt.head[0], w.Header().Get(tt.head[0]))
+			}
+
+			if !slices.Contains(rec.log, tt.hook) {
+				t.Fatalf("hooks: %q", rec.log)
+			}
+		})
+	}
+}
+
+func TestReplyDoesNotShareState(t *testing.T) {
+	a := put200.Headers(rateHeaders{Limit: 1}).Body(thingBody{"a"})
+	b := put200.Headers(rateHeaders{Limit: 2}).Body(thingBody{"b"})
+	if a.Header().Get("X-Rate-Limit") != "1" || b.Header().Get("X-Rate-Limit") != "2" {
+		t.Fatalf("headers leak: %v %v", a.Header(), b.Header())
+	}
+
+	free := oas.NewResponse[opPut]().Cookie(http.Cookie{Name: "a"})
+	c1, c2 := free.Cookie(http.Cookie{Name: "b"}).Build(), free.Cookie(http.Cookie{Name: "c"}).Build()
+	if c1.Cookies()[1].Name != "b" || c2.Cookies()[1].Name != "c" {
+		t.Fatalf("cookies leak: %v %v", c1.Cookies(), c2.Cookies())
+	}
+}
+
+func TestDoneReportsMissingParts(t *testing.T) {
+	mux := http.NewServeMux()
+	m := oas.NewMux(stdRouter{mux}, (*http.Request).PathValue)
+	m.Require("Things", false)
+	oas.Handle(m, putOp, (*putRequest).parse, func(context.Context, putRequest) putResponse { return putResponse{} })
+
+	err := m.Done()
+	for _, want := range []string{"service Things is not set", "security scheme Bearer is not set", "security scheme Key is not set"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("error %v, want %q", err, want)
+		}
+	}
+
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, goodRequest())
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("a route was registered: %d", w.Code)
+	}
+}
+
+func TestContentTypePicksOperation(t *testing.T) {
+	mux := http.NewServeMux()
+	m := oas.NewMux(stdRouter{mux}, (*http.Request).PathValue)
+	for _, ct := range []string{"application/xml", "application/json"} {
+		op := oas.Operation{Name: ct, Method: http.MethodPost, Pattern: "/p", ContentType: ct}
+		oas.Handle(m, op, func(*putRequest, *oas.Parser) {}, func(context.Context, putRequest) putResponse {
+			return oas.NewResponse[opPut]().Status(200).TextHtml().Body(ct).Build()
+		})
+	}
+
+	if err := m.Done(); err != nil {
+		t.Fatal(err)
+	}
+
+	for ct, want := range map[string]string{"application/xml; charset=utf-8": "application/xml", "": "application/json"} {
+		r := httptest.NewRequest(http.MethodPost, "/p", nil)
+		r.Header.Set("Content-Type", ct)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if w.Body.String() != want {
+			t.Fatalf("content type %q served by %q", ct, w.Body.String())
+		}
+	}
+}
+
+func TestBufferBodyKeepsRawBody(t *testing.T) {
+	var rec recorder
+	rec.serve(t, goodRequest(), echo, oas.BufferBody())
+
+	if string(rec.req.RawBody()) != `{"title":"t"}` || rec.req.Body.Title != "t" {
+		t.Fatalf("raw %q, body %+v", rec.req.RawBody(), rec.req.Body)
+	}
+}
