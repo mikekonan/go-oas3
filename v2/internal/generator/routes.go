@@ -1,0 +1,710 @@
+package generator
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/dave/jennifer/jen"
+	"github.com/getkin/kin-openapi/openapi3"
+)
+
+const (
+	oasPkg      = "github.com/mikekonan/go-oas3/v2/oas"
+	chiPkg      = "github.com/go-chi/chi/v5"
+	httpPkg     = "net/http"
+	castPkg     = "github.com/spf13/cast"
+	currencyPkg = "github.com/mikekonan/go-types/v2/currency"
+	countryPkg  = "github.com/mikekonan/go-types/v2/country"
+	octetStream = "application/octet-stream"
+)
+
+// operation is one operation of the spec with the names the generated code
+// gives it.
+type operation struct {
+	name   string
+	tag    string
+	method string
+	path   string
+	op     *openapi3.Operation
+}
+
+// variant is one request shape of an operation: one per request content
+// type, or a single one without a body.
+type variant struct {
+	name string
+	ct   string
+	body *openapi3.SchemaRef
+}
+
+// paramGroup is the parameters of one location, in spec order.
+type paramGroup struct {
+	in     string
+	params []*openapi3.Parameter
+}
+
+// routes is everything of routes_gen.go except the regex variables.
+func (generator *Generator) routes(swagger *openapi3.T) jen.Code {
+	generator.declared = map[string]string{}
+	generator.parseHelpers = map[string]bool{}
+	for name := range swagger.Components.Schemas {
+		generator.declare(generator.normalizer.normalize(name), "schema "+name)
+	}
+
+	ops := generator.operations(swagger)
+	flattenParamAllOf(ops)
+
+	tags := map[string][]operation{}
+	for _, o := range ops {
+		tags[o.tag] = append(tags[o.tag], o)
+	}
+
+	secured := slices.ContainsFunc(ops, func(o operation) bool { return isSecured(o.op) })
+
+	code := []jen.Code{generator.mount(sortedMapKeys(tags), secured)}
+	if len(swagger.Components.SecuritySchemes) > 0 {
+		code = append(code, generator.security(swagger.Components.SecuritySchemes))
+	}
+
+	for _, tag := range sortedMapKeys(tags) {
+		code = append(code, generator.service(tag, tags[tag]))
+	}
+
+	for _, o := range ops {
+		code = append(code, generator.response(o))
+		for _, v := range generator.variants(o) {
+			code = append(code, generator.request(o, v))
+		}
+	}
+
+	if generator.parseHelpers[currencyPkg] {
+		code = append(code, jen.Op(`func parseCurrencyCode(raw string) (currency.Code, error) {
+	c, err := currency.ByCodeStrErr(raw)
+
+	return c.Code(), err
+}`))
+	}
+
+	if generator.parseHelpers[countryPkg] {
+		code = append(code, jen.Op(`func parseAlpha2Code(raw string) (countries.Alpha2Code, error) {
+	c, err := countries.ByAlpha2CodeStrErr(raw)
+
+	return c.Alpha2Code(), err
+}`))
+	}
+
+	return jen.Null().Add(generator.normalizer.doubleLineAfterEachElement(code...)...)
+}
+
+func (generator *Generator) operations(swagger *openapi3.T) []operation {
+	var ops []operation
+	for _, pathEntry := range sortedMapEntries(swagger.Paths.Map()) {
+		for _, opEntry := range sortedMapEntries(pathEntry.Value.Operations()) {
+			tag := "default"
+			if len(opEntry.Value.Tags) > 0 {
+				tag = opEntry.Value.Tags[0]
+			}
+
+			ops = append(ops, operation{
+				name:   generator.normalizer.normalizeOperationName(pathEntry.Key, opEntry.Key),
+				tag:    strings.Title(generator.normalizer.normalize(tag)),
+				method: strings.ToUpper(opEntry.Key),
+				path:   pathEntry.Key,
+				op:     opEntry.Value,
+			})
+		}
+	}
+
+	return ops
+}
+
+// flattenParamAllOf replaces a parameter schema that is an allOf with a $ref
+// by the referenced schema, as v1 did before generating anything for it.
+func flattenParamAllOf(ops []operation) {
+	for _, o := range ops {
+		for _, p := range o.op.Parameters {
+			for _, s := range p.Value.Schema.Value.AllOf {
+				if s.Ref != "" {
+					p.Value.Schema = &openapi3.SchemaRef{Ref: s.Ref, Value: s.Value}
+
+					break
+				}
+			}
+		}
+	}
+}
+
+func (generator *Generator) variants(o operation) []variant {
+	if o.op.RequestBody == nil || len(o.op.RequestBody.Value.Content) == 0 {
+		return []variant{{name: o.name}}
+	}
+
+	content := o.op.RequestBody.Value.Content
+	if len(content) == 1 {
+		ct := sortedMapKeys(content)[0]
+
+		return []variant{{name: o.name, ct: ct, body: content[ct].Schema}}
+	}
+
+	result := make([]variant, 0, len(content))
+	for _, entry := range sortedMapEntries(content) {
+		result = append(result, variant{name: o.name + generator.normalizer.contentType(entry.Key), ct: entry.Key, body: entry.Value.Schema})
+	}
+
+	return result
+}
+
+// declare reserves a top-level name of the generated package. Two parts of
+// the spec that map to one Go name stop generation with both sources named.
+func (generator *Generator) declare(name string, source string) {
+	if prev, ok := generator.declared[name]; ok {
+		panic(fmt.Sprintf("generated name %s is used by both %s and %s", name, prev, source))
+	}
+
+	generator.declared[name] = source
+}
+
+func (generator *Generator) mount(tags []string, secured bool) jen.Code {
+	fields := make([]jen.Code, 0, len(tags)+1)
+	calls := make([]jen.Code, 0, len(tags)+3)
+	calls = append(calls, jen.Id("m").Op(":=").Qual(oasPkg, "NewMux").Call(jen.Id("r"), jen.Qual(chiPkg, "URLParam"), generator.mountOptions()))
+	if secured {
+		fields = append(fields, jen.Id("SecuritySchemas").Id("SecuritySchemas"))
+		calls = append(calls, jen.Id("mountSecurity").Call(jen.Id("m"), jen.Id("s").Dot("SecuritySchemas")))
+	}
+
+	for _, tag := range tags {
+		fields = append(fields, jen.Id(tag).Id(tag+"Service"))
+		calls = append(calls, jen.Id("mount"+tag).Call(jen.Id("m"), jen.Id("s").Dot(tag)))
+	}
+
+	calls = append(calls, jen.Line().Return(jen.Id("m").Dot("Done").Call()))
+
+	return jen.Comment("Services are the implementations Mount serves.").Line().
+		Type().Id("Services").Struct(fields...).Line().Line().
+		Comment("Mount registers every operation of the spec on r. When a service or a").Line().
+		Comment("security scheme is missing, it registers nothing and returns an error.").Line().
+		Func().Id("Mount").
+		Params(jen.Id("r").Qual(oasPkg, "Router"), jen.Id("s").Id("Services"), jen.Id("opts").Op("...").Qual(oasPkg, "Option")).
+		Error().
+		Block(calls...)
+}
+
+// muxOptions adds BufferBody in front of the given options when the
+// service needs the raw request body.
+func (generator *Generator) muxOptions(opts jen.Code) jen.Code {
+	if !generator.config.PassRawRequest {
+		return opts
+	}
+
+	return jen.Qual(oasPkg, "BufferBody").Call().Op(",").Add(opts)
+}
+
+// mountOptions is muxOptions for the opts parameter of Mount. A new slice
+// keeps the caller's slice unchanged.
+func (generator *Generator) mountOptions() jen.Code {
+	if !generator.config.PassRawRequest {
+		return jen.Id("opts").Op("...")
+	}
+
+	return jen.Append(jen.Index().Qual(oasPkg, "Option").Values(jen.Qual(oasPkg, "BufferBody").Call()), jen.Id("opts").Op("...")).Op("...")
+}
+
+func (generator *Generator) service(tag string, ops []operation) jen.Code {
+	var methods, handles []jen.Code
+	secured := false
+	for _, o := range ops {
+		secured = secured || isSecured(o.op)
+		for _, v := range generator.variants(o) {
+			methods = append(methods, jen.Id(v.name).
+				Params(jen.Id("ctx").Qual("context", "Context"), jen.Id("req").Id(v.name+"Request")).
+				Id(o.name+"Response"))
+			handles = append(handles, jen.Qual(oasPkg, "Handle").Call(
+				jen.Id("m"),
+				generator.operationLiteral(o, v),
+				jen.Parens(jen.Op("*").Id(v.name+"Request")).Dot("parse"),
+				jen.Id("s").Dot(v.name),
+			))
+		}
+	}
+
+	params := []jen.Code{jen.Id("impl").Id(tag + "Service"), jen.Id("r").Qual(chiPkg, "Router"), jen.Id("hooks").Op("*").Qual(oasPkg, "Hooks")}
+	body := []jen.Code{jen.Id("m").Op(":=").Qual(oasPkg, "NewMux").Call(jen.Id("r"), jen.Qual(chiPkg, "URLParam"), generator.muxOptions(jen.Qual(oasPkg, "Observe").Call(jen.Id("hooks"))))}
+	if secured {
+		params = append(params, jen.Id("securitySchemas").Id("SecuritySchemas"))
+		body = append(body, jen.Id("mountSecurity").Call(jen.Id("m"), jen.Id("securitySchemas")))
+	}
+
+	body = append(body,
+		jen.Id("mount"+tag).Call(jen.Id("m"), jen.Id("impl")),
+		jen.If(jen.Err().Op(":=").Id("m").Dot("Done").Call(), jen.Err().Op("!=").Nil()).Block(jen.Panic(jen.Err())),
+		jen.Line().Return(jen.Id("r")),
+	)
+
+	mountBody := append([]jen.Code{
+		jen.If(jen.Op("!").Id("m").Dot("Require").Call(jen.Lit(tag), jen.Id("s").Op("!=").Nil())).Block(jen.Return()),
+		jen.Line(),
+	}, handles...)
+
+	return jen.Type().Id(tag+"Service").Interface(methods...).Line().Line().
+		Comment(fmt.Sprintf("%sHandler mounts the operations of %s on r and returns r. It panics", tag, tag)).Line().
+		Comment("when a service or a security scheme is missing. New code uses Mount.").Line().
+		Func().Id(tag+"Handler").Params(params...).Qual(httpPkg, "Handler").Block(body...).Line().Line().
+		Func().Id("mount"+tag).Params(jen.Id("m").Op("*").Qual(oasPkg, "Mux"), jen.Id("s").Id(tag+"Service")).Block(mountBody...)
+}
+
+func (generator *Generator) operationLiteral(o operation, v variant) jen.Code {
+	fields := jen.Dict{
+		jen.Id("Name"):    jen.Lit(v.name),
+		jen.Id("Method"):  jen.Lit(o.method),
+		jen.Id("Pattern"): jen.Lit(o.path),
+	}
+	if len(o.op.Tags) > 0 {
+		tags := make([]jen.Code, 0, len(o.op.Tags))
+		for _, t := range o.op.Tags {
+			tags = append(tags, jen.Lit(t))
+		}
+
+		fields[jen.Id("Tags")] = jen.Index().String().Values(tags...)
+	}
+
+	if v.ct != "" {
+		fields[jen.Id("ContentType")] = jen.Lit(v.ct)
+	}
+
+	if isSecured(o.op) {
+		branches := make([]jen.Code, 0, len(*o.op.Security))
+		for _, requirement := range *o.op.Security {
+			schemes := make([]jen.Code, 0, len(requirement))
+			for _, key := range sortedMapKeys(requirement) {
+				schemes = append(schemes, jen.Id("SecurityScheme"+strings.Title(key)))
+			}
+
+			branches = append(branches, jen.Values(schemes...))
+		}
+
+		fields[jen.Id("Security")] = jen.Index().Index().Qual(oasPkg, "SecurityScheme").Values(branches...)
+		if generator.typee.getXGoSkipSecurityCheck(o.op) {
+			fields[jen.Id("SkipSecurityCheck")] = jen.True()
+		}
+	}
+
+	if !hasResponseContent(o.op) {
+		fields[jen.Id("NoContent")] = jen.True()
+	}
+
+	return jen.Qual(oasPkg, "Operation").Values(fields)
+}
+
+func (generator *Generator) security(schemes openapi3.SecuritySchemes) jen.Code {
+	consts := make([]jen.Code, 0, len(schemes))
+	methods := make([]jen.Code, 0, len(schemes))
+	registers := []jen.Code{
+		jen.If(jen.Op("!").Id("m").Dot("Require").Call(jen.Lit("SecuritySchemas"), jen.Id("s").Op("!=").Nil())).Block(jen.Return()),
+		jen.Line(),
+	}
+	for _, entry := range sortedMapEntries(schemes) {
+		name := "SecurityScheme" + strings.Title(entry.Key)
+		generator.declare(name, "security scheme "+entry.Key)
+		consts = append(consts, jen.Id(name).Qual(oasPkg, "SecurityScheme").Op("=").Lit(strings.Title(entry.Key)))
+		methods = append(methods, jen.Id(name).Params(
+			jen.Id("r").Op("*").Qual(httpPkg, "Request"),
+			jen.Id("scheme").Qual(oasPkg, "SecurityScheme"),
+			jen.Id("name").String(),
+			jen.Id("value").String(),
+		).Error())
+
+		if extract := extractor(entry.Value.Value); extract != nil {
+			registers = append(registers, jen.Id("m").Dot("Scheme").Call(jen.Id(name), extract, jen.Id("s").Dot(name)))
+		}
+	}
+
+	return jen.Const().Defs(consts...).Line().Line().
+		Comment("SecuritySchemas checks the credentials of each security scheme.").Line().
+		Type().Id("SecuritySchemas").Interface(methods...).Line().Line().
+		Func().Id("mountSecurity").Params(jen.Id("m").Op("*").Qual(oasPkg, "Mux"), jen.Id("s").Id("SecuritySchemas")).Block(registers...)
+}
+
+// extractor reads the credential of a scheme. Schemes without one (oauth2,
+// openIdConnect) are left unregistered, so Done reports the operations that
+// use them.
+func extractor(s *openapi3.SecurityScheme) jen.Code {
+	switch {
+	case s.Type == "http" && s.Scheme == "bearer":
+		return jen.Qual(oasPkg, "HTTPAuth").Call(jen.Lit(s.Name), jen.Lit("Bearer "))
+	case s.Type == "http":
+		return jen.Qual(oasPkg, "HTTPAuth").Call(jen.Lit(s.Name), jen.Lit("Basic "))
+	case s.Type == "apiKey" && s.In == "header":
+		return jen.Qual(oasPkg, "APIKeyHeader").Call(jen.Lit(s.Name))
+	case s.Type == "apiKey" && s.In == "cookie":
+		return jen.Qual(oasPkg, "APIKeyCookie").Call(jen.Lit(s.Name))
+	case s.Type == "apiKey" && s.In == "query":
+		return jen.Qual(oasPkg, "APIKeyQuery").Call(jen.Lit(s.Name))
+	default:
+		return nil
+	}
+}
+
+func (generator *Generator) response(o operation) jen.Code {
+	marker := "op" + o.name
+	generator.declare(marker, "operation "+o.method+" "+o.path)
+	generator.declare(o.name+"Response", "operation "+o.method+" "+o.path)
+
+	var vars, headerTypes []jen.Code
+	if o.op.Responses != nil {
+		for _, entry := range sortedMapEntries(o.op.Responses.Map()) {
+			v, h := generator.replies(o, entry.Key, entry.Value.Value)
+			vars = append(vars, v...)
+			headerTypes = append(headerTypes, h)
+		}
+	}
+
+	if generator.useGenerics(o.op) {
+		generator.declare(o.name+"Custom", "x-go-generics of "+o.name)
+		vars = append(vars, jen.Id(o.name+"Custom").Op("=").Qual(oasPkg, "NewResponse").Types(jen.Id(marker)).Call())
+	}
+
+	code := []jen.Code{
+		jen.Type().Id(marker).Struct(),
+		jen.Type().Id(o.name+"Response").Op("=").Qual(oasPkg, "Response").Types(jen.Id(marker)),
+	}
+	if len(vars) > 0 {
+		code = append(code, jen.Var().Defs(vars...))
+	}
+
+	return jen.Null().Add(generator.normalizer.doubleLineAfterEachElement(append(code, headerTypes...)...)...)
+}
+
+// replies declares one variable per content type of a status, or one for a
+// status without content. Its type is the chain the service must walk:
+// redirect target or status, headers, cookies, body.
+func (generator *Generator) replies(o operation, status string, resp *openapi3.Response) ([]jen.Code, jen.Code) {
+	statusName, code := status, 0
+	if status == "default" {
+		statusName = "Default"
+	} else {
+		code = mustParseStatusCode(status)
+	}
+
+	headers := map[string]*openapi3.HeaderRef{}
+	cookies := false
+	for name, h := range resp.Headers {
+		switch strings.ToLower(name) {
+		case "set-cookie":
+			cookies = true
+		case "content-encoding":
+		default:
+			headers[name] = h
+		}
+	}
+
+	headersName := ""
+	var headersType jen.Code = jen.Null()
+	if len(headers) > 0 {
+		headersName = o.name + statusName + "Headers"
+		generator.declare(headersName, "headers of "+o.name+" "+status)
+		headersType = generator.headersStruct(headersName, headers)
+	}
+
+	cts := sortedMapKeys(resp.Content)
+	if len(cts) == 0 {
+		cts = []string{""}
+	}
+
+	vars := make([]jen.Code, 0, len(cts))
+	for _, ct := range cts {
+		name := o.name + statusName
+		if len(cts) > 1 {
+			_, subtype, _ := strings.Cut(ct, "/")
+			name += generator.normalizer.contentType(subtype)
+		}
+
+		generator.declare(name, fmt.Sprintf("response %s %s %s", o.name, status, ct))
+
+		var step *jen.Statement
+		switch ct {
+		case "":
+			step = jen.Qual(oasPkg, "Response").Types(jen.Id("op" + o.name))
+		case octetStream:
+			step = jen.Qual(oasPkg, "Binary").Types(jen.Id("op"+o.name), generator.responseBodyType(o, status, ct, resp))
+		default:
+			step = jen.Qual(oasPkg, "Content").Types(jen.Id("op"+o.name), generator.responseBodyType(o, status, ct, resp))
+		}
+
+		if cookies {
+			step = jen.Qual(oasPkg, "Cookies").Types(step)
+		}
+
+		if headersName != "" {
+			step = jen.Qual(oasPkg, "Headers").Types(jen.Id(headersName), step)
+		}
+
+		switch {
+		case status == "default":
+			step = jen.Qual(oasPkg, "AnyStatus").Types(step)
+		case ct == "" && slices.Contains([]string{"301", "302", "303", "307", "308"}, status):
+			step = jen.Qual(oasPkg, "Redirect").Types(step)
+		}
+
+		vars = append(vars, jen.Id(name).Op("=").Qual(oasPkg, "Reply").Types(step).Call(jen.Lit(code), jen.Lit(ct)))
+	}
+
+	return vars, headersType
+}
+
+func (generator *Generator) responseBodyType(o operation, status string, ct string, resp *openapi3.Response) jen.Code {
+	if ref := resp.Content[ct].Schema.Ref; ref != "" {
+		return jen.Qual(generator.config.ComponentsPackage, generator.normalizer.extractNameFromRef(ref))
+	}
+
+	return jen.Qual(generator.config.ComponentsPackage, generator.inlineResponseBodyTypeName(o.name, status, ct))
+}
+
+// headersStruct is the typed headers of a response. Apply writes them the way
+// v1 did: every field through cast.ToString.
+func (generator *Generator) headersStruct(name string, headers map[string]*openapi3.HeaderRef) jen.Code {
+	entries := sortedMapEntries(headers)
+	fields := make([]jen.Code, 0, len(entries))
+	sets := make([]jen.Code, 0, len(entries))
+	for _, entry := range entries {
+		fieldName := generator.normalizer.normalize(entry.Key)
+		field := jen.Id(fieldName)
+		generator.typee.fillGoType(field, "", fieldName, entry.Value.Value.Schema, false, false)
+		fields = append(fields, field)
+		sets = append(sets, jen.Id("dst").Dot("Set").Call(jen.Lit(entry.Key), jen.Qual(castPkg, "ToString").Call(jen.Id("h").Dot(fieldName))))
+	}
+
+	return jen.Type().Id(name).Struct(fields...).Line().Line().
+		Func().Params(jen.Id("h").Id(name)).Id("Apply").Params(jen.Id("dst").Qual(httpPkg, "Header")).Block(sets...)
+}
+
+func (generator *Generator) request(o operation, v variant) jen.Code {
+	name := v.name + "Request"
+	generator.declare(name, "request of "+v.name)
+
+	fields := []jen.Code{jen.Qual(oasPkg, "Request").Types(jen.Id("op" + o.name))}
+	if v.body != nil {
+		fields = append(fields, jen.Id("Body").Qual(generator.config.ComponentsPackage, generator.requestBodyType(o, v)))
+	}
+
+	var code []jen.Code
+	groups := paramGroups(o.op)
+	for _, g := range groups {
+		groupName := name + strings.Title(g.in)
+		generator.declare(groupName, g.in+" parameters of "+v.name)
+		fields = append(fields, jen.Id(strings.Title(g.in)).Id(groupName))
+		code = append(code, generator.paramGroupStruct(groupName, g))
+	}
+
+	code = append(code,
+		jen.Type().Id(name).Struct(fields...),
+		jen.Func().Params(jen.Id("r").Op("*").Id(name)).Id("parse").Params(jen.Id("p").Op("*").Qual(oasPkg, "Parser")).
+			Block(generator.parseCalls(v, groups)...),
+	)
+
+	return jen.Null().Add(generator.normalizer.doubleLineAfterEachElement(code...)...)
+}
+
+func (generator *Generator) requestBodyType(o operation, v variant) string {
+	if name := generator.normalizer.extractNameFromRef(v.body.Ref); name != "" {
+		return name
+	}
+
+	// One content type: <Op>RequestBody; several: <Op><Ct>RequestBody, the
+	// names components() gives the inline schemas.
+	return v.name + "RequestBody"
+}
+
+// paramGroups splits the parameters by location. Locations are sorted, the
+// parameters keep spec order: that is the order v1 parsed them in.
+func paramGroups(op *openapi3.Operation) []paramGroup {
+	byIn := map[string][]*openapi3.Parameter{}
+	for _, p := range op.Parameters {
+		byIn[p.Value.In] = append(byIn[p.Value.In], p.Value)
+	}
+
+	groups := make([]paramGroup, 0, len(byIn))
+	for _, entry := range sortedMapEntries(byIn) {
+		groups = append(groups, paramGroup{in: entry.Key, params: entry.Value})
+	}
+
+	return groups
+}
+
+// paramGroupStruct is the struct of one location with a getter per field
+// and Validate, as in v1. Fields are sorted by name.
+func (generator *Generator) paramGroupStruct(groupName string, g paramGroup) jen.Code {
+	params := slices.SortedFunc(slices.Values(g.params), func(a, b *openapi3.Parameter) int {
+		return strings.Compare(a.Name, b.Name)
+	})
+
+	fields := make([]jen.Code, 0, len(params))
+	getters := make([]jen.Code, 0, len(params))
+	var rules []jen.Code
+	for _, p := range params {
+		pName := generator.normalizer.normalize(p.Name)
+		typeName := pName
+		if len(p.Schema.Value.Enum) > 0 && p.Schema.Ref != "" {
+			typeName = generator.normalizer.extractNameFromRef(p.Schema.Ref)
+		}
+
+		field := jen.Id(pName)
+		generator.typee.fillGoType(field, "", typeName, p.Schema, false, false)
+		// The json tag makes ozzo-validation name the header as sent.
+		if p.In == "header" && typeName == pName {
+			generator.typee.fillJsonTag(field, p.Schema, p.Name)
+		}
+
+		fields = append(fields, field)
+
+		if rule := generator.fieldValidationRuleFromSchema(p.In, pName, p.Schema, p.Required); rule != nil {
+			rules = append(rules, jen.Line().Add(rule))
+		}
+
+		returnType := jen.Null()
+		generator.typee.fillGoType(returnType, "", typeName, p.Schema, false, false)
+		getters = append(getters, jen.Func().Params(jen.Id(p.In).Id(groupName)).Id("Get"+pName).Params().
+			Params(returnType).Block(jen.Return().Id(p.In).Dot(pName)))
+	}
+
+	return jen.Type().Id(groupName).Struct(fields...).Line().Line().
+		Add(generator.normalizer.doubleLineAfterEachElement(getters...)...).
+		Add(generator.validationFuncFromRules(g.in, groupName, rules, nil))
+}
+
+func (generator *Generator) parseCalls(v variant, groups []paramGroup) []jen.Code {
+	var calls []jen.Code
+	for _, g := range groups {
+		for _, p := range g.params {
+			calls = append(calls, generator.parseParam(p))
+		}
+
+		in := strings.Title(g.in)
+		calls = append(calls, jen.Id("p").Dot("Validate").Call(jen.Qual(oasPkg, "In"+in), jen.Id("r").Dot(in).Dot("Validate")))
+	}
+
+	if v.body == nil {
+		return calls
+	}
+
+	decode := "JSON"
+	switch v.ct {
+	case "application/xml":
+		decode = "XML"
+	case octetStream:
+		decode = "Bytes"
+	}
+
+	calls = append(calls, jen.Id("p").Dot("Body").Call(jen.Op("&").Id("r").Dot("Body"), jen.Qual(oasPkg, decode)))
+	if v.ct != octetStream && !generator.typee.getXGoSkipValidation(v.body.Value) {
+		calls = append(calls, jen.Id("p").Dot("Validate").Call(jen.Qual(oasPkg, "InBody"), jen.Id("r").Dot("Body").Dot("Validate")))
+	}
+
+	return calls
+}
+
+// parseParam is one line of parse: where the parameter is, where it goes,
+// how its text becomes the field type, and the checks before that.
+func (generator *Generator) parseParam(p *openapi3.Parameter) jen.Code {
+	method, ok := map[string]string{"header": "Header", "path": "Path", "query": "Query"}[p.In]
+	if !ok {
+		panic(fmt.Sprintf("parameter %s: parameters in %s are not supported", p.Name, p.In))
+	}
+
+	conv, checks := generator.paramConv(p)
+	if conv == nil {
+		return jen.Null()
+	}
+
+	args := append([]jen.Code{
+		jen.Lit(p.Name),
+		jen.Op("&").Id("r").Dot(strings.Title(p.In)).Dot(generator.normalizer.normalize(p.Name)),
+		conv,
+	}, checks...)
+
+	return jen.Id("p").Dot(method).Call(args...)
+}
+
+// paramConv picks the converter and checks of a parameter the way v1 parsed
+// it. A nil converter means the parameter is not read, as in v1.
+func (generator *Generator) paramConv(p *openapi3.Parameter) (jen.Code, []jen.Code) {
+	schema := p.Schema.Value
+	// Custom types and enums skip an empty optional value; strings and
+	// integers fail on an empty required one.
+	var skipEmpty, failEmpty []jen.Code
+	if p.Required {
+		failEmpty = []jen.Code{jen.Qual(oasPkg, "Required")}
+	} else {
+		skipEmpty = []jen.Code{jen.Qual(oasPkg, "Optional")}
+	}
+
+	if generator.typee.isCustomType(schema) {
+		if pkg, fn, ok := generator.typee.getXGoTypeStringParse(schema); ok {
+			// The parse function may take any instead of string, as
+			// cast.ToTimeE does, so it is called the way v1 called it.
+			fieldType := jen.Null()
+			generator.typee.fillGoType(fieldType, "", generator.normalizer.normalize(p.Name), p.Schema, false, false)
+
+			return jen.Func().Params(jen.Id("raw").String()).Params(fieldType, jen.Error()).
+				Block(jen.Return(jen.Qual(pkg, fn).Call(jen.Id("raw")))), skipEmpty
+		}
+
+		switch schema.Format {
+		case "uuid":
+			return jen.Qual("github.com/google/uuid", "Parse"), skipEmpty
+		case "iso4217-currency-code":
+			generator.parseHelpers[currencyPkg] = true
+
+			return jen.Id("parseCurrencyCode"), skipEmpty
+		case "iso3166-alpha-2":
+			generator.parseHelpers[countryPkg] = true
+
+			return jen.Id("parseAlpha2Code"), skipEmpty
+		case "byte", "binary", "json":
+			return nil, nil
+		}
+		// Other formats are plain strings. v1 dropped their value.
+	}
+
+	switch {
+	case len(schema.Enum) > 0:
+		return jen.Qual(oasPkg, "Enum"), skipEmpty
+	case isSchemaType(schema.Type, "integer"):
+		return jen.Qual(oasPkg, "Lax").Call(jen.Qual(castPkg, "ToInt")), failEmpty
+	}
+
+	checks := failEmpty
+	if re := generator.useRegex[generator.getXGoRegex(p.Schema)]; re != "" {
+		checks = append(checks, jen.Qual(oasPkg, "Match").Call(jen.Id(re)))
+	}
+
+	return jen.Qual(oasPkg, "Str"), checks
+}
+
+func (generator *Generator) useGenerics(op *openapi3.Operation) bool {
+	if v, ok := op.Extensions[goGenerics]; ok && v != nil {
+		return parseExtensionBool(v)
+	}
+
+	return generator.config.DefaultGenerics
+}
+
+func isSecured(op *openapi3.Operation) bool {
+	return op.Security != nil && len(*op.Security) > 0
+}
+
+// hasResponseContent is false when no response declares a body; the body of
+// such an operation is never written.
+func hasResponseContent(op *openapi3.Operation) bool {
+	if op.Responses == nil {
+		return false
+	}
+
+	for _, resp := range op.Responses.Map() {
+		if len(resp.Value.Content) > 0 {
+			return true
+		}
+	}
+
+	return false
+}

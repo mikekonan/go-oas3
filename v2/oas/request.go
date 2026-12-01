@@ -81,21 +81,6 @@ func Lax[T any](f func(v any) T) Conv[T] {
 	}
 }
 
-// Then parses the raw text into A and takes T from it, for types like
-// currency.Currency whose field holds only its code.
-func Then[A any, T any](parse func(raw string) (A, error), get func(a A) T) Conv[T] {
-	return func(raw string) (T, error) {
-		a, err := parse(raw)
-		if err != nil {
-			var zero T
-
-			return zero, err
-		}
-
-		return get(a), nil
-	}
-}
-
 // Required fails on an empty parameter.
 func Required(name string, raw string) error {
 	if raw == "" {
