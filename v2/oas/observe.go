@@ -42,6 +42,10 @@ const (
 	// EventUndeclared: the service chose a status the spec does not declare
 	// for the operation. The client gets 500.
 	EventUndeclared
+	// EventFailed: the request failed: it did not parse, did not pass
+	// security, or the service returned Fail. Err is the cause, whatever
+	// the client sees; Status is what the client gets.
+	EventFailed
 )
 
 // Event is one step of processing a request. Only the fields that belong to
@@ -65,8 +69,11 @@ type Event struct {
 	URL string
 	// Written is the number of body bytes written.
 	Written int
-	// Status is the undeclared status for EventUndeclared.
+	// Status is the undeclared status for EventUndeclared and the status
+	// of the client for EventFailed.
 	Status int
+	// Class is the class of the failure for EventFailed.
+	Class Class
 }
 
 // Observer receives every event of request processing in one place.

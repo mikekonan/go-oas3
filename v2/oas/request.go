@@ -161,6 +161,13 @@ func (m RequestMeta) RawBody() []byte {
 	return m.body
 }
 
+// Fail ends the request with err. The classifier of Mount gives its class,
+// the class gives a status the operation declares, and the policy of the
+// operation decides what the client sees.
+func (r Request[K]) Fail(err error) Response[K] {
+	return Response[K]{r: reply{set: true, fail: &Failure{Err: err}}}
+}
+
 func (r *Request[K]) meta() *RequestMeta {
 	return &r.RequestMeta
 }

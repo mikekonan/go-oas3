@@ -158,7 +158,11 @@ var responseCases = []diffCase{
 	{name: "wrong-method", method: http.MethodPatch, target: "/shelves"},
 }
 
-// changedByDefault are the cases where v2 without -compat answers
+// notServed explains every case where v1.0.81 calls a parse or security
+// hook with a failure: without -compat, Mount answers such a request itself.
+const notServed = "A request that fails parsing or security does not reach the service"
+
+// changedByDefault are the other cases where v2 without -compat answers
 // differently from v1.0.81, each with the MIGRATION.md text that tells why.
 var changedByDefault = map[string]string{
 	"limit-zero":    "A required number fails at `0` when its bounds do not allow zero",
@@ -204,18 +208,36 @@ func TestT11Defaults(t *testing.T) {
 	v1, v2 := newV1(), newV2new(t)
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			diffs := compare(v1.serve(c), v2.serve(c))
+			want, got := v1.serve(c), v2.serve(c)
+			diffs := compare(want, got)
 			reason, listed := changedByDefault[c.name]
 			switch {
+			case !listed && len(diffs) > 0 && failedInV1(want):
+				reason = notServed
+				if got.status < 400 {
+					t.Errorf("served a bad request: %d", got.status)
+				}
 			case listed && len(diffs) == 0:
 				t.Errorf("listed as changed, but answers as v1")
 			case !listed && len(diffs) > 0:
 				t.Errorf("not listed, but differs:\n%s", strings.Join(diffs, "\n"))
-			case listed && !strings.Contains(string(doc), reason):
+			}
+
+			if reason != "" && !strings.Contains(string(doc), reason) {
 				t.Errorf("MIGRATION.md does not say %q", reason)
 			}
 		})
 	}
+}
+
+// failedInV1 is true when v1.0.81 reported a failed parse or security
+// check of the request.
+func failedInV1(a answer) bool {
+	return slices.ContainsFunc(a.hooks, func(h string) bool {
+		name, _, _ := strings.Cut(h, " ")
+
+		return strings.HasPrefix(name, "Request") && strings.HasSuffix(name, "Failed")
+	})
 }
 
 // run sends each case to v1.0.81 and v2 -compat; the answers must match.

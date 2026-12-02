@@ -23,6 +23,7 @@ func newV2(t *testing.T) server {
 		Blobs:           v2Service{},
 		Items:           v2Service{},
 		Shelves:         v2Service{},
+		Errors:          v2Service{},
 	}, oas.Observe(v2Hooks(tr)))
 	if err != nil {
 		t.Fatalf("mount: %v", err)
@@ -36,6 +37,12 @@ func v2Echo(res oas.RequestProcessingResult, parts ...any) v2gen.Echo {
 }
 
 type v2Service struct{}
+
+// Echo is the error body of a request that Mount answers itself: without
+// -compat, a bad request does not reach the service.
+func (v2Service) Echo(f oas.Failure) v2gen.Echo {
+	return v2gen.Echo{Error: f.Message}
+}
 
 func (v2Service) GetItemsIdRev(_ context.Context, req v2gen.GetItemsIdRevRequest) v2gen.GetItemsIdRevResponse {
 	body := v2Echo(req.ProcessingResult, req.Header, req.Path, req.Query)

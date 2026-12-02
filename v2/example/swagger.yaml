@@ -3,6 +3,7 @@ info:
   title: go-oas3 example
   description: go-oas3 example
   version: 1.0.0
+  x-audience: company-internal
 servers:
   - url: 'https://example.com'
 paths:

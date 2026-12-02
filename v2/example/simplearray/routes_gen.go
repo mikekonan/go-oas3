@@ -14,8 +14,8 @@ type Services struct {
 	Default DefaultService
 }
 
-// Mount registers every operation of the spec on r. When a service or a
-// security scheme is missing, it registers nothing and returns an error.
+// Mount registers every operation of the spec on r. When a service, Errors
+// or a security scheme is missing, it registers nothing and returns an error.
 func Mount(r oas.Router, s Services, opts ...oas.Option) error {
 	m := oas.NewMux(r, chi.URLParam, opts...)
 	mountDefault(m, s.Default)
@@ -27,10 +27,11 @@ type DefaultService interface {
 	PostTest(ctx context.Context, req PostTestRequest) PostTestResponse
 }
 
-// DefaultHandler mounts the operations of Default on r and returns r. It panics
-// when a service or a security scheme is missing. New code uses Mount.
+// DefaultHandler mounts the operations of Default on r and returns r. It serves as v1
+// did: bad requests reach the service, and Fail answers without a body. It
+// panics when a service or a security scheme is missing. New code uses Mount.
 func DefaultHandler(impl DefaultService, r chi.Router, hooks *oas.Hooks) http.Handler {
-	m := oas.NewMux(r, chi.URLParam, oas.Observe(hooks))
+	m := oas.NewMux(r, chi.URLParam, oas.PassBadRequests(), oas.Observe(hooks))
 	mountDefault(m, impl)
 	if err := m.Done(); err != nil {
 		panic(err)
@@ -45,6 +46,7 @@ func mountDefault(m *oas.Mux, s DefaultService) {
 	}
 
 	oas.Handle(m, oas.Operation{
+		Audience:    oas.CompanyInternal,
 		ContentType: "application/json",
 		Method:      "POST",
 		Name:        "PostTest",

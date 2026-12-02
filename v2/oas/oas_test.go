@@ -283,7 +283,7 @@ func TestHandleParseFailures(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var rec recorder
-			w := rec.serve(t, goodRequest(tt.mod), echo)
+			w := rec.serve(t, goodRequest(tt.mod), echo, oas.PassBadRequests())
 
 			res := rec.req.ProcessingResult
 			if rec.n != 1 || res.Type() != tt.typ || w.Code != 200 {

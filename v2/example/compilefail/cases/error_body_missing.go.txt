@@ -1,0 +1,11 @@
+// category: error-body
+// want: does not implement v2new\.ErrorBodies \(missing method Echo\)
+// The spec has Echo error bodies. A service that does not build them
+// cannot be mounted.
+package cases
+
+import "example/difftest/v2new"
+
+type noBodies struct{}
+
+var _ = v2new.Services{Errors: noBodies{}}

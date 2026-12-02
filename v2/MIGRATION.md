@@ -10,8 +10,9 @@ go install github.com/mikekonan/go-oas3/v2@latest
 go-oas3 -swagger-addr api.yaml -package api -path ./api -compat
 ```
 
-`-compat` keeps the v1.0.81 behaviour on the wire. Without it, v2 checks
-more input; the list is in "Stricter checks" below. `example/difftest` checks
+`-compat` keeps the v1.0.81 behaviour on the wire. Without it, v2 answers
+bad requests itself and checks more input; the lists are in "Failures" and
+"Stricter checks" below. `example/difftest` checks
 the flag: v1.0.81 and v2 `-compat` answer the same requests with the same
 status, headers, body and hook calls.
 
@@ -65,6 +66,37 @@ Tests can read a response without reflect: `Status()`, `ContentType()`,
 `Mount` accepts any router with `Method(method, pattern string, h http.Handler)`;
 `chi.Router` has it. Other options: `oas.Wrap` adds middleware per operation,
 `oas.RouteBy` picks a router per operation.
+
+## Failures
+
+These defaults are new. `-compat` and `<Tag>Handler` keep the v1 behaviour:
+bad requests reach the service, and `x-audience` is optional.
+
+- Every operation has an audience: `x-audience` on the operation, or on
+  `info` for the whole spec. The values are those of rule #219 of the
+  Zalando RESTful API Guidelines. Generation stops when an operation has
+  none, or an unknown one.
+- A request that fails parsing or security does not reach the service.
+  `Mount` answers it with the first declared status of its class: 400 or
+  422 for a parse failure, 401 for a security failure, then `default`. When
+  the operation declares none of them, the client gets 500 and the observer
+  an `EventUndeclared` event. `oas.PassBadRequests("GetItems")` passes the
+  bad requests of one operation to the service, as v1 did; without names it
+  passes all of them.
+- A service returns an error with `req.Fail(err)`. The classifier of the
+  service, set once with `oas.Classify`, tells the class of the error, and
+  the class picks the status in the same way. An error that the classifier
+  does not know is `oas.Internal`, 500.
+- `ErrorBodies` builds the failure bodies, one method per error body type of
+  the spec. `Services.Errors` is required when the spec has error bodies, so
+  a body type that the service does not build does not compile.
+  `<Tag>Handler` sends failures without a body.
+- The audience decides what the body shows. For `external-partner` and
+  `external-public`, the message is the status text and the field is empty,
+  so the answer does not help to learn the API. For the internal audiences,
+  the message is the cause. `oas.PolicyBy` picks another policy per
+  operation. In both cases the observer gets the cause in an `EventFailed`
+  event.
 
 ## Behaviour that changed
 

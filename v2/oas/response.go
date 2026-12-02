@@ -18,6 +18,7 @@ type reply struct {
 	url        string
 	set        bool
 	undeclared bool
+	fail       *Failure
 }
 
 // step is a stage of a response chain. Only this package implements it, so
@@ -95,6 +96,15 @@ func (x Response[K]) Header() http.Header {
 // Cookies is a copy of the response cookies.
 func (x Response[K]) Cookies() []http.Cookie {
 	return slices.Clone(x.r.cookies)
+}
+
+// Err is the error passed to Fail, or nil.
+func (x Response[K]) Err() error {
+	if x.r.fail == nil {
+		return nil
+	}
+
+	return x.r.fail.Err
 }
 
 // RedirectURL is the redirect target, or "".

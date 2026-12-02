@@ -3,6 +3,7 @@ info:
   title: difftest
   description: v1.0.81 and v2 in compatibility mode must answer every request with the same bytes.
   version: 1.0.0
+  x-audience: company-internal
 paths:
   /items/{id}/{rev}:
     get:

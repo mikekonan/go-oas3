@@ -23,5 +23,9 @@ func (app *Application) Run() error {
 		return err
 	}
 
+	if err := app.generator.Check(swagger); err != nil {
+		return err
+	}
+
 	return app.writer.Write(app.generator.Generate(swagger))
 }

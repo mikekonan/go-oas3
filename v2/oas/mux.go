@@ -8,8 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"mime"
 	"net/http"
+	"slices"
 )
 
 // Router is where the mux registers its handlers. chi.Router implements it.
@@ -36,6 +38,8 @@ type Operation struct {
 	// NoContent is true when no response of the operation declares a body.
 	// The body of such a response is never written.
 	NoContent bool
+	// Audience is the x-audience of the operation or of the spec.
+	Audience Audience
 	// Extensions are the x-* keys of the operation as JSON, without the
 	// x-go-* keys of the generator.
 	Extensions map[string]json.RawMessage
@@ -47,18 +51,24 @@ type Option func(m *Mux)
 // Mux collects the operations of a generated package and registers them on
 // a Router when Done is called.
 type Mux struct {
-	router    Router
-	path      PathFunc
-	observers []Observer
-	wraps     []func(op Operation, next http.Handler) http.Handler
-	routeBy   func(op Operation) Router
-	schemes   map[SecurityScheme]scheme
-	routes    []*route
-	errs      []error
+	router     Router
+	path       PathFunc
+	observers  []Observer
+	wraps      []func(op Operation, next http.Handler) http.Handler
+	routeBy    func(op Operation) Router
+	policyBy   func(op Operation) Policy
+	classifier Classifier
+	pass       map[string]bool
+	passAll    bool
+	schemes    map[SecurityScheme]scheme
+	routes     []*route
+	errs       []error
 }
 
 type route struct {
 	op       Operation
+	fails    []FailStatus
+	pass     bool
 	branches [][]scheme
 	serve    func(w http.ResponseWriter, r *http.Request, rt *route)
 }
@@ -68,14 +78,15 @@ type call struct {
 	ctx context.Context
 	r   *http.Request
 	op  *Operation
-	obs []Observer
+	rt  *route
+	m   *Mux
 }
 
 var errNilResponse = errors.New("service returned a nil response")
 
 // NewMux starts a mux on r. path reads path parameters.
 func NewMux(r Router, path PathFunc, opts ...Option) *Mux {
-	m := &Mux{router: r, path: path, schemes: map[SecurityScheme]scheme{}}
+	m := &Mux{router: r, path: path, schemes: map[SecurityScheme]scheme{}, pass: map[string]bool{}}
 	for _, opt := range opts {
 		opt(m)
 	}
@@ -131,6 +142,13 @@ func (m *Mux) Require(name string, ok bool) bool {
 func (m *Mux) Done() error {
 	for _, rt := range m.routes {
 		m.resolve(rt)
+		rt.pass = m.passAll || m.pass[rt.op.Name]
+	}
+
+	for _, name := range slices.Sorted(maps.Keys(m.pass)) {
+		if !slices.ContainsFunc(m.routes, func(rt *route) bool { return rt.op.Name == name }) {
+			m.errs = append(m.errs, fmt.Errorf("PassBadRequests: operation %s is not in the spec", name))
+		}
 	}
 
 	if err := errors.Join(m.errs...); err != nil {
@@ -161,19 +179,30 @@ func (m *Mux) Done() error {
 // Handle adds an operation. parse fills the request, serve is the method of
 // the service. The types of both bind the request and the response to the
 // operation, so a service method of another operation does not compile.
+// fails are the statuses the spec declares for failures of the operation.
+//
+// A request that fails parsing or security is answered here, with the
+// class Invalid or Unauthorized, unless PassBadRequests names the
+// operation.
 func Handle[Req any, K any, P interface {
 	*Req
 	meta() *RequestMeta
-}](m *Mux, op Operation, parse func(req P, p *Parser), serve func(ctx context.Context, req Req) Response[K]) {
-	m.routes = append(m.routes, &route{op: op, serve: func(w http.ResponseWriter, r *http.Request, rt *route) {
+}](m *Mux, op Operation, parse func(req P, p *Parser), serve func(ctx context.Context, req Req) Response[K], fails ...FailStatus) {
+	m.routes = append(m.routes, &route{op: op, fails: fails, serve: func(w http.ResponseWriter, r *http.Request, rt *route) {
 		defer r.Body.Close()
 
 		var req Req
-		c := &call{ctx: r.Context(), r: r, op: &rt.op, obs: m.observers}
-		p := m.begin(c, rt, P(&req).meta())
+		c := &call{ctx: r.Context(), r: r, op: &rt.op, rt: rt, m: m}
+		meta := P(&req).meta()
+		p := m.begin(c, rt, meta)
 		parse(&req, p)
-		if !p.failed {
+		switch {
+		case !p.failed:
 			c.emit(Event{Kind: EventParsed})
+		case !rt.pass:
+			c.respond(w, badRequest(meta.ProcessingResult))
+
+			return
 		}
 
 		c.respond(w, serve(c.ctx, req).r)
@@ -282,9 +311,29 @@ func (m *Mux) byContentType(rts []*route) http.Handler {
 	})
 }
 
+func (m *Mux) policy(op Operation) Policy {
+	if m.policyBy != nil {
+		if p := m.policyBy(op); p != nil {
+			return p
+		}
+	}
+
+	return defaultPolicy(op)
+}
+
+func (m *Mux) classify(err error) Class {
+	if m.classifier != nil {
+		if class := m.classifier.Classify(err); class != 0 {
+			return class
+		}
+	}
+
+	return Internal
+}
+
 func (c *call) emit(e Event) {
 	e.Op, e.Request = c.op, c.r
-	for _, o := range c.obs {
+	for _, o := range c.m.observers {
 		o.Observe(c.ctx, e)
 	}
 }
@@ -295,6 +344,10 @@ func (c *call) respond(w http.ResponseWriter, x reply) {
 		c.fail(w, Event{Kind: EventMarshalFailed, Err: errNilResponse})
 
 		return
+	}
+
+	if x.fail != nil {
+		x = c.failure(*x.fail)
 	}
 
 	if x.undeclared {
@@ -375,6 +428,31 @@ func (c *call) write(w http.ResponseWriter, body []byte) {
 	c.emit(Event{Kind: EventCompleted})
 }
 
+// failure turns a failure into the response of a declared status. The
+// observer gets the cause whatever the policy shows. When the operation
+// declares no status for the class, the response is undeclared: 500.
+func (c *call) failure(f Failure) reply {
+	if f.Class == 0 {
+		f.Class = c.m.classify(f.Err)
+	}
+
+	fs, status, ok := pickFail(c.rt.fails, f.Class)
+	if !ok {
+		c.emit(Event{Kind: EventFailed, Status: http.StatusInternalServerError, Class: f.Class, Err: f.Err})
+
+		return reply{status: status, set: true, undeclared: true}
+	}
+
+	f.Status = status
+	c.emit(Event{Kind: EventFailed, Status: status, Class: f.Class, Err: f.Err})
+	x := reply{status: status, ct: fs.ct, set: true}
+	if fs.body != nil {
+		x.body = fs.body(c.m.policy(*c.op).Expose(f))
+	}
+
+	return x
+}
+
 func (c *call) fail(w http.ResponseWriter, e Event) {
 	e.Writer = w
 	c.emit(e)
@@ -406,6 +484,17 @@ func isRedirect(status int) bool {
 	default:
 		return false
 	}
+}
+
+// badRequest is the failure of a request that did not parse or did not
+// pass security. Its error keeps the text of go-oas3 v1.
+func badRequest(res RequestProcessingResult) reply {
+	f := Failure{Class: Invalid, In: res.In(), Field: res.Field(), Err: res.Err()}
+	if res.Type() == SecurityParseFailed || res.Type() == SecurityCheckFailed {
+		f.Class = Unauthorized
+	}
+
+	return reply{set: true, fail: &f}
 }
 
 type errReader struct{ err error }

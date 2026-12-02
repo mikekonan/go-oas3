@@ -18,29 +18,40 @@ var xTagsRegex = regexp.MustCompile("^[a-z]+$")
 
 // Services are the implementations Mount serves.
 type Services struct {
-	Books BooksService
+	Errors ErrorBodies
+	Books  BooksService
 }
 
-// Mount registers every operation of the spec on r. When a service or a
-// security scheme is missing, it registers nothing and returns an error.
+// Mount registers every operation of the spec on r. When a service, Errors
+// or a security scheme is missing, it registers nothing and returns an error.
 func Mount(r oas.Router, s Services, opts ...oas.Option) error {
 	m := oas.NewMux(r, chi.URLParam, opts...)
-	mountBooks(m, s.Books)
+	m.Require("Errors", s.Errors != nil)
+	mountBooks(m, s.Books, s.Errors)
 
 	return m.Done()
+}
+
+// ErrorBodies builds the body of a failed request, one method per body type
+// of the failure statuses. The policy of the operation has already decided
+// what the Failure shows.
+type ErrorBodies interface {
+	Problem(f oas.Failure) Problem
 }
 
 type BooksService interface {
 	GetBooks(ctx context.Context, req GetBooksRequest) GetBooksResponse
 	PostBooksApplicationJson(ctx context.Context, req PostBooksApplicationJsonRequest) PostBooksResponse
 	PostBooksApplicationXml(ctx context.Context, req PostBooksApplicationXmlRequest) PostBooksResponse
+	GetBooksID(ctx context.Context, req GetBooksIDRequest) GetBooksIDResponse
 }
 
-// BooksHandler mounts the operations of Books on r and returns r. It panics
-// when a service or a security scheme is missing. New code uses Mount.
+// BooksHandler mounts the operations of Books on r and returns r. It serves as v1
+// did: bad requests reach the service, and Fail answers without a body. It
+// panics when a service or a security scheme is missing. New code uses Mount.
 func BooksHandler(impl BooksService, r chi.Router, hooks *oas.Hooks) http.Handler {
-	m := oas.NewMux(r, chi.URLParam, oas.Observe(hooks))
-	mountBooks(m, impl)
+	m := oas.NewMux(r, chi.URLParam, oas.PassBadRequests(), oas.Observe(hooks))
+	mountBooks(m, impl, nil)
 	if err := m.Done(); err != nil {
 		panic(err)
 	}
@@ -48,19 +59,21 @@ func BooksHandler(impl BooksService, r chi.Router, hooks *oas.Hooks) http.Handle
 	return r
 }
 
-func mountBooks(m *oas.Mux, s BooksService) {
+func mountBooks(m *oas.Mux, s BooksService, e ErrorBodies) {
 	if !m.Require("Books", s != nil) {
 		return
 	}
 
 	oas.Handle(m, oas.Operation{
+		Audience:   oas.CompanyInternal,
 		Extensions: map[string]json.RawMessage{"x-owner": json.RawMessage("{\"team\":\"shelf\"}"), "x-rate-limit": json.RawMessage("10")},
 		Method:     "GET",
 		Name:       "GetBooks",
 		Pattern:    "/books",
 		Tags:       []string{"books"},
-	}, (*GetBooksRequest).parse, s.GetBooks)
+	}, (*GetBooksRequest).parse, s.GetBooks, oas.Fails(0).Body("application/json", e, ErrorBodies.Problem))
 	oas.Handle(m, oas.Operation{
+		Audience:    oas.CompanyInternal,
 		ContentType: "application/json",
 		Method:      "POST",
 		Name:        "PostBooksApplicationJson",
@@ -68,12 +81,20 @@ func mountBooks(m *oas.Mux, s BooksService) {
 		Tags:        []string{"books"},
 	}, (*PostBooksApplicationJsonRequest).parse, s.PostBooksApplicationJson)
 	oas.Handle(m, oas.Operation{
+		Audience:    oas.CompanyInternal,
 		ContentType: "application/xml",
 		Method:      "POST",
 		Name:        "PostBooksApplicationXml",
 		Pattern:     "/books",
 		Tags:        []string{"books"},
 	}, (*PostBooksApplicationXmlRequest).parse, s.PostBooksApplicationXml)
+	oas.Handle(m, oas.Operation{
+		Audience: oas.ExternalPublic,
+		Method:   "GET",
+		Name:     "GetBooksID",
+		Pattern:  "/books/{id}",
+		Tags:     []string{"books"},
+	}, (*GetBooksIDRequest).parse, s.GetBooksID, oas.Fails(400).Body("application/json", e, ErrorBodies.Problem), oas.Fails(404).Body("application/json", e, ErrorBodies.Problem))
 }
 
 type opGetBooks struct{}
@@ -195,4 +216,37 @@ type PostBooksApplicationXmlRequest struct {
 func (r *PostBooksApplicationXmlRequest) parse(p *oas.Parser) {
 	p.Body(&r.Body, oas.XML)
 	p.Validate(oas.InBody, r.Body.Validate)
+}
+
+type opGetBooksID struct{}
+
+type GetBooksIDResponse = oas.Response[opGetBooksID]
+
+var (
+	GetBooksID200 = oas.Reply[oas.Content[opGetBooksID, Book]](200, "application/json")
+	GetBooksID400 = oas.Reply[oas.Content[opGetBooksID, Problem]](400, "application/json")
+	GetBooksID404 = oas.Reply[oas.Content[opGetBooksID, Problem]](404, "application/json")
+)
+
+type GetBooksIDRequestPath struct {
+	ID int
+}
+
+func (path GetBooksIDRequestPath) GetID() int {
+	return path.ID
+}
+
+func (path GetBooksIDRequestPath) Validate() error {
+	return validation.ValidateStruct(&path,
+		validation.Field(&path.ID, validation.Required, validation.Min(1)))
+}
+
+type GetBooksIDRequest struct {
+	oas.Request[opGetBooksID]
+	Path GetBooksIDRequestPath
+}
+
+func (r *GetBooksIDRequest) parse(p *oas.Parser) {
+	p.Path("id", &r.Path.ID, oas.Lax(cast.ToInt), oas.Required)
+	p.Validate(oas.InPath, r.Path.Validate)
 }

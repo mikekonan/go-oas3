@@ -2,6 +2,7 @@ openapi: 3.0.0
 info:
   title: params
   version: 1.0.0
+  x-audience: company-internal
 paths:
   /books:
     get:
@@ -93,6 +94,37 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Seen'
+  /books/{id}:
+    get:
+      tags: [books]
+      x-audience: external-public
+      security: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: the book
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Book"
+        "400":
+          description: bad id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "404":
+          description: no such book
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
 components:
   schemas:
     Kind:

@@ -20,23 +20,32 @@ var iDRegex = regexp.MustCompile("^[a-z0-9-]+$")
 // Services are the implementations Mount serves.
 type Services struct {
 	SecuritySchemas SecuritySchemas
+	Errors          ErrorBodies
 	Auth            AuthService
 	Blobs           BlobsService
 	Items           ItemsService
 	Shelves         ShelvesService
 }
 
-// Mount registers every operation of the spec on r. When a service or a
-// security scheme is missing, it registers nothing and returns an error.
+// Mount registers every operation of the spec on r. When a service, Errors
+// or a security scheme is missing, it registers nothing and returns an error.
 func Mount(r oas.Router, s Services, opts ...oas.Option) error {
-	m := oas.NewMux(r, chi.URLParam, opts...)
+	m := oas.NewMux(r, chi.URLParam, append([]oas.Option{oas.PassBadRequests()}, opts...)...)
 	mountSecurity(m, s.SecuritySchemas)
-	mountAuth(m, s.Auth)
-	mountBlobs(m, s.Blobs)
-	mountItems(m, s.Items)
-	mountShelves(m, s.Shelves)
+	m.Require("Errors", s.Errors != nil)
+	mountAuth(m, s.Auth, s.Errors)
+	mountBlobs(m, s.Blobs, s.Errors)
+	mountItems(m, s.Items, s.Errors)
+	mountShelves(m, s.Shelves, s.Errors)
 
 	return m.Done()
+}
+
+// ErrorBodies builds the body of a failed request, one method per body type
+// of the failure statuses. The policy of the operation has already decided
+// what the Failure shows.
+type ErrorBodies interface {
+	Echo(f oas.Failure) Echo
 }
 
 const (
@@ -71,12 +80,13 @@ type AuthService interface {
 	GetKeysSkip(ctx context.Context, req GetKeysSkipRequest) GetKeysSkipResponse
 }
 
-// AuthHandler mounts the operations of Auth on r and returns r. It panics
-// when a service or a security scheme is missing. New code uses Mount.
+// AuthHandler mounts the operations of Auth on r and returns r. It serves as v1
+// did: bad requests reach the service, and Fail answers without a body. It
+// panics when a service or a security scheme is missing. New code uses Mount.
 func AuthHandler(impl AuthService, r chi.Router, hooks *oas.Hooks, securitySchemas SecuritySchemas) http.Handler {
-	m := oas.NewMux(r, chi.URLParam, oas.Observe(hooks))
+	m := oas.NewMux(r, chi.URLParam, oas.PassBadRequests(), oas.Observe(hooks))
 	mountSecurity(m, securitySchemas)
-	mountAuth(m, impl)
+	mountAuth(m, impl, nil)
 	if err := m.Done(); err != nil {
 		panic(err)
 	}
@@ -84,26 +94,29 @@ func AuthHandler(impl AuthService, r chi.Router, hooks *oas.Hooks, securitySchem
 	return r
 }
 
-func mountAuth(m *oas.Mux, s AuthService) {
+func mountAuth(m *oas.Mux, s AuthService, e ErrorBodies) {
 	if !m.Require("Auth", s != nil) {
 		return
 	}
 
 	oas.Handle(m, oas.Operation{
+		Audience: oas.CompanyInternal,
 		Method:   "GET",
 		Name:     "GetBasic",
 		Pattern:  "/basic",
 		Security: [][]oas.SecurityScheme{{SecuritySchemeBasic}},
 		Tags:     []string{"auth"},
-	}, (*GetBasicRequest).parse, s.GetBasic)
+	}, (*GetBasicRequest).parse, s.GetBasic, oas.Fails(401))
 	oas.Handle(m, oas.Operation{
+		Audience: oas.CompanyInternal,
 		Method:   "GET",
 		Name:     "GetKeys",
 		Pattern:  "/keys",
 		Security: [][]oas.SecurityScheme{{SecuritySchemeKey}},
 		Tags:     []string{"auth"},
-	}, (*GetKeysRequest).parse, s.GetKeys)
+	}, (*GetKeysRequest).parse, s.GetKeys, oas.Fails(401))
 	oas.Handle(m, oas.Operation{
+		Audience:          oas.CompanyInternal,
 		Method:            "GET",
 		Name:              "GetKeysSkip",
 		Pattern:           "/keys/skip",
@@ -117,11 +130,12 @@ type BlobsService interface {
 	PostBlobsName(ctx context.Context, req PostBlobsNameRequest) PostBlobsNameResponse
 }
 
-// BlobsHandler mounts the operations of Blobs on r and returns r. It panics
-// when a service or a security scheme is missing. New code uses Mount.
+// BlobsHandler mounts the operations of Blobs on r and returns r. It serves as v1
+// did: bad requests reach the service, and Fail answers without a body. It
+// panics when a service or a security scheme is missing. New code uses Mount.
 func BlobsHandler(impl BlobsService, r chi.Router, hooks *oas.Hooks) http.Handler {
-	m := oas.NewMux(r, chi.URLParam, oas.Observe(hooks))
-	mountBlobs(m, impl)
+	m := oas.NewMux(r, chi.URLParam, oas.PassBadRequests(), oas.Observe(hooks))
+	mountBlobs(m, impl, nil)
 	if err := m.Done(); err != nil {
 		panic(err)
 	}
@@ -129,18 +143,19 @@ func BlobsHandler(impl BlobsService, r chi.Router, hooks *oas.Hooks) http.Handle
 	return r
 }
 
-func mountBlobs(m *oas.Mux, s BlobsService) {
+func mountBlobs(m *oas.Mux, s BlobsService, e ErrorBodies) {
 	if !m.Require("Blobs", s != nil) {
 		return
 	}
 
 	oas.Handle(m, oas.Operation{
+		Audience:    oas.CompanyInternal,
 		ContentType: "application/octet-stream",
 		Method:      "POST",
 		Name:        "PostBlobsName",
 		Pattern:     "/blobs/{name}",
 		Tags:        []string{"blobs"},
-	}, (*PostBlobsNameRequest).parse, s.PostBlobsName)
+	}, (*PostBlobsNameRequest).parse, s.PostBlobsName, oas.Fails(400).Body("application/json", e, ErrorBodies.Echo))
 }
 
 type ItemsService interface {
@@ -150,12 +165,13 @@ type ItemsService interface {
 	GetItemsIdRev(ctx context.Context, req GetItemsIdRevRequest) GetItemsIdRevResponse
 }
 
-// ItemsHandler mounts the operations of Items on r and returns r. It panics
-// when a service or a security scheme is missing. New code uses Mount.
+// ItemsHandler mounts the operations of Items on r and returns r. It serves as v1
+// did: bad requests reach the service, and Fail answers without a body. It
+// panics when a service or a security scheme is missing. New code uses Mount.
 func ItemsHandler(impl ItemsService, r chi.Router, hooks *oas.Hooks, securitySchemas SecuritySchemas) http.Handler {
-	m := oas.NewMux(r, chi.URLParam, oas.Observe(hooks))
+	m := oas.NewMux(r, chi.URLParam, oas.PassBadRequests(), oas.Observe(hooks))
 	mountSecurity(m, securitySchemas)
-	mountItems(m, impl)
+	mountItems(m, impl, nil)
 	if err := m.Done(); err != nil {
 		panic(err)
 	}
@@ -163,38 +179,42 @@ func ItemsHandler(impl ItemsService, r chi.Router, hooks *oas.Hooks, securitySch
 	return r
 }
 
-func mountItems(m *oas.Mux, s ItemsService) {
+func mountItems(m *oas.Mux, s ItemsService, e ErrorBodies) {
 	if !m.Require("Items", s != nil) {
 		return
 	}
 
 	oas.Handle(m, oas.Operation{
+		Audience:    oas.CompanyInternal,
 		ContentType: "application/json",
 		Method:      "POST",
 		Name:        "PostItems",
 		Pattern:     "/items",
 		Tags:        []string{"items"},
-	}, (*PostItemsRequest).parse, s.PostItems)
+	}, (*PostItemsRequest).parse, s.PostItems, oas.Fails(400).Body("application/json", e, ErrorBodies.Echo))
 	oas.Handle(m, oas.Operation{
+		Audience: oas.CompanyInternal,
 		Method:   "DELETE",
 		Name:     "DeleteItemsID",
 		Pattern:  "/items/{id}",
 		Security: [][]oas.SecurityScheme{{SecuritySchemeBearer}, {SecuritySchemeSession}},
 		Tags:     []string{"items"},
-	}, (*DeleteItemsIDRequest).parse, s.DeleteItemsID)
+	}, (*DeleteItemsIDRequest).parse, s.DeleteItemsID, oas.Fails(401).Body("application/json", e, ErrorBodies.Echo))
 	oas.Handle(m, oas.Operation{
+		Audience:    oas.CompanyInternal,
 		ContentType: "application/json",
 		Method:      "PUT",
 		Name:        "PutItemsID",
 		Pattern:     "/items/{id}",
 		Tags:        []string{"items"},
-	}, (*PutItemsIDRequest).parse, s.PutItemsID)
+	}, (*PutItemsIDRequest).parse, s.PutItemsID, oas.Fails(400).Body("application/json", e, ErrorBodies.Echo))
 	oas.Handle(m, oas.Operation{
-		Method:  "GET",
-		Name:    "GetItemsIdRev",
-		Pattern: "/items/{id}/{rev}",
-		Tags:    []string{"items"},
-	}, (*GetItemsIdRevRequest).parse, s.GetItemsIdRev)
+		Audience: oas.CompanyInternal,
+		Method:   "GET",
+		Name:     "GetItemsIdRev",
+		Pattern:  "/items/{id}/{rev}",
+		Tags:     []string{"items"},
+	}, (*GetItemsIdRevRequest).parse, s.GetItemsIdRev, oas.Fails(400).Body("application/json", e, ErrorBodies.Echo))
 }
 
 type ShelvesService interface {
@@ -202,11 +222,12 @@ type ShelvesService interface {
 	GetShelvesID(ctx context.Context, req GetShelvesIDRequest) GetShelvesIDResponse
 }
 
-// ShelvesHandler mounts the operations of Shelves on r and returns r. It panics
-// when a service or a security scheme is missing. New code uses Mount.
+// ShelvesHandler mounts the operations of Shelves on r and returns r. It serves as v1
+// did: bad requests reach the service, and Fail answers without a body. It
+// panics when a service or a security scheme is missing. New code uses Mount.
 func ShelvesHandler(impl ShelvesService, r chi.Router, hooks *oas.Hooks) http.Handler {
-	m := oas.NewMux(r, chi.URLParam, oas.Observe(hooks))
-	mountShelves(m, impl)
+	m := oas.NewMux(r, chi.URLParam, oas.PassBadRequests(), oas.Observe(hooks))
+	mountShelves(m, impl, nil)
 	if err := m.Done(); err != nil {
 		panic(err)
 	}
@@ -214,23 +235,25 @@ func ShelvesHandler(impl ShelvesService, r chi.Router, hooks *oas.Hooks) http.Ha
 	return r
 }
 
-func mountShelves(m *oas.Mux, s ShelvesService) {
+func mountShelves(m *oas.Mux, s ShelvesService, e ErrorBodies) {
 	if !m.Require("Shelves", s != nil) {
 		return
 	}
 
 	oas.Handle(m, oas.Operation{
-		Method:  "GET",
-		Name:    "GetShelves",
-		Pattern: "/shelves",
-		Tags:    []string{"shelves"},
-	}, (*GetShelvesRequest).parse, s.GetShelves)
+		Audience: oas.CompanyInternal,
+		Method:   "GET",
+		Name:     "GetShelves",
+		Pattern:  "/shelves",
+		Tags:     []string{"shelves"},
+	}, (*GetShelvesRequest).parse, s.GetShelves, oas.Fails(500).Body("application/json", e, ErrorBodies.Echo))
 	oas.Handle(m, oas.Operation{
-		Method:  "GET",
-		Name:    "GetShelvesID",
-		Pattern: "/shelves/{id}",
-		Tags:    []string{"shelves"},
-	}, (*GetShelvesIDRequest).parse, s.GetShelvesID)
+		Audience: oas.CompanyInternal,
+		Method:   "GET",
+		Name:     "GetShelvesID",
+		Pattern:  "/shelves/{id}",
+		Tags:     []string{"shelves"},
+	}, (*GetShelvesIDRequest).parse, s.GetShelvesID, oas.Fails(404).Body("application/json", e, ErrorBodies.Echo))
 }
 
 type opGetBasic struct{}

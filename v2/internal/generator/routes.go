@@ -28,6 +28,7 @@ type operation struct {
 	tag      string
 	method   string
 	path     string
+	audience string
 	op       *openapi3.Operation
 }
 
@@ -64,14 +65,19 @@ func (generator *Generator) routes(swagger *openapi3.T) jen.Code {
 	}
 
 	secured := slices.ContainsFunc(ops, func(o operation) bool { return isSecured(o.op) })
+	bodies := generator.errorBodies(ops)
 
-	code := []jen.Code{generator.mount(sortedMapKeys(tags), secured)}
+	code := []jen.Code{generator.mount(sortedMapKeys(tags), secured, len(bodies) > 0)}
+	if len(bodies) > 0 {
+		code = append(code, generator.errorBodiesInterface(bodies))
+	}
+
 	if len(swagger.Components.SecuritySchemes) > 0 {
 		code = append(code, generator.security(swagger.Components.SecuritySchemes))
 	}
 
 	for _, tag := range sortedMapKeys(tags) {
-		code = append(code, generator.service(tag, tags[tag]))
+		code = append(code, generator.service(tag, tags[tag], len(bodies) > 0))
 	}
 
 	for _, o := range ops {
@@ -110,12 +116,14 @@ func (generator *Generator) operations(swagger *openapi3.T) []operation {
 			}
 
 			name := generator.normalizer.normalizeOperationName(pathEntry.Key, opEntry.Key)
+			audience, _ := generator.audience(swagger, opEntry.Value)
 			ops = append(ops, operation{
 				name:     name,
 				response: generator.responseName(name),
 				tag:      strings.Title(generator.normalizer.normalize(tag)),
 				method:   strings.ToUpper(opEntry.Key),
 				path:     pathEntry.Key,
+				audience: audience,
 				op:       opEntry.Value,
 			})
 		}
@@ -181,33 +189,52 @@ func (generator *Generator) declare(name string, source string) {
 	generator.declared[name] = source
 }
 
-func (generator *Generator) mount(tags []string, secured bool) jen.Code {
-	fields := make([]jen.Code, 0, len(tags)+1)
-	calls := make([]jen.Code, 0, len(tags)+3)
-	calls = append(calls, jen.Id("m").Op(":=").Qual(oasPkg, "NewMux").Call(jen.Id("r"), jen.Qual(chiPkg, "URLParam"), jen.Id("opts").Op("...")))
+// mount is Services and Mount. With -compat, Mount passes bad requests to
+// the services, as v1 did.
+func (generator *Generator) mount(tags []string, secured bool, errorBodies bool) jen.Code {
+	opts := jen.Id("opts").Op("...")
+	if generator.config.Compat {
+		opts = jen.Append(jen.Index().Qual(oasPkg, "Option").Values(jen.Qual(oasPkg, "PassBadRequests").Call()), jen.Id("opts").Op("...")).Op("...")
+	}
+
+	fields := make([]jen.Code, 0, len(tags)+2)
+	calls := make([]jen.Code, 0, len(tags)+4)
+	calls = append(calls, jen.Id("m").Op(":=").Qual(oasPkg, "NewMux").Call(jen.Id("r"), jen.Qual(chiPkg, "URLParam"), opts))
 	if secured {
 		fields = append(fields, jen.Id("SecuritySchemas").Id("SecuritySchemas"))
 		calls = append(calls, jen.Id("mountSecurity").Call(jen.Id("m"), jen.Id("s").Dot("SecuritySchemas")))
 	}
 
+	if errorBodies {
+		fields = append(fields, jen.Id("Errors").Id("ErrorBodies"))
+		calls = append(calls, jen.Id("m").Dot("Require").Call(jen.Lit("Errors"), jen.Id("s").Dot("Errors").Op("!=").Nil()))
+	}
+
 	for _, tag := range tags {
 		fields = append(fields, jen.Id(tag).Id(tag+"Service"))
-		calls = append(calls, jen.Id("mount"+tag).Call(jen.Id("m"), jen.Id("s").Dot(tag)))
+		args := []jen.Code{jen.Id("m"), jen.Id("s").Dot(tag)}
+		if errorBodies {
+			args = append(args, jen.Id("s").Dot("Errors"))
+		}
+
+		calls = append(calls, jen.Id("mount"+tag).Call(args...))
 	}
 
 	calls = append(calls, jen.Line().Return(jen.Id("m").Dot("Done").Call()))
 
 	return jen.Comment("Services are the implementations Mount serves.").Line().
 		Type().Id("Services").Struct(fields...).Line().Line().
-		Comment("Mount registers every operation of the spec on r. When a service or a").Line().
-		Comment("security scheme is missing, it registers nothing and returns an error.").Line().
+		Comment("Mount registers every operation of the spec on r. When a service, Errors").Line().
+		Comment("or a security scheme is missing, it registers nothing and returns an error.").Line().
 		Func().Id("Mount").
 		Params(jen.Id("r").Qual(oasPkg, "Router"), jen.Id("s").Id("Services"), jen.Id("opts").Op("...").Qual(oasPkg, "Option")).
 		Error().
 		Block(calls...)
 }
 
-func (generator *Generator) service(tag string, ops []operation) jen.Code {
+// service is the interface of a tag, its v1-style Handler and the mount
+// function that Mount and the Handler share.
+func (generator *Generator) service(tag string, ops []operation, errorBodies bool) jen.Code {
 	var methods, handles []jen.Code
 	secured := false
 	for _, o := range ops {
@@ -216,24 +243,32 @@ func (generator *Generator) service(tag string, ops []operation) jen.Code {
 			methods = append(methods, jen.Id(v.name).
 				Params(jen.Id("ctx").Qual("context", "Context"), jen.Id("req").Id(v.name+"Request")).
 				Id(o.response))
-			handles = append(handles, jen.Qual(oasPkg, "Handle").Call(
+			handles = append(handles, jen.Qual(oasPkg, "Handle").Call(append([]jen.Code{
 				jen.Id("m"),
 				generator.operationLiteral(o, v),
-				jen.Parens(jen.Op("*").Id(v.name+"Request")).Dot("parse"),
+				jen.Parens(jen.Op("*").Id(v.name + "Request")).Dot("parse"),
 				jen.Id("s").Dot(v.name),
-			))
+			}, generator.failArgs(o)...)...))
 		}
 	}
 
 	params := []jen.Code{jen.Id("impl").Id(tag + "Service"), jen.Id("r").Qual(chiPkg, "Router"), jen.Id("hooks").Op("*").Qual(oasPkg, "Hooks")}
-	body := []jen.Code{jen.Id("m").Op(":=").Qual(oasPkg, "NewMux").Call(jen.Id("r"), jen.Qual(chiPkg, "URLParam"), jen.Qual(oasPkg, "Observe").Call(jen.Id("hooks")))}
+	body := []jen.Code{jen.Id("m").Op(":=").Qual(oasPkg, "NewMux").Call(jen.Id("r"), jen.Qual(chiPkg, "URLParam"),
+		jen.Qual(oasPkg, "PassBadRequests").Call(), jen.Qual(oasPkg, "Observe").Call(jen.Id("hooks")))}
 	if secured {
 		params = append(params, jen.Id("securitySchemas").Id("SecuritySchemas"))
 		body = append(body, jen.Id("mountSecurity").Call(jen.Id("m"), jen.Id("securitySchemas")))
 	}
 
+	mountArgs := []jen.Code{jen.Id("m"), jen.Id("impl")}
+	mountParams := []jen.Code{jen.Id("m").Op("*").Qual(oasPkg, "Mux"), jen.Id("s").Id(tag + "Service")}
+	if errorBodies {
+		mountArgs = append(mountArgs, jen.Nil())
+		mountParams = append(mountParams, jen.Id("e").Id("ErrorBodies"))
+	}
+
 	body = append(body,
-		jen.Id("mount"+tag).Call(jen.Id("m"), jen.Id("impl")),
+		jen.Id("mount"+tag).Call(mountArgs...),
 		jen.If(jen.Err().Op(":=").Id("m").Dot("Done").Call(), jen.Err().Op("!=").Nil()).Block(jen.Panic(jen.Err())),
 		jen.Line().Return(jen.Id("r")),
 	)
@@ -244,10 +279,11 @@ func (generator *Generator) service(tag string, ops []operation) jen.Code {
 	}, handles...)
 
 	return jen.Type().Id(tag+"Service").Interface(methods...).Line().Line().
-		Comment(fmt.Sprintf("%sHandler mounts the operations of %s on r and returns r. It panics", tag, tag)).Line().
-		Comment("when a service or a security scheme is missing. New code uses Mount.").Line().
+		Comment(fmt.Sprintf("%sHandler mounts the operations of %s on r and returns r. It serves as v1", tag, tag)).Line().
+		Comment("did: bad requests reach the service, and Fail answers without a body. It").Line().
+		Comment("panics when a service or a security scheme is missing. New code uses Mount.").Line().
 		Func().Id(tag+"Handler").Params(params...).Qual(httpPkg, "Handler").Block(body...).Line().Line().
-		Func().Id("mount"+tag).Params(jen.Id("m").Op("*").Qual(oasPkg, "Mux"), jen.Id("s").Id(tag+"Service")).Block(mountBody...)
+		Func().Id("mount" + tag).Params(mountParams...).Block(mountBody...)
 }
 
 func (generator *Generator) operationLiteral(o operation, v variant) jen.Code {
@@ -267,6 +303,10 @@ func (generator *Generator) operationLiteral(o operation, v variant) jen.Code {
 
 	if v.ct != "" {
 		fields[jen.Id("ContentType")] = jen.Lit(v.ct)
+	}
+
+	if o.audience != "" {
+		fields[jen.Id("Audience")] = audienceConst(o.audience)
 	}
 
 	if ext := operationExtensions(o.op); ext != nil {
@@ -762,12 +802,13 @@ func hasResponseContent(op *openapi3.Operation) bool {
 	return false
 }
 
-// operationExtensions writes the x-* keys of op, except x-go-*, as a map of
-// JSON values, or nil when there are none.
+// operationExtensions writes the x-* keys of op, except x-go-* and
+// x-audience (it is Operation.Audience), as a map of JSON values, or nil when
+// there are none.
 func operationExtensions(op *openapi3.Operation) jen.Code {
 	var values []jen.Code
 	for _, key := range sortedMapKeys(op.Extensions) {
-		if !strings.HasPrefix(key, "x-") || strings.HasPrefix(key, "x-go-") {
+		if !strings.HasPrefix(key, "x-") || strings.HasPrefix(key, "x-go-") || key == xAudience {
 			continue
 		}
 

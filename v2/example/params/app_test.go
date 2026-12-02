@@ -15,10 +15,14 @@ import (
 	"github.com/mikekonan/go-oas3/v2/oas"
 )
 
-func newServer(t *testing.T) *httptest.Server {
+// services are the implementations of the tests.
+var services = Services{Books: booksService{}, Errors: errorBodies{}}
+
+func newServer(t *testing.T, opts ...oas.Option) *httptest.Server {
 	t.Helper()
 	router := chi.NewRouter()
-	if err := Mount(router, Services{Books: booksService{}}); err != nil {
+	opts = append([]oas.Option{oas.Classify(byErr), oas.PassBadRequests("PostBooksApplicationJson", "PostBooksApplicationXml")}, opts...)
+	if err := Mount(router, services, opts...); err != nil {
 		t.Fatalf("mount: %v", err)
 	}
 
@@ -136,6 +140,10 @@ func TestT07Mount(t *testing.T) {
 		t.Fatal("mounted without the books service")
 	}
 
+	if err := Mount(chi.NewRouter(), Services{Books: booksService{}}); err == nil || !strings.Contains(err.Error(), "Errors") {
+		t.Fatalf("mounted without the error bodies: %v", err)
+	}
+
 	seen := map[string]oas.Operation{}
 	wrap := oas.Wrap(func(op oas.Operation, next http.Handler) http.Handler {
 		seen[op.Name] = op
@@ -152,19 +160,25 @@ func TestT07Mount(t *testing.T) {
 	})
 
 	router := chi.NewRouter()
-	if err := Mount(router, Services{Books: booksService{}}, wrap, routeBy); err != nil {
+	if err := Mount(router, services, wrap, routeBy); err != nil {
 		t.Fatalf("mount: %v", err)
 	}
 
-	get := seen["GetBooks"]
-	if len(seen) != 3 || get.Pattern != "/books" || !slices.Equal(get.Tags, []string{"books"}) ||
+	get, byID := seen["GetBooks"], seen["GetBooksID"]
+	if len(seen) != 4 || get.Pattern != "/books" || !slices.Equal(get.Tags, []string{"books"}) || get.Audience != oas.CompanyInternal ||
 		string(get.Extensions["x-rate-limit"]) != "10" || string(get.Extensions["x-owner"]) != `{"team":"shelf"}` {
 		t.Fatalf("operations %+v", seen)
 	}
 
+	if byID.Audience != oas.ExternalPublic || byID.Extensions != nil {
+		t.Fatalf("the operation keeps its own audience: %+v", byID)
+	}
+
 	post := func(h http.Handler) int {
 		w := httptest.NewRecorder()
-		h.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/books", strings.NewReader(`{"copies":1}`)))
+		r := httptest.NewRequest(http.MethodPost, "/books", strings.NewReader(`{"copies":1}`))
+		r.Header.Set("Content-Type", "application/json")
+		h.ServeHTTP(w, r)
 
 		return w.Code
 	}
@@ -197,7 +211,7 @@ func TestT01UndeclaredStatus(t *testing.T) {
 	})
 
 	router := chi.NewRouter()
-	if err := Mount(router, Services{Books: undeclaredService{}}, oas.Observe(obs)); err != nil {
+	if err := Mount(router, Services{Books: undeclaredService{}, Errors: errorBodies{}}, oas.Observe(obs)); err != nil {
 		t.Fatalf("mount: %v", err)
 	}
 
@@ -229,7 +243,7 @@ func TestT06Observe(t *testing.T) {
 	}}
 
 	router := chi.NewRouter()
-	if err := Mount(router, Services{Books: booksService{}}, oas.Observe(obs, hooks)); err != nil {
+	if err := Mount(router, services, oas.Observe(obs, hooks)); err != nil {
 		t.Fatalf("mount: %v", err)
 	}
 

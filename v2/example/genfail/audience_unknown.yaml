@@ -1,0 +1,14 @@
+# category: audience-missing
+# want: GET /things: x-audience everyone is not one of
+openapi: 3.0.0
+info:
+  title: genfail
+  version: 1.0.0
+  x-audience: company-internal
+paths:
+  /things:
+    get:
+      x-audience: everyone
+      responses:
+        "204":
+          description: done

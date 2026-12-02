@@ -2,6 +2,7 @@ openapi: 3.0.0
 info:
   title: Simple Array Test
   version: 1.0.0
+  x-audience: company-internal
 paths:
   /test:
     post:
