@@ -67,6 +67,7 @@ var (
 	put201   = oas.Reply[oas.Content[opPut, thingBody]](201, "application/xml")
 	put302   = oas.Reply[oas.Redirect[putResponse]](302, "")
 	putOctet = oas.Reply[oas.Binary[opPut, []byte]](200, "application/octet-stream")
+	putOther = oas.Default[oas.AnyStatus[oas.Content[opPut, thingBody]]]("application/json", 200, 201, 202, 302)
 
 	putOp = oas.Operation{
 		Name:        "PutThing",
@@ -334,6 +335,12 @@ func TestRespond(t *testing.T) {
 		{"picked", func(req putRequest) putResponse {
 			return oas.Pick(202, put200, put202).Headers(rateHeaders{}).Body(req.Body)
 		}, 202, `{"title":"t"}`, [2]string{"X-Rate-Limit", "0"}, "WriteCompleted:13"},
+		{"default", func(req putRequest) putResponse { return putOther.Status(409).Body(req.Body) }, 409, `{"title":"t"}`,
+			[2]string{}, "WriteCompleted:13"},
+		{"default with a declared status", func(req putRequest) putResponse { return putOther.Status(202).Body(req.Body) }, 500,
+			"internal server error\n", [2]string{}, "MarshalFailed:status 202 is not declared"},
+		{"default with no status", func(req putRequest) putResponse { return putOther.Status(42).Body(req.Body) }, 500,
+			"internal server error\n", [2]string{}, "MarshalFailed:status 42 is not declared"},
 		{"xml", func(req putRequest) putResponse { return put201.Body(req.Body) }, 201,
 			"<thingBody><title>t</title></thingBody>", [2]string{"Content-Type", "application/xml"}, "MarshalCompleted"},
 		{"redirect", func(putRequest) putResponse { return put302.To("/x") }, 302, "", [2]string{"Location", "/x"}, "RedirectStarted:/x"},

@@ -280,7 +280,7 @@ type GetBooksResponse = oas.Response[opGetBooks]
 
 var (
 	GetBooks200     = oas.Reply[oas.Content[opGetBooks, Seen]](200, "application/json")
-	GetBooksDefault = oas.Reply[oas.AnyStatus[oas.Content[opGetBooks, Problem]]](0, "application/json")
+	GetBooksDefault = oas.Default[oas.AnyStatus[oas.Content[opGetBooks, Problem]]]("application/json", 200)
 )
 
 type GetBooksRequestHeader struct {

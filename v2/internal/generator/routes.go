@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/dave/jennifer/jen"
@@ -58,8 +59,6 @@ func (generator *Generator) routes(swagger *openapi3.T) jen.Code {
 	}
 
 	ops := generator.operations(swagger)
-	flattenParamAllOf(ops)
-
 	tags := map[string][]operation{}
 	for _, o := range ops {
 		tags[o.tag] = append(tags[o.tag], o)
@@ -166,18 +165,31 @@ func (generator *Generator) responseName(op string) string {
 
 // flattenParamAllOf replaces a parameter schema that is an allOf with a $ref
 // by the referenced schema, as v1 did before generating anything for it.
-func flattenParamAllOf(ops []operation) {
+// x-log and x-trace of the replaced schema would be lost, so they are an
+// error: they belong on the parameter.
+func flattenParamAllOf(ops []operation) []error {
+	var errs []error
 	for _, o := range ops {
 		for _, p := range o.op.Parameters {
 			for _, s := range p.Value.Schema.Value.AllOf {
-				if s.Ref != "" {
-					p.Value.Schema = &openapi3.SchemaRef{Ref: s.Ref, Value: s.Value}
-
-					break
+				if s.Ref == "" {
+					continue
 				}
+
+				for _, ext := range extensions {
+					if _, ok := p.Value.Schema.Value.Extensions[ext]; ok {
+						errs = append(errs, fmt.Errorf("%s %s: parameter %s has %s on its allOf schema: put it on the parameter", o.method, o.path, p.Value.Name, ext))
+					}
+				}
+
+				p.Value.Schema = &openapi3.SchemaRef{Ref: s.Ref, Value: s.Value}
+
+				break
 			}
 		}
 	}
+
+	return errs
 }
 
 func (generator *Generator) variants(o operation) []variant {
@@ -371,8 +383,18 @@ func (generator *Generator) operationLiteral(o operation, v variant) jen.Code {
 			fields[jen.Id("Scopes")] = scopes
 		}
 
-		branches := make([]jen.Code, 0, len(*o.security))
-		for _, requirement := range *o.security {
+		requirements := slices.Clone(*o.security)
+		if generator.typed() {
+			// The first branch that passes wins, and an empty one always
+			// passes. Last, it still lets anyone in, and a caller with the
+			// credentials of another branch is known to the handler.
+			slices.SortStableFunc(requirements, func(a openapi3.SecurityRequirement, b openapi3.SecurityRequirement) int {
+				return min(len(b), 1) - min(len(a), 1)
+			})
+		}
+
+		branches := make([]jen.Code, 0, len(requirements))
+		for _, requirement := range requirements {
 			schemes := make([]jen.Code, 0, len(requirement))
 			for _, key := range sortedMapKeys(requirement) {
 				schemes = append(schemes, jen.Id("SecurityScheme"+strings.Title(key)))
@@ -544,10 +566,27 @@ func (generator *Generator) replies(o operation, status string, resp *openapi3.R
 			step = jen.Qual(oasPkg, "Redirect").Types(step)
 		}
 
-		vars = append(vars, jen.Id(name).Op("=").Qual(oasPkg, "Reply").Types(step).Call(jen.Lit(code), jen.Lit(ct)))
+		start := jen.Qual(oasPkg, "Reply").Types(step).Call(jen.Lit(code), jen.Lit(ct))
+		if status == "default" {
+			start = jen.Qual(oasPkg, "Default").Types(step).Call(append([]jen.Code{jen.Lit(ct)}, declaredStatuses(o.op)...)...)
+		}
+
+		vars = append(vars, jen.Id(name).Op("=").Add(start))
 	}
 
 	return vars, headersType
+}
+
+// declaredStatuses are the statuses that an operation declares one by one.
+func declaredStatuses(op *openapi3.Operation) []jen.Code {
+	var out []jen.Code
+	for _, status := range sortedMapKeys(op.Responses.Map()) {
+		if code, err := strconv.Atoi(status); err == nil {
+			out = append(out, jen.Lit(code))
+		}
+	}
+
+	return out
 }
 
 func (generator *Generator) responseBodyType(o operation, status string, ct string, resp *openapi3.Response) jen.Code {

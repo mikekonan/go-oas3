@@ -19,6 +19,8 @@ type reply struct {
 	set        bool
 	undeclared bool
 	fail       *Failure
+	// taken are the statuses that a "default" response does not cover.
+	taken []int
 }
 
 // step is a stage of a response chain. Only this package implements it, so
@@ -44,6 +46,15 @@ func Reply[S step[S]](status int, contentType string) S {
 	var s S
 
 	return s.from(reply{status: status, ct: contentType, set: true})
+}
+
+// Default starts the chain S of the "default" response. taken are the
+// statuses that the operation declares itself: each has its own response,
+// so the default one does not cover them.
+func Default[S step[S]](contentType string, taken ...int) S {
+	var s S
+
+	return s.from(reply{ct: contentType, set: true, taken: taken})
 }
 
 // Pick returns the candidate whose status is code. All candidates have one
@@ -283,10 +294,13 @@ type AnyStatus[N step[N]] struct {
 	r reply
 }
 
-// Status sets the status.
+// Status sets the status. A status that the operation declares itself,
+// or a code that is not an HTTP status, is undeclared: the client gets 500
+// and the observer gets EventUndeclared.
 func (s AnyStatus[N]) Status(code int) N {
 	r := s.r
 	r.status = code
+	r.undeclared = !isStatus(code) || slices.Contains(r.taken, code)
 
 	var n N
 
@@ -313,9 +327,11 @@ func NewResponse[K any]() ResponseBuilder[K] {
 	return ResponseBuilder[K]{r: reply{ct: "application/json", set: true}}
 }
 
-// Status sets the status.
+// Status sets the status. A code that is not an HTTP status gives the
+// client 500 and the observer EventUndeclared.
 func (b ResponseBuilder[K]) Status(code int) ResponseBuilder[K] {
 	b.r.status = code
+	b.r.undeclared = !isStatus(code)
 
 	return b
 }

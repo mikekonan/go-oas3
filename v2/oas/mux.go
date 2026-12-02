@@ -575,6 +575,11 @@ func encodeBody(ct string, body any) ([]byte, error) {
 	}
 }
 
+// isStatus is true for the codes that OpenAPI can declare, 1XX to 5XX.
+func isStatus(code int) bool {
+	return code >= 100 && code <= 599
+}
+
 func isRedirect(status int) bool {
 	switch status {
 	case 301, 302, 303, 307, 308:

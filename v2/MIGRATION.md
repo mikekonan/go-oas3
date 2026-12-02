@@ -29,7 +29,7 @@ status: headers, cookies, redirect target, body. The last step returns
 | `GetShelvesResponseBuilder().StatusCode200().ApplicationXml().Body(b).Build()` | `GetShelves200Xml.Body(b)` (a suffix is added only when a status has several content types) |
 | `...StatusCode200().Headers(h).SetCookie(c).ApplicationOctetStream().Body(b).Build()` | `PostBlobsName200.Headers(h).SetCookie(c).Body(b)` |
 | `...StatusCode307(url).Headers(h).Build()` | `PostBlobsName307.To(url).Headers(h)` |
-| `default` response: generation stopped with a panic | `GetItemsDefault.Status(code).Body(b)` |
+| `default` response: generation stopped with a panic | `GetItemsDefault.Status(code).Body(b)`; a status that the operation declares itself, or a code outside 100-599, gives the client 500 and the observer `EventUndeclared` |
 | status chosen at run time: a `switch` over builders | `oas.Pick(code, GetItems400, GetItems404).Body(b)` |
 | x-go-generics: `NewResponse[B]().Status(404).BodyAny(b).Build()`, the method returns `*Response[B]` | `GetShelvesIDCustom.Status(404).BodyAny(b).Build()`, the method returns `GetShelvesIDResponse`; the strict variables (`GetShelvesID200`, ...) are there as well |
 
@@ -123,6 +123,9 @@ Check(ctx context.Context, in In, cred oas.Credential) (Who, error)
   the status declares, for example a signature. An error turns the response
   into a failure.
 - A request without the credentials of any branch gets 401 before parsing.
+- An empty requirement `{}` is tried last. A caller with valid credentials
+  of another branch is known to the handler; a caller without them, or
+  with bad ones, comes in as anonymous, and the field stays nil.
 - Guards check the parsed request, so the security hooks come after the parse hooks.
   The first branch whose guards all pass lets the request in.
 - A guard error rejects its branch. The classifier of `Mount` gives the
@@ -182,9 +185,15 @@ x-log:                        # the whole spec
   puts it in the final line only. Request fields are `every` by default;
   `body`, `headers` and response fields are `final`.
 - Generation stops when a path is not a field of the operation, a flag does
-  not fit the type of the field, two values share a key, or `value` would
-  send a secret whole: a `format: password` or `writeOnly` field, or the
-  credential of a security scheme.
+  not fit the type of the field, two values share a key, a key is one that
+  the log line has itself (`time`, `level`, `msg`, `source`, `op`, `status`,
+  `duration`, `class`, `err`), or `value` would send a secret whole: a
+  `format: password` or `writeOnly` field, also behind `allOf`, `oneOf` or
+  `anyOf`, or the credential of a security scheme, also inside the `Cookie`
+  header. Two response bodies may use one key: a response has one body.
+- A parameter schema that is an `allOf` around a `$ref` becomes the
+  referenced schema, as in v1. Its own `x-log` and `x-trace` would be lost,
+  so generation stops: put them on the parameter.
 - A transform is a method of the generated `Transforms` interface. The
   service sets `Services.Transforms`, so a missing transform does not
   compile. `<Tag>Handler` takes it as its last argument.

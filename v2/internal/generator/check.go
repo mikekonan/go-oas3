@@ -17,10 +17,19 @@ var audiences = []string{"component-internal", "business-unit-internal", "compan
 
 // Check finds the mistakes of the spec that generation must not pass on to
 // the service. Each error names the operation and the rule; nothing is
-// generated when there is one.
+// generated when there is one. Check also brings the spec to the form that
+// Generate reads, so both see the same schemas: empty components when the
+// spec has none, and parameter schemas without the allOf around a $ref.
+// Generate needs a spec that Check passed.
 func (generator *Generator) Check(swagger *openapi3.T) error {
+	if swagger.Components == nil {
+		swagger.Components = &openapi3.Components{}
+	}
+
 	ops := generator.operations(swagger)
-	errs := append(fieldMarksRules(swagger, ops), generator.telemetryRules(swagger, ops)...)
+	errs := flattenParamAllOf(ops)
+	errs = append(errs, fieldMarksRules(swagger, ops)...)
+	errs = append(errs, generator.telemetryRules(swagger, ops)...)
 	for _, o := range ops {
 		if _, err := generator.audience(swagger, o.op); err != nil {
 			errs = append(errs, fmt.Errorf("%s %s: %w", o.method, o.path, err))

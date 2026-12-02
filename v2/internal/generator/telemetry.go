@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"go/token"
+	"log/slog"
 	"maps"
 	"slices"
 	"strings"
@@ -23,6 +24,9 @@ const (
 
 // flagNames are the flags of x-log and x-trace in the order they are
 // emitted. Each adds one value under its own key.
+// lineKeys are the keys slog and LogDone put in a log line.
+var lineKeys = []string{slog.TimeKey, slog.LevelKey, slog.MessageKey, slog.SourceKey, "op", "status", "duration", "class", "err"}
+
 var flagNames = []string{"value", "length", "count", "hash", "present", "transform"}
 
 // fits are the kinds of field each flag can take a value from.
@@ -230,7 +234,12 @@ func (n node) check() []error {
 func (t telemetry) duplicates() []error {
 	var errs []error
 	for i := range extensions {
-		seen := map[string]string{}
+		type taker struct {
+			n    node
+			what string
+		}
+
+		seen := map[string]taker{}
 		for _, n := range t.nodes {
 			for _, name := range flagNames {
 				f := n.marks[i].flags[name]
@@ -239,11 +248,18 @@ func (t telemetry) duplicates() []error {
 				}
 
 				key, what := n.key(name, f), n.path+" flag "+name
-				if prev, ok := seen[key]; ok {
-					errs = append(errs, fmt.Errorf("%s key %s is taken by both %s and %s: set key on one of them", extensions[i], key, prev, what))
+				if i == 0 && slices.Contains(lineKeys, key) {
+					errs = append(errs, fmt.Errorf("%s key %s of %s is taken by the log line itself: set another key", extensions[i], key, what))
 				}
 
-				seen[key] = what
+				// Fields of two response bodies never go out together:
+				// a response has one body.
+				prev, ok := seen[key]
+				if ok && !(prev.n.body != nil && n.body != nil && prev.n.root != n.root) {
+					errs = append(errs, fmt.Errorf("%s key %s is taken by both %s and %s: set key on one of them", extensions[i], key, prev.what, what))
+				}
+
+				seen[key] = taker{n: n, what: what}
 			}
 		}
 	}
@@ -508,14 +524,7 @@ func (generator *Generator) walk(out []node, ref *openapi3.SchemaRef, structName
 // pointer on the way makes the field absent; so does the zero value of a
 // field that is not required.
 func (generator *Generator) leaf(path string, name string, ref *openapi3.SchemaRef, typ *jen.Statement, required bool, root string, recv string, hops []hop) node {
-	n := node{path: path, name: name, kind: generator.kindOf(ref), typ: typ, root: root}
-	if ref.Value.Format == "password" {
-		n.secret = "a format: password field"
-	}
-
-	if ref.Value.WriteOnly {
-		n.secret = "a writeOnly field"
-	}
+	n := node{path: path, name: name, kind: generator.kindOf(ref), typ: typ, root: root, secret: secretOf(ref.Value, nil)}
 
 	last := hops[len(hops)-1]
 	if last.ptr {
@@ -622,6 +631,30 @@ func singleRef(s *openapi3.Schema) *openapi3.SchemaRef {
 	return s.AllOf[0]
 }
 
+// secretOf says why a value of s must not go out whole: s is a password or
+// writeOnly, or one of its allOf, oneOf or anyOf schemas is. An allOf with
+// one $ref is how a spec adds a description or x-go-pointer to a reference,
+// so the secret behind it counts.
+func secretOf(s *openapi3.Schema, seen []*openapi3.Schema) string {
+	switch {
+	case s == nil || slices.Contains(seen, s):
+		return ""
+	case s.Format == "password":
+		return "a format: password field"
+	case s.WriteOnly:
+		return "a writeOnly field"
+	}
+
+	seen = append(seen, s)
+	for _, sub := range slices.Concat(s.AllOf, s.OneOf, s.AnyOf) {
+		if why := secretOf(sub.Value, seen); why != "" {
+			return why
+		}
+	}
+
+	return ""
+}
+
 // fieldSinks are the marks of a field: those of its schema, then those of
 // the parameter.
 func fieldSinks(schema map[string]any, param map[string]any) sinks {
@@ -647,9 +680,13 @@ func credentialParams(swagger *openapi3.T) map[string]bool {
 
 	for _, ref := range swagger.Components.SecuritySchemes {
 		s := ref.Value
-		if s.Type == "apiKey" {
+		switch {
+		case s.Type == "apiKey" && s.In == "cookie":
+			// The Cookie header carries the cookie with the rest.
+			out["cookie "+strings.ToLower(s.Name)], out["header cookie"] = true, true
+		case s.Type == "apiKey":
 			out[s.In+" "+strings.ToLower(s.Name)] = true
-		} else {
+		default:
 			out["header authorization"] = true
 		}
 	}

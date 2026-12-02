@@ -1,0 +1,33 @@
+package generator
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/dave/jennifer/jen"
+	"github.com/getkin/kin-openapi/openapi3"
+
+	"github.com/mikekonan/go-oas3/v2/internal/configurator"
+)
+
+// TestEmptyBranchLast: the guards try an empty security requirement last,
+// so a caller with a token is known to the handler.
+func TestEmptyBranchLast(t *testing.T) {
+	spec := `{"openapi": "3.0.0", "info": {"title": "t", "version": "1", "x-audience": "company-internal"},
+		"paths": {"/things": {"get": {"security": [{}, {"Token": []}], "responses": {"204": {"description": "done"}}}}},
+		"components": {"securitySchemes": {"Token": {"type": "http", "scheme": "bearer"}}}}`
+	swagger, err := openapi3.NewLoader().LoadFromData([]byte(spec))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := &configurator.Config{Package: "p", ComponentsPackage: "p"}
+	n := NewNormalizer()
+	g := New(n, NewType(n, cfg), cfg)
+	o := g.operations(swagger)[0]
+	got := fmt.Sprintf("%#v", jen.Add(g.operationLiteral(o, g.variants(o)[0])))
+	if !strings.Contains(got, "{{SecuritySchemeToken}, {}}") {
+		t.Fatalf("branches: %s", got)
+	}
+}
