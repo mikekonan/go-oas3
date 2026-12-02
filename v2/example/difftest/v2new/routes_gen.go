@@ -27,8 +27,9 @@ type Services struct {
 	Shelves         ShelvesService
 }
 
-// Mount registers every operation of the spec on r. When a service, Errors
-// or a security scheme is missing, it registers nothing and returns an error.
+// Mount registers every operation of the spec on r. When a service, Errors,
+// a security scheme or Transforms is missing, it registers nothing and returns
+// an error.
 func Mount(r oas.Router, s Services, opts ...oas.Option) error {
 	m := oas.NewMux(r, chi.URLParam, opts...)
 	mountSecurity(m, s.SecuritySchemas)
@@ -109,7 +110,8 @@ type AuthService interface {
 
 // AuthHandler mounts the operations of Auth on r and returns r. It serves as v1
 // did: bad requests reach the service, and Fail answers without a body. It
-// panics when a service or a security scheme is missing. New code uses Mount.
+// panics when a service, a security scheme or Transforms is missing. New code
+// uses Mount.
 func AuthHandler(impl AuthService, r chi.Router, hooks *oas.Hooks, securitySchemas SecuritySchemas) http.Handler {
 	m := oas.NewMux(r, chi.URLParam, oas.PassBadRequests(), oas.Observe(hooks))
 	mountSecurity(m, securitySchemas)
@@ -168,7 +170,8 @@ type BlobsService interface {
 
 // BlobsHandler mounts the operations of Blobs on r and returns r. It serves as v1
 // did: bad requests reach the service, and Fail answers without a body. It
-// panics when a service or a security scheme is missing. New code uses Mount.
+// panics when a service, a security scheme or Transforms is missing. New code
+// uses Mount.
 func BlobsHandler(impl BlobsService, r chi.Router, hooks *oas.Hooks) http.Handler {
 	m := oas.NewMux(r, chi.URLParam, oas.PassBadRequests(), oas.Observe(hooks))
 	mountBlobs(m, impl, nil)
@@ -203,7 +206,8 @@ type ItemsService interface {
 
 // ItemsHandler mounts the operations of Items on r and returns r. It serves as v1
 // did: bad requests reach the service, and Fail answers without a body. It
-// panics when a service or a security scheme is missing. New code uses Mount.
+// panics when a service, a security scheme or Transforms is missing. New code
+// uses Mount.
 func ItemsHandler(impl ItemsService, r chi.Router, hooks *oas.Hooks, securitySchemas SecuritySchemas) http.Handler {
 	m := oas.NewMux(r, chi.URLParam, oas.PassBadRequests(), oas.Observe(hooks))
 	mountSecurity(m, securitySchemas)
@@ -266,7 +270,8 @@ type ShelvesService interface {
 
 // ShelvesHandler mounts the operations of Shelves on r and returns r. It serves as v1
 // did: bad requests reach the service, and Fail answers without a body. It
-// panics when a service or a security scheme is missing. New code uses Mount.
+// panics when a service, a security scheme or Transforms is missing. New code
+// uses Mount.
 func ShelvesHandler(impl ShelvesService, r chi.Router, hooks *oas.Hooks) http.Handler {
 	m := oas.NewMux(r, chi.URLParam, oas.PassBadRequests(), oas.Observe(hooks))
 	mountShelves(m, impl, nil)

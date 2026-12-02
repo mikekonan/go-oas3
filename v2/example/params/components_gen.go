@@ -10,7 +10,9 @@ import (
 
 var (
 	errCopiesIsRequired     = errors.New("copies is required")
+	errEmailIsRequired      = errors.New("email is required")
 	errInvalidKindEnumValue = errors.New("invalid Kind enum value")
+	errNameIsRequired       = errors.New("name is required")
 )
 
 type book struct {
@@ -51,6 +53,47 @@ func (body Book) Validate() error {
 		validation.Field(&body.Shelves, validation.Each(validation.Each(validation.Required, validation.RuneLength(1, 0)))),
 		validation.Field(&body.Title, validation.Skip.When(body.Title == ""), validation.RuneLength(2, 0)),
 		validation.Field(&body.Copies, validation.Required, validation.Min(1)))
+}
+
+type member struct {
+	Email    *string           `json:"email"`
+	Name     *string           `json:"name"`
+	Notes    map[string]string `json:"notes"`
+	Password string            `json:"password"`
+}
+
+type Member struct {
+	Email    string            `json:"email"`
+	Name     string            `json:"name"`
+	Notes    map[string]string `json:"notes"`
+	Password string            `json:"password"`
+}
+
+func (body *Member) UnmarshalJSON(data []byte) error {
+	var value member
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	body.Notes = value.Notes
+	body.Password = value.Password
+
+	if value.Email == nil {
+		return errEmailIsRequired
+	}
+
+	body.Email = *value.Email
+
+	if value.Name == nil {
+		return errNameIsRequired
+	}
+
+	body.Name = *value.Name
+
+	return nil
+}
+func (body Member) Validate() error {
+	return nil
 }
 
 type problem struct {

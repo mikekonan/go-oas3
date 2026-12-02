@@ -12,6 +12,7 @@ import (
 	"mime"
 	"net/http"
 	"slices"
+	"time"
 )
 
 // Router is where the mux registers its handlers. chi.Router implements it.
@@ -63,6 +64,7 @@ type Mux struct {
 	pass       map[string]bool
 	passAll    bool
 	schemes    map[SecurityScheme]scheme
+	tracer     Tracer
 	routes     []*route
 	errs       []error
 }
@@ -75,7 +77,12 @@ type route struct {
 	// guarded are the schemes with a typed guard. A route with guards checks
 	// security after parsing; one without uses the CheckFunc of each scheme.
 	guarded []SecurityScheme
-	serve   func(w http.ResponseWriter, r *http.Request, rt *route)
+	// marked is true when the spec marks fields of the operation; sent and
+	// bodies are the marked fields of the response.
+	marked bool
+	sent   []Field[*Outgoing]
+	bodies []func(body any, s *values)
+	serve  func(w http.ResponseWriter, r *http.Request, rt *route)
 }
 
 // call is the state of one request.
@@ -86,6 +93,17 @@ type call struct {
 	rt     *route
 	m      *Mux
 	finish []func(ctx context.Context, out *Outgoing) error
+	// What EventDone reports: the marked values, the span, the start, the
+	// status on the wire and the first failure.
+	f      *values
+	span   Span
+	began  time.Time
+	w      http.ResponseWriter
+	status int
+	body   any
+	sent   []byte
+	class  Class
+	err    error
 }
 
 var errNilResponse = errors.New("service returned a nil response")
@@ -136,8 +154,11 @@ func (m *Mux) Scheme(name SecurityScheme, extract Extractor, check CheckFunc) {
 // Require records an error when a service is missing. It returns ok, so
 // the generated code skips the operations of a missing service.
 func (m *Mux) Require(name string, ok bool) bool {
-	if !ok {
-		m.errs = append(m.errs, fmt.Errorf("service %s is not set", name))
+	err := fmt.Errorf("service %s is not set", name)
+	// Several tags may require one value, such as Transforms: it is
+	// reported once.
+	if !ok && !slices.ContainsFunc(m.errs, func(e error) bool { return e.Error() == err.Error() }) {
+		m.errs = append(m.errs, err)
 	}
 
 	return ok
@@ -199,9 +220,15 @@ func Handle[Req any, K any, P interface {
 		defer r.Body.Close()
 
 		var req Req
-		c := &call{ctx: r.Context(), r: r, op: &rt.op, rt: rt, m: m}
+		c := m.start(w, r, rt)
+		defer c.end()
+
 		meta := P(&req).meta()
 		p := m.begin(c, rt, meta)
+		if c.f != nil {
+			take(c.f, P(&req), h.in, true)
+		}
+
 		if !h.present(c) {
 			c.emit(Event{Kind: EventSecurityFailed, Err: errNoCredentials})
 			c.respond(w, c.deny(errNoCredentials))
@@ -213,6 +240,9 @@ func Handle[Req any, K any, P interface {
 		switch {
 		case !p.failed:
 			c.emit(Event{Kind: EventParsed})
+			if c.f != nil {
+				take(c.f, P(&req), h.in, false)
+			}
 		case !rt.pass:
 			c.respond(w, badRequest(meta.ProcessingResult))
 
@@ -404,6 +434,7 @@ func (c *call) respond(w http.ResponseWriter, x reply) {
 		}
 
 		c.emit(Event{Kind: EventRedirect, URL: x.url})
+		c.status, c.body = x.status, x.body
 		http.Redirect(w, c.r, x.url, x.status)
 		c.emit(Event{Kind: EventCompleted})
 
@@ -417,6 +448,7 @@ func (c *call) respond(w http.ResponseWriter, x reply) {
 			return
 		}
 
+		c.status, c.body = x.status, x.body
 		w.WriteHeader(x.status)
 		c.emit(Event{Kind: EventCompleted})
 
@@ -432,6 +464,7 @@ func (c *call) respond(w http.ResponseWriter, x reply) {
 		h.Set("Content-Type", x.ct)
 	}
 
+	c.status, c.body, c.sent = x.status, x.body, body
 	w.WriteHeader(x.status)
 	c.write(w, body)
 }
@@ -477,6 +510,8 @@ func (c *call) failure(f Failure) reply {
 		f.Class = c.m.classify(f.Err)
 	}
 
+	c.failed(f.Class, f.Err)
+
 	fs, status, ok := pickFail(c.rt.fails, f.Class)
 	if !ok {
 		c.emit(Event{Kind: EventFailed, Status: http.StatusInternalServerError, Class: f.Class, Err: f.Err})
@@ -510,7 +545,16 @@ func (c *call) deny(err error) reply {
 func (c *call) fail(w http.ResponseWriter, e Event) {
 	e.Writer = w
 	c.emit(e)
+	c.failed(Internal, e.Err)
+	c.status, c.body, c.sent = http.StatusInternalServerError, nil, nil
 	http.Error(w, "internal server error", http.StatusInternalServerError)
+}
+
+// failed keeps the first failure of the request for EventDone.
+func (c *call) failed(class Class, err error) {
+	if c.err == nil {
+		c.class, c.err = class, err
+	}
 }
 
 func encodeBody(ct string, body any) ([]byte, error) {

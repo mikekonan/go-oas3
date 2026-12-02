@@ -3,6 +3,12 @@ info:
   title: params
   version: 1.0.0
   x-audience: company-internal
+x-log:
+  fields:
+    header.x-request-id: {value: true}
+x-trace:
+  fields:
+    header.x-request-id: {value: true}
 paths:
   /books:
     get:
@@ -201,6 +207,52 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Problem"
+  /members/{member}:
+    post:
+      tags: [members]
+      x-log:
+        fields:
+          body: {length: true}
+          headers: {count: true}
+          response.body.op: {value: true}
+      x-trace:
+        fields:
+          body.email: {value: false, hash: true}
+      parameters:
+        - in: path
+          name: member
+          required: true
+          schema:
+            type: string
+          x-log: {value: true}
+          x-trace: {value: true}
+        - in: header
+          name: x-request-id
+          schema:
+            type: string
+        - in: query
+          name: note
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Member"
+      responses:
+        "200":
+          description: what the service got
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Seen"
+        "404":
+          description: no such member
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
 components:
   securitySchemes:
     Token:
@@ -240,6 +292,26 @@ components:
             items:
               type: string
               minLength: 1
+    Member:
+      type: object
+      required: [name, email]
+      properties:
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+          x-log: {value: {mask: 2}, length: true}
+          x-trace: {value: {mask: 2}}
+        password:
+          type: string
+          format: password
+          x-log: {length: true}
+        notes:
+          type: object
+          additionalProperties:
+            type: string
+          x-log: {transform: keys}
     Seen:
       type: object
       properties:

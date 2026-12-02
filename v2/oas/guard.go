@@ -64,6 +64,7 @@ type Outgoing struct {
 type Route[P any] struct {
 	rt     *route
 	guards []guard[P]
+	in     []Field[P]
 }
 
 type guard[P any] struct {

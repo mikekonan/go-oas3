@@ -19,8 +19,9 @@ var audiences = []string{"component-internal", "business-unit-internal", "compan
 // the service. Each error names the operation and the rule; nothing is
 // generated when there is one.
 func (generator *Generator) Check(swagger *openapi3.T) error {
-	var errs []error
-	for _, o := range generator.operations(swagger) {
+	ops := generator.operations(swagger)
+	errs := append(fieldMarksRules(swagger, ops), generator.telemetryRules(swagger, ops)...)
+	for _, o := range ops {
 		if _, err := generator.audience(swagger, o.op); err != nil {
 			errs = append(errs, fmt.Errorf("%s %s: %w", o.method, o.path, err))
 		}

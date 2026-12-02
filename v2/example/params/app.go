@@ -5,8 +5,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"log/slog"
+	"maps"
 	"net/http"
 	"slices"
+	"strings"
 
 	"github.com/mikekonan/go-oas3/v2/oas"
 )
@@ -17,13 +20,14 @@ var (
 	errNotYours  = errors.New("not your shelf")
 	errReadOnly  = errors.New("read-only token")
 	errNoSession = errors.New("unknown session")
+	errNoMember  = errors.New("no such member")
 )
 
 // byErr is the classifier of the service: the one place that maps its
 // errors to classes.
 var byErr = oas.ClassifierFunc(func(err error) oas.Class {
 	switch {
-	case errors.Is(err, errNoBook):
+	case errors.Is(err, errNoBook), errors.Is(err, errNoMember):
 		return oas.NotFound
 	case errors.Is(err, errNotYours), errors.Is(err, errReadOnly):
 		return oas.Forbidden
@@ -36,6 +40,13 @@ type (
 	booksService   struct{}
 	shelvesService struct{}
 	errorBodies    struct{}
+	// membersService logs with the context of the request, so its lines
+	// carry the fields that x-log marks.
+	membersService struct {
+		log *slog.Logger
+	}
+	// transforms are the transforms that x-log names.
+	transforms struct{}
 	// Reader is who a Token belongs to: the x-go-type of the scheme.
 	Reader struct {
 		Name    string
@@ -101,6 +112,22 @@ func (shelvesService) PutShelvesShelf(_ context.Context, req PutShelvesShelfRequ
 	}
 
 	return PutShelvesShelf200.Headers(PutShelvesShelf200Headers{}).Body(Seen{Op: "put " + who, Names: []string{req.Path.Shelf}, Page: req.Body.Copies})
+}
+
+// PostMembersMember logs one line and answers with the member it got.
+func (s membersService) PostMembersMember(ctx context.Context, req PostMembersMemberRequest) PostMembersMemberResponse {
+	if req.Path.Member == "gone" {
+		return req.Fail(errNoMember)
+	}
+
+	s.log.InfoContext(ctx, "member seen")
+
+	return PostMembersMember200.Body(Seen{Op: "post " + req.Path.Member})
+}
+
+// Keys shows which notes a member has, not what they say.
+func (transforms) Keys(v map[string]string) slog.Value {
+	return slog.StringValue(strings.Join(slices.Sorted(maps.Keys(v)), ","))
 }
 
 // Problem builds every error body of the spec. The policy of the operation

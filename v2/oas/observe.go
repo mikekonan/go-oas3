@@ -2,7 +2,9 @@ package oas
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
+	"time"
 )
 
 // EventKind is a step of request processing that an Observer sees.
@@ -46,6 +48,11 @@ const (
 	// security, or the service returned Fail. Err is the cause, whatever
 	// the client sees; Status is what the client gets.
 	EventFailed
+	// EventDone: the request is over. It is the one final event: Status is
+	// the status on the wire, Duration the time from the start, Class and
+	// Err the first failure, Fields the values marked by x-log. The final
+	// log line and the end of the span come from it.
+	EventDone
 )
 
 // Event is one step of processing a request. Only the fields that belong to
@@ -70,10 +77,14 @@ type Event struct {
 	// Written is the number of body bytes written.
 	Written int
 	// Status is the undeclared status for EventUndeclared and the status
-	// of the client for EventFailed.
+	// of the client for EventFailed and EventDone.
 	Status int
-	// Class is the class of the failure for EventFailed.
+	// Class is the class of the failure for EventFailed and EventDone.
 	Class Class
+	// Duration is the time the request took, for EventDone.
+	Duration time.Duration
+	// Fields are the values marked by x-log, for EventDone.
+	Fields []slog.Attr
 }
 
 // Observer receives every event of request processing in one place.

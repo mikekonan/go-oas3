@@ -9,6 +9,7 @@ import (
 	validation "github.com/go-ozzo/ozzo-validation/v4"
 	oas "github.com/mikekonan/go-oas3/v2/oas"
 	cast "github.com/spf13/cast"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -20,17 +21,21 @@ var xTagsRegex = regexp.MustCompile("^[a-z]+$")
 type Services struct {
 	SecuritySchemas SecuritySchemas
 	Errors          ErrorBodies
+	Transforms      Transforms
 	Books           BooksService
+	Members         MembersService
 	Shelves         ShelvesService
 }
 
-// Mount registers every operation of the spec on r. When a service, Errors
-// or a security scheme is missing, it registers nothing and returns an error.
+// Mount registers every operation of the spec on r. When a service, Errors,
+// a security scheme or Transforms is missing, it registers nothing and returns
+// an error.
 func Mount(r oas.Router, s Services, opts ...oas.Option) error {
 	m := oas.NewMux(r, chi.URLParam, opts...)
 	mountSecurity(m, s.SecuritySchemas)
 	m.Require("Errors", s.Errors != nil)
 	mountBooks(m, s.Books, s.Errors)
+	mountMembers(m, s.Members, s.Errors, s.Transforms)
 	mountShelves(m, s.Shelves, s.Errors, s.SecuritySchemas)
 
 	return m.Done()
@@ -41,6 +46,12 @@ func Mount(r oas.Router, s Services, opts ...oas.Option) error {
 // what the Failure shows.
 type ErrorBodies interface {
 	Problem(f oas.Failure) Problem
+}
+
+// Transforms are the transforms that x-log and x-trace name. Each one turns
+// a field into the value that goes out.
+type Transforms interface {
+	Keys(v map[string]string) slog.Value
 }
 
 const (
@@ -85,7 +96,8 @@ type BooksService interface {
 
 // BooksHandler mounts the operations of Books on r and returns r. It serves as v1
 // did: bad requests reach the service, and Fail answers without a body. It
-// panics when a service or a security scheme is missing. New code uses Mount.
+// panics when a service, a security scheme or Transforms is missing. New code
+// uses Mount.
 func BooksHandler(impl BooksService, r chi.Router, hooks *oas.Hooks) http.Handler {
 	m := oas.NewMux(r, chi.URLParam, oas.PassBadRequests(), oas.Observe(hooks))
 	mountBooks(m, impl, nil)
@@ -134,6 +146,75 @@ func mountBooks(m *oas.Mux, s BooksService, e ErrorBodies) {
 	}, (*GetBooksIDRequest).parse, s.GetBooksID, oas.Fails(400).Body("application/json", e, ErrorBodies.Problem), oas.Fails(404).Body("application/json", e, ErrorBodies.Problem))
 }
 
+type MembersService interface {
+	PostMembersMember(ctx context.Context, req PostMembersMemberRequest) PostMembersMemberResponse
+}
+
+// MembersHandler mounts the operations of Members on r and returns r. It serves as v1
+// did: bad requests reach the service, and Fail answers without a body. It
+// panics when a service, a security scheme or Transforms is missing. New code
+// uses Mount.
+func MembersHandler(impl MembersService, r chi.Router, hooks *oas.Hooks, transforms Transforms) http.Handler {
+	m := oas.NewMux(r, chi.URLParam, oas.PassBadRequests(), oas.Observe(hooks))
+	mountMembers(m, impl, nil, transforms)
+	if err := m.Done(); err != nil {
+		panic(err)
+	}
+
+	return r
+}
+
+func mountMembers(m *oas.Mux, s MembersService, e ErrorBodies, t Transforms) {
+	if !m.Require("Members", s != nil) || !m.Require("Transforms", t != nil) {
+		return
+	}
+
+	oas.Handle(m, oas.Operation{
+		Audience:    oas.CompanyInternal,
+		ContentType: "application/json",
+		Method:      "POST",
+		Name:        "PostMembersMember",
+		Pattern:     "/members/{member}",
+		Tags:        []string{"members"},
+	}, (*PostMembersMemberRequest).parse, s.PostMembersMember, oas.Fails(404).Body("application/json", e, ErrorBodies.Problem)).
+		Fields(
+			oas.On(func(r *PostMembersMemberRequest) (string, bool) {
+				return r.Path.Member, true
+			},
+				oas.Whole[string]("member", oas.LogEvery|oas.TraceAttr)),
+			oas.On(func(r *PostMembersMemberRequest) (string, bool) {
+				return r.Header.XRequestID, r.Header.XRequestID != ""
+			},
+				oas.Whole[string]("xRequestID", oas.LogEvery|oas.TraceAttr)),
+			oas.OnRaw(func(r *PostMembersMemberRequest) (http.Header, bool) {
+				return r.Raw().Header, true
+			},
+				oas.CountKeys[http.Header]("headersCount", oas.LogFinal)),
+			oas.OnRaw(func(r *PostMembersMemberRequest) ([]byte, bool) {
+				return r.RawBody(), true
+			},
+				oas.Length[[]byte]("bodyLength", oas.LogFinal)),
+			oas.On(func(r *PostMembersMemberRequest) (string, bool) {
+				return r.Body.Email, true
+			},
+				oas.Text[string]("email", oas.LogEvery, 0, 2),
+				oas.Length[string]("emailLength", oas.LogEvery),
+				oas.Hash[string]("emailHash", oas.TraceAttr)),
+			oas.On(func(r *PostMembersMemberRequest) (map[string]string, bool) {
+				return r.Body.Notes, len(r.Body.Notes) > 0
+			},
+				oas.Transform("notesKeys", oas.LogEvery, t.Keys)),
+			oas.On(func(r *PostMembersMemberRequest) (string, bool) {
+				return r.Body.Password, r.Body.Password != ""
+			},
+				oas.Length[string]("passwordLength", oas.LogEvery))).
+		Body(
+			oas.On(func(b Seen) (string, bool) {
+				return b.Op, b.Op != ""
+			},
+				oas.Whole[string]("responseOp", oas.LogFinal)))
+}
+
 type ShelvesService interface {
 	GetShelvesShelf(ctx context.Context, req GetShelvesShelfRequest) GetShelvesShelfResponse
 	PutShelvesShelf(ctx context.Context, req PutShelvesShelfRequest) PutShelvesShelfResponse
@@ -141,7 +222,8 @@ type ShelvesService interface {
 
 // ShelvesHandler mounts the operations of Shelves on r and returns r. It serves as v1
 // did: bad requests reach the service, and Fail answers without a body. It
-// panics when a service or a security scheme is missing. New code uses Mount.
+// panics when a service, a security scheme or Transforms is missing. New code
+// uses Mount.
 func ShelvesHandler(impl ShelvesService, r chi.Router, hooks *oas.Hooks, securitySchemas SecuritySchemas) http.Handler {
 	m := oas.NewMux(r, chi.URLParam, oas.PassBadRequests(), oas.Observe(hooks))
 	mountSecurity(m, securitySchemas)
@@ -339,6 +421,70 @@ type GetBooksIDRequest struct {
 func (r *GetBooksIDRequest) parse(p *oas.Parser) {
 	p.Path("id", &r.Path.ID, oas.Lax(cast.ToInt), oas.Required)
 	p.Validate(oas.InPath, r.Path.Validate)
+}
+
+type opPostMembersMember struct{}
+
+type PostMembersMemberResponse = oas.Response[opPostMembersMember]
+
+var (
+	PostMembersMember200 = oas.Reply[oas.Content[opPostMembersMember, Seen]](200, "application/json")
+	PostMembersMember404 = oas.Reply[oas.Content[opPostMembersMember, Problem]](404, "application/json")
+)
+
+type PostMembersMemberRequestHeader struct {
+	XRequestID string `json:"x-request-id"`
+}
+
+func (header PostMembersMemberRequestHeader) GetXRequestID() string {
+	return header.XRequestID
+}
+
+func (header PostMembersMemberRequestHeader) Validate() error {
+	return nil
+}
+
+type PostMembersMemberRequestPath struct {
+	Member string
+}
+
+func (path PostMembersMemberRequestPath) GetMember() string {
+	return path.Member
+}
+
+func (path PostMembersMemberRequestPath) Validate() error {
+	return nil
+}
+
+type PostMembersMemberRequestQuery struct {
+	Note string
+}
+
+func (query PostMembersMemberRequestQuery) GetNote() string {
+	return query.Note
+}
+
+func (query PostMembersMemberRequestQuery) Validate() error {
+	return nil
+}
+
+type PostMembersMemberRequest struct {
+	oas.Request[opPostMembersMember]
+	Body   Member
+	Header PostMembersMemberRequestHeader
+	Path   PostMembersMemberRequestPath
+	Query  PostMembersMemberRequestQuery
+}
+
+func (r *PostMembersMemberRequest) parse(p *oas.Parser) {
+	p.Header("x-request-id", &r.Header.XRequestID, oas.Str)
+	p.Validate(oas.InHeader, r.Header.Validate)
+	p.Path("member", &r.Path.Member, oas.Str, oas.Required)
+	p.Validate(oas.InPath, r.Path.Validate)
+	p.Query("note", &r.Query.Note, oas.Str)
+	p.Validate(oas.InQuery, r.Query.Validate)
+	p.Body(&r.Body, oas.JSON)
+	p.Validate(oas.InBody, r.Body.Validate)
 }
 
 type opGetShelvesShelf struct{}

@@ -25,8 +25,9 @@ type Services struct {
 	Transactions    TransactionsService
 }
 
-// Mount registers every operation of the spec on r. When a service, Errors
-// or a security scheme is missing, it registers nothing and returns an error.
+// Mount registers every operation of the spec on r. When a service, Errors,
+// a security scheme or Transforms is missing, it registers nothing and returns
+// an error.
 func Mount(r oas.Router, s Services, opts ...oas.Option) error {
 	m := oas.NewMux(r, chi.URLParam, opts...)
 	mountSecurity(m, s.SecuritySchemas)
@@ -95,7 +96,8 @@ type AuthService interface {
 
 // AuthHandler mounts the operations of Auth on r and returns r. It serves as v1
 // did: bad requests reach the service, and Fail answers without a body. It
-// panics when a service or a security scheme is missing. New code uses Mount.
+// panics when a service, a security scheme or Transforms is missing. New code
+// uses Mount.
 func AuthHandler(impl AuthService, r chi.Router, hooks *oas.Hooks, securitySchemas SecuritySchemas) http.Handler {
 	m := oas.NewMux(r, chi.URLParam, oas.PassBadRequests(), oas.Observe(hooks))
 	mountSecurity(m, securitySchemas)
@@ -154,7 +156,8 @@ type CallbacksService interface {
 
 // CallbacksHandler mounts the operations of Callbacks on r and returns r. It serves as v1
 // did: bad requests reach the service, and Fail answers without a body. It
-// panics when a service or a security scheme is missing. New code uses Mount.
+// panics when a service, a security scheme or Transforms is missing. New code
+// uses Mount.
 func CallbacksHandler(impl CallbacksService, r chi.Router, hooks *oas.Hooks, securitySchemas SecuritySchemas) http.Handler {
 	m := oas.NewMux(r, chi.URLParam, oas.PassBadRequests(), oas.Observe(hooks))
 	mountSecurity(m, securitySchemas)
@@ -193,7 +196,8 @@ type TransactionsService interface {
 
 // TransactionsHandler mounts the operations of Transactions on r and returns r. It serves as v1
 // did: bad requests reach the service, and Fail answers without a body. It
-// panics when a service or a security scheme is missing. New code uses Mount.
+// panics when a service, a security scheme or Transforms is missing. New code
+// uses Mount.
 func TransactionsHandler(impl TransactionsService, r chi.Router, hooks *oas.Hooks, securitySchemas SecuritySchemas) http.Handler {
 	m := oas.NewMux(r, chi.URLParam, oas.PassBadRequests(), oas.Observe(hooks))
 	mountSecurity(m, securitySchemas)

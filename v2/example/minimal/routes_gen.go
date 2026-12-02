@@ -14,8 +14,9 @@ type Services struct {
 	Default DefaultService
 }
 
-// Mount registers every operation of the spec on r. When a service, Errors
-// or a security scheme is missing, it registers nothing and returns an error.
+// Mount registers every operation of the spec on r. When a service, Errors,
+// a security scheme or Transforms is missing, it registers nothing and returns
+// an error.
 func Mount(r oas.Router, s Services, opts ...oas.Option) error {
 	m := oas.NewMux(r, chi.URLParam, opts...)
 	mountDefault(m, s.Default)
@@ -29,7 +30,8 @@ type DefaultService interface {
 
 // DefaultHandler mounts the operations of Default on r and returns r. It serves as v1
 // did: bad requests reach the service, and Fail answers without a body. It
-// panics when a service or a security scheme is missing. New code uses Mount.
+// panics when a service, a security scheme or Transforms is missing. New code
+// uses Mount.
 func DefaultHandler(impl DefaultService, r chi.Router, hooks *oas.Hooks) http.Handler {
 	m := oas.NewMux(r, chi.URLParam, oas.PassBadRequests(), oas.Observe(hooks))
 	mountDefault(m, impl)

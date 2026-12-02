@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -17,9 +18,11 @@ import (
 
 // services are the implementations of the tests.
 var services = Services{
-	Books:   booksService{},
-	Shelves: shelvesService{},
-	Errors:  errorBodies{},
+	Books:      booksService{},
+	Shelves:    shelvesService{},
+	Members:    membersService{log: slog.New(slog.DiscardHandler)},
+	Transforms: transforms{},
+	Errors:     errorBodies{},
 	SecuritySchemas: SecuritySchemas{
 		Token: tokens{
 			"t-alice": {Name: "alice", Shelves: []string{"aa", "ab"}, Write: true},
@@ -176,7 +179,7 @@ func TestT07Mount(t *testing.T) {
 	}
 
 	get, byID := seen["GetBooks"], seen["GetBooksID"]
-	if len(seen) != 6 || get.Pattern != "/books" || !slices.Equal(get.Tags, []string{"books"}) || get.Audience != oas.CompanyInternal ||
+	if len(seen) != 7 || get.Pattern != "/books" || !slices.Equal(get.Tags, []string{"books"}) || get.Audience != oas.CompanyInternal ||
 		string(get.Extensions["x-rate-limit"]) != "10" || string(get.Extensions["x-owner"]) != `{"team":"shelf"}` {
 		t.Fatalf("operations %+v", seen)
 	}
@@ -271,7 +274,7 @@ func TestT06Observe(t *testing.T) {
 		t.Fatalf("hook got %q", hooked)
 	}
 
-	if len(kinds) == 0 || kinds[len(kinds)-1] != oas.EventCompleted || !slices.Contains(kinds, oas.EventWritten) {
+	if len(kinds) < 2 || kinds[len(kinds)-2] != oas.EventCompleted || kinds[len(kinds)-1] != oas.EventDone || !slices.Contains(kinds, oas.EventWritten) {
 		t.Fatalf("events %v", kinds)
 	}
 }

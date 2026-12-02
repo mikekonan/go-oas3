@@ -143,6 +143,66 @@ Check(ctx context.Context, in In, cred oas.Credential) (Who, error)
 `-compat` keeps the v1 interface: one method per scheme on
 `SecuritySchemas`, a check before parsing, and no root `security`.
 
+## Logs and traces
+
+New in v2. Nothing goes to logs or spans unless the spec marks it.
+
+```yaml
+x-log:                        # the whole spec
+  fields:
+    header.x-request-id: {value: true}
+...
+    email:                    # a schema property
+      type: string
+      x-log: {value: {mask: 2}, length: true}
+      x-trace: {hash: true}
+...
+    post:                     # an operation
+      x-log:
+        fields:
+          body: {length: true}
+          response.body.op: {value: true}
+```
+
+- `x-log` and `x-trace` are separate. Each one has its own flags, so a field
+  can go to the log, to the span, or to both in different forms.
+- A field is a parameter (`path.id`, `query.page`, `header.x-request-id`),
+  a field of the request body at any depth (`body.email`), the whole `body`
+  or `headers`, `response.headers`, `response.body`, or a field of a
+  response body (`response.body.op`).
+- Flags: `value` (`{max, mask}` cut and mask a string), `length`, `count`
+  (items of a list, keys of a map), `hash` (the first 8 bytes of SHA-256),
+  `present`, and `transform: <name>`. Each flag takes `{key: ...}`. The
+  default key is the field name and the flag: `email`, `emailLength`.
+- Marks come from three levels: the root of the spec, the field (a schema
+  property or a parameter), and the operation. They merge flag by flag: a
+  narrower level adds a flag, or removes it with `false`.
+- `x-log` takes `line: every` or `line: final`. `every` puts the value in
+  each line logged with the request context, from the handler on. `final`
+  puts it in the final line only. Request fields are `every` by default;
+  `body`, `headers` and response fields are `final`.
+- Generation stops when a path is not a field of the operation, a flag does
+  not fit the type of the field, two values share a key, or `value` would
+  send a secret whole: a `format: password` or `writeOnly` field, or the
+  credential of a security scheme.
+- A transform is a method of the generated `Transforms` interface. The
+  service sets `Services.Transforms`, so a missing transform does not
+  compile. `<Tag>Handler` takes it as its last argument.
+
+The runtime needs no logging or tracing library:
+
+- `oas.LogHandler(h)` wraps a `slog.Handler` and adds the `every` values to
+  each line. `oas.LogFields(ctx)` gives them to an adapter for another
+  logger.
+- `oas.Observe(oas.LogDone(logger))` writes one final line per request: the
+  operation, the status on the wire, the duration, the class and cause of a
+  failure, and the marked values. The raw `body` and `headers` go out even
+  when the request does not parse.
+- `oas.Trace(tracer)` starts a span per request. `oas.Tracer` and `oas.Span`
+  are two small interfaces for an adapter. The span name is the method and
+  the pattern, never the values of the path. The span ends with the
+  `EventDone` event.
+
 ## Behaviour that changed
 
 These are fixes. Each case either did not compile or did not work in v1.
