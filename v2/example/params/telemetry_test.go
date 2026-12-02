@@ -116,15 +116,17 @@ func has(t *testing.T, what string, got map[string]any, want map[string]any, abs
 // x-log marks, the final line adds the body, the headers and the response,
 // and the span carries what x-trace marks. A field without a mark does not
 // go out; the email goes out masked to the log and only as a hash to the
-// span, because the operation swaps its value for a hash in x-trace.
+// span, because the operation swaps its value for a hash in x-trace. The
+// name goes to both under one key, cut in the log and whole in the span,
+// and the body size and the response field reach the span as well.
 func TestT12Fields(t *testing.T) {
 	m := postMember(t, "/members/m1?note=private", memberBody)
 	if m.status != http.StatusOK || len(m.lines) != 2 {
 		t.Fatalf("status %d, lines %v", m.status, m.lines)
 	}
 
-	request := map[string]any{"member": "m1", "xRequestID": "r-7", "email": "an***om", "emailLength": 15.0, "passwordLength": 7.0, "notesKeys": "a,b"}
-	hidden := []string{"note", "name", "password", "emailHash", "notes"}
+	request := map[string]any{"member": "m1", "xRequestID": "r-7", "name": "An", "email": "an***om", "emailLength": 15.0, "passwordLength": 7.0, "notesKeys": "a,b"}
+	hidden := []string{"note", "password", "emailHash", "notes"}
 	has(t, "handler line", m.lines[0], request, append(hidden, "bodyLength", "headersCount", "responseOp", "status")...)
 
 	final := map[string]any{"msg": "request done", "op": "PostMembersMember", "status": 200.0, "bodyLength": float64(len(memberBody)),
@@ -136,8 +138,9 @@ func TestT12Fields(t *testing.T) {
 	has(t, "final line", m.lines[1], final, hidden...)
 
 	sum := sha256.Sum256([]byte("ann@example.com"))
-	has(t, "span", m.span.attrs, map[string]any{"member": "m1", "xRequestID": "r-7", "emailHash": hex.EncodeToString(sum[:8])},
-		"email", "emailLength", "passwordLength", "notesKeys", "bodyLength", "note")
+	span := map[string]any{"member": "m1", "xRequestID": "r-7", "name": "Ann", "emailHash": hex.EncodeToString(sum[:8]),
+		"bodyLength": int64(len(memberBody)), "responseOp": "post m1"}
+	has(t, "span", m.span.attrs, span, "email", "emailLength", "passwordLength", "notesKeys", "headersCount", "note")
 	if m.span.name != "POST /members/{member}" || m.span.done.Kind != oas.EventDone {
 		t.Fatalf("span %q, done %v", m.span.name, m.span.done.Kind)
 	}
@@ -146,7 +149,8 @@ func TestT12Fields(t *testing.T) {
 // TestT12Done: the final event has the status on the wire, for a failure
 // of the service and for a request that did not parse. The operation
 // declares no 400, so a bad body gets an undeclared 500 of class invalid.
-// The raw fields go out even then; the parsed ones do not.
+// The raw fields go out even then, to the log and to the span; the parsed
+// ones do not.
 func TestT12Done(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -167,6 +171,7 @@ func TestT12Done(t *testing.T) {
 
 			want := map[string]any{"status": float64(m.status), "class": tc.class.String(), "bodyLength": float64(len(tc.body)), "headersCount": 2.0}
 			has(t, "final line", m.lines[0], want, tc.absent...)
+			has(t, "span", m.span.attrs, map[string]any{"bodyLength": int64(len(tc.body))}, tc.absent...)
 			if m.status != tc.status || m.span.done.Status != m.status || m.span.done.Err == nil {
 				t.Fatalf("wire %d, span %d %v", m.status, m.span.done.Status, m.span.done.Err)
 			}

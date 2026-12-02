@@ -217,7 +217,9 @@ paths:
           response.body.op: {value: true}
       x-trace:
         fields:
+          body: {length: true}
           body.email: {value: false, hash: true}
+          response.body.op: {value: true}
       parameters:
         - in: path
           name: member
@@ -298,6 +300,8 @@ components:
       properties:
         name:
           type: string
+          x-log: {value: {max: 2}}
+          x-trace: {value: true}
         email:
           type: string
           format: email
