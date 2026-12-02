@@ -1,0 +1,10 @@
+// category: foreign-body
+// want: cannot use v2gen\.Echo\{\} .* as v2gen\.Blob value
+// 200 of PostBlobsName carries bytes, not JSON.
+package cases
+
+import "example/difftest/v2gen"
+
+func _() v2gen.PostBlobsNameResponse {
+	return v2gen.PostBlobsName200.Headers(v2gen.PostBlobsName200Headers{}).SetCookie().Body(v2gen.Echo{})
+}

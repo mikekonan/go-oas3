@@ -1,0 +1,10 @@
+// category: undeclared-header
+// want: has no field or method Headers
+// 201 of PostItems declares no headers at all.
+package cases
+
+import "example/difftest/v2gen"
+
+func _() v2gen.PostItemsResponse {
+	return v2gen.PostItems201.Headers(nil).Body(v2gen.Echo{})
+}

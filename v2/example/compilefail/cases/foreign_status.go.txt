@@ -1,0 +1,10 @@
+// category: foreign-status
+// want: undefined: v2gen\.PostItems200
+// PostItems declares 201 and 400. There is no 200 to return.
+package cases
+
+import "example/difftest/v2gen"
+
+func _() v2gen.PostItemsResponse {
+	return v2gen.PostItems200.Body(v2gen.Echo{})
+}

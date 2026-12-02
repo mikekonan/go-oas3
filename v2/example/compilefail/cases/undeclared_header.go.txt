@@ -1,0 +1,10 @@
+// category: undeclared-header
+// want: unknown field XTrace in struct literal
+// 200 of PostBlobsName declares x-blob-size and Set-Cookie, not x-trace.
+package cases
+
+import "example/difftest/v2gen"
+
+func _() v2gen.PostBlobsNameResponse {
+	return v2gen.PostBlobsName200.Headers(v2gen.PostBlobsName200Headers{XTrace: "t"}).SetCookie().Body(nil)
+}

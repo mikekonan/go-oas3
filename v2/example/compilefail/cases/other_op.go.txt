@@ -1,0 +1,10 @@
+// category: other-op
+// want: cannot use .*PutItemsID200.* as v2gen\.PostItemsResponse value
+// A response of PutItemsID is not a response of PostItems.
+package cases
+
+import "example/difftest/v2gen"
+
+func _() v2gen.PostItemsResponse {
+	return v2gen.PutItemsID200.Body(v2gen.Echo{})
+}
