@@ -25,6 +25,8 @@ type Config struct {
 	PassRawRequest    bool `config:"pass-raw-request,description=pass raw request to handler"`
 	PrioritizeXGoType bool `config:"prioritize-x-go-type,description=prioritize x-go-type declaration over schema type, if both are provided"`
 	DefaultGenerics   bool `config:"default-generics,description=emit generic response builder per operation by default (can be overridden per-operation with x-go-generics)"`
+	// Compat keeps the v1.0.81 behaviour on the wire. Until the new defaults land it changes nothing.
+	Compat bool `config:"compat,description=behave on the wire as v1.0.81"`
 }
 
 func (config *Config) Defaults() *Config {

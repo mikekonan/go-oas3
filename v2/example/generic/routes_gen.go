@@ -47,6 +47,7 @@ type WidgetsService interface {
 	PostClassicWidgets(ctx context.Context, req PostClassicWidgetsRequest) PostClassicWidgetsResponse
 	PostWidgets(ctx context.Context, req PostWidgetsRequest) PostWidgetsResponse
 	GetWidgetsEcho(ctx context.Context, req GetWidgetsEchoRequest) GetWidgetsEchoResponse
+	GetWidgetsList(ctx context.Context, req GetWidgetsListRequest) GetWidgetsListResult
 	GetWidgetsMulti(ctx context.Context, req GetWidgetsMultiRequest) GetWidgetsMultiResponse
 	GetWidgetsRedirect(ctx context.Context, req GetWidgetsRedirectRequest) GetWidgetsRedirectResponse
 	GetWidgetsSecure(ctx context.Context, req GetWidgetsSecureRequest) GetWidgetsSecureResponse
@@ -90,6 +91,12 @@ func mountWidgets(m *oas.Mux, s WidgetsService) {
 		Pattern: "/widgets/echo",
 		Tags:    []string{"widgets"},
 	}, (*GetWidgetsEchoRequest).parse, s.GetWidgetsEcho)
+	oas.Handle(m, oas.Operation{
+		Method:  "GET",
+		Name:    "GetWidgetsList",
+		Pattern: "/widgets/list",
+		Tags:    []string{"widgets"},
+	}, (*GetWidgetsListRequest).parse, s.GetWidgetsList)
 	oas.Handle(m, oas.Operation{
 		Method:  "GET",
 		Name:    "GetWidgetsMulti",
@@ -174,6 +181,21 @@ type GetWidgetsEchoRequest struct {
 }
 
 func (r *GetWidgetsEchoRequest) parse(p *oas.Parser) {}
+
+type opGetWidgetsList struct{}
+
+type GetWidgetsListResult = oas.Response[opGetWidgetsList]
+
+var (
+	GetWidgetsList200    = oas.Reply[oas.Content[opGetWidgetsList, GetWidgetsListResponse]](200, "application/json")
+	GetWidgetsListCustom = oas.NewResponse[opGetWidgetsList]()
+)
+
+type GetWidgetsListRequest struct {
+	oas.Request[opGetWidgetsList]
+}
+
+func (r *GetWidgetsListRequest) parse(p *oas.Parser) {}
 
 type opGetWidgetsMulti struct{}
 

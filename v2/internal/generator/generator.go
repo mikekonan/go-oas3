@@ -385,11 +385,16 @@ func (generator *Generator) variableForRegex(name string, schema *openapi3.Schem
 		Line()
 }
 
+// sharedPackage reports whether components and routes are one Go package.
+func (generator *Generator) sharedPackage() bool {
+	return generator.config.ComponentsPath == generator.config.Path && generator.config.ComponentsPackage == generator.config.Package
+}
+
 func (generator *Generator) additionalConstants(swagger *openapi3.T) (jen.Code, []jen.Code) {
 	var constantsComponentsCode []jen.Code
 	componentsDeclared := map[string]bool{}
 	routesDeclared := componentsDeclared
-	if generator.config.ComponentsPath != generator.config.Path || generator.config.ComponentsPackage != generator.config.Package {
+	if !generator.sharedPackage() {
 		routesDeclared = map[string]bool{}
 	}
 

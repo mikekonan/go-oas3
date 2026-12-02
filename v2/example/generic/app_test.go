@@ -183,6 +183,27 @@ func TestGenericMultipleContentTypes(t *testing.T) {
 	}
 }
 
+// The body schema named <Op>Response does not clash with the operation.
+func TestGenericBodyNamedLikeResponse(t *testing.T) {
+	srv := newServer(t)
+	defer srv.Close()
+
+	resp, err := http.Get(srv.URL + "/widgets/list")
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	defer resp.Body.Close()
+
+	var got GetWidgetsListResponse
+	if err := json.NewDecoder(resp.Body).Decode(&got); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+
+	if resp.StatusCode != http.StatusOK || len(got.Items) != 1 || got.Items[0].ID != "list-1" {
+		t.Fatalf("status %d, body %+v", resp.StatusCode, got)
+	}
+}
+
 // 302 redirect with a Location header — wrapper must call http.Redirect.
 func TestGenericRedirect(t *testing.T) {
 	srv := newServer(t)

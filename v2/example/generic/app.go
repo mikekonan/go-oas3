@@ -43,6 +43,11 @@ func (widgetsService) GetWidgetsMulti(_ context.Context, _ GetWidgetsMultiReques
 	return GetWidgetsMulti200Xml.Body(Widget{ID: "multi-1", Name: "xml-body"})
 }
 
+// GetWidgetsList returns the body schema that shares the v1 response name.
+func (widgetsService) GetWidgetsList(_ context.Context, _ GetWidgetsListRequest) GetWidgetsListResult {
+	return GetWidgetsList200.Body(GetWidgetsListResponse{Items: []Widget{{ID: "list-1", Name: "first"}}})
+}
+
 // GetWidgetsRedirect returns a 302 with a Location header.
 func (widgetsService) GetWidgetsRedirect(_ context.Context, _ GetWidgetsRedirectRequest) GetWidgetsRedirectResponse {
 	return GetWidgetsRedirect302.To("/widgets/echo").Headers(GetWidgetsRedirect302Headers{Location: "/widgets/echo"})

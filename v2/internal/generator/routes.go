@@ -22,11 +22,12 @@ const (
 // operation is one operation of the spec with the names the generated code
 // gives it.
 type operation struct {
-	name   string
-	tag    string
-	method string
-	path   string
-	op     *openapi3.Operation
+	name     string
+	response string
+	tag      string
+	method   string
+	path     string
+	op       *openapi3.Operation
 }
 
 // variant is one request shape of an operation: one per request content
@@ -47,8 +48,10 @@ type paramGroup struct {
 func (generator *Generator) routes(swagger *openapi3.T) jen.Code {
 	generator.declared = map[string]string{}
 	generator.parseHelpers = map[string]bool{}
-	for name := range swagger.Components.Schemas {
-		generator.declare(generator.normalizer.normalize(name), "schema "+name)
+	if generator.sharedPackage() {
+		for name := range swagger.Components.Schemas {
+			generator.declare(generator.normalizer.normalize(name), "schema "+name)
+		}
 	}
 
 	ops := generator.operations(swagger)
@@ -105,17 +108,30 @@ func (generator *Generator) operations(swagger *openapi3.T) []operation {
 				tag = opEntry.Value.Tags[0]
 			}
 
+			name := generator.normalizer.normalizeOperationName(pathEntry.Key, opEntry.Key)
 			ops = append(ops, operation{
-				name:   generator.normalizer.normalizeOperationName(pathEntry.Key, opEntry.Key),
-				tag:    strings.Title(generator.normalizer.normalize(tag)),
-				method: strings.ToUpper(opEntry.Key),
-				path:   pathEntry.Key,
-				op:     opEntry.Value,
+				name:     name,
+				response: generator.responseName(name),
+				tag:      strings.Title(generator.normalizer.normalize(tag)),
+				method:   strings.ToUpper(opEntry.Key),
+				path:     pathEntry.Key,
+				op:       opEntry.Value,
 			})
 		}
 	}
 
 	return ops
+}
+
+// responseName is <Op>Response. v1 did not declare that name for
+// x-go-generics operations, so specs often give it to the body schema; the
+// operation then takes <Op>Result.
+func (generator *Generator) responseName(op string) string {
+	if _, taken := generator.declared[op+"Response"]; taken {
+		return op + "Result"
+	}
+
+	return op + "Response"
 }
 
 // flattenParamAllOf replaces a parameter schema that is an allOf with a $ref
@@ -218,7 +234,7 @@ func (generator *Generator) service(tag string, ops []operation) jen.Code {
 		for _, v := range generator.variants(o) {
 			methods = append(methods, jen.Id(v.name).
 				Params(jen.Id("ctx").Qual("context", "Context"), jen.Id("req").Id(v.name+"Request")).
-				Id(o.name+"Response"))
+				Id(o.response))
 			handles = append(handles, jen.Qual(oasPkg, "Handle").Call(
 				jen.Id("m"),
 				generator.operationLiteral(o, v),
@@ -348,7 +364,7 @@ func extractor(s *openapi3.SecurityScheme) jen.Code {
 func (generator *Generator) response(o operation) jen.Code {
 	marker := "op" + o.name
 	generator.declare(marker, "operation "+o.method+" "+o.path)
-	generator.declare(o.name+"Response", "operation "+o.method+" "+o.path)
+	generator.declare(o.response, "operation "+o.method+" "+o.path)
 
 	var vars, headerTypes []jen.Code
 	if o.op.Responses != nil {
@@ -366,7 +382,7 @@ func (generator *Generator) response(o operation) jen.Code {
 
 	code := []jen.Code{
 		jen.Type().Id(marker).Struct(),
-		jen.Type().Id(o.name+"Response").Op("=").Qual(oasPkg, "Response").Types(jen.Id(marker)),
+		jen.Type().Id(o.response).Op("=").Qual(oasPkg, "Response").Types(jen.Id(marker)),
 	}
 	if len(vars) > 0 {
 		code = append(code, jen.Var().Defs(vars...))

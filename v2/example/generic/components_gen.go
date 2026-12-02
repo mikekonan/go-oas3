@@ -11,6 +11,7 @@ import (
 var (
 	errCodeIsRequired    = errors.New("code is required")
 	errIDIsRequired      = errors.New("id is required")
+	errItemsIsRequired   = errors.New("items is required")
 	errMessageIsRequired = errors.New("message is required")
 	errNameIsRequired    = errors.New("name is required")
 )
@@ -73,6 +74,32 @@ func (body *ErrorBody) UnmarshalJSON(data []byte) error {
 	return nil
 }
 func (body ErrorBody) Validate() error {
+	return nil
+}
+
+type getWidgetsListResponse struct {
+	Items *[]Widget `json:"items"`
+}
+
+type GetWidgetsListResponse struct {
+	Items []Widget `json:"items"`
+}
+
+func (body *GetWidgetsListResponse) UnmarshalJSON(data []byte) error {
+	var value getWidgetsListResponse
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if value.Items == nil {
+		return errItemsIsRequired
+	}
+
+	body.Items = *value.Items
+
+	return nil
+}
+func (body GetWidgetsListResponse) Validate() error {
 	return nil
 }
 
