@@ -204,6 +204,29 @@ func TestGenericBodyNamedLikeResponse(t *testing.T) {
 	}
 }
 
+// An inline enum query parameter gets its own type and is checked.
+func TestGenericInlineEnumParam(t *testing.T) {
+	srv := newServer(t)
+	defer srv.Close()
+
+	for query, want := range map[string]int{"sort=id": http.StatusOK, "sort=size": http.StatusBadRequest} {
+		resp, err := http.Get(srv.URL + "/widgets/list?" + query)
+		if err != nil {
+			t.Fatalf("get: %v", err)
+		}
+
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != want {
+			t.Fatalf("%s: status %d, want %d, body %s", query, resp.StatusCode, want, body)
+		}
+
+		if want == http.StatusOK && !bytes.Contains(body, []byte(`"name":"id"`)) {
+			t.Fatalf("%s: sort value lost: %s", query, body)
+		}
+	}
+}
+
 // 302 redirect with a Location header — wrapper must call http.Redirect.
 func TestGenericRedirect(t *testing.T) {
 	srv := newServer(t)

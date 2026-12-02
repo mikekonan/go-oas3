@@ -44,8 +44,13 @@ func (widgetsService) GetWidgetsMulti(_ context.Context, _ GetWidgetsMultiReques
 }
 
 // GetWidgetsList returns the body schema that shares the v1 response name.
-func (widgetsService) GetWidgetsList(_ context.Context, _ GetWidgetsListRequest) GetWidgetsListResult {
-	return GetWidgetsList200.Body(GetWidgetsListResponse{Items: []Widget{{ID: "list-1", Name: "first"}}})
+// The inline enum of the sort parameter comes back as the widget name.
+func (widgetsService) GetWidgetsList(_ context.Context, req GetWidgetsListRequest) GetWidgetsListResult {
+	if err := req.ProcessingResult.Err(); err != nil {
+		return GetWidgetsListCustom.Status(400).BodyAny(ErrorBody{Code: "bad_request", Message: err.Error()}).Build()
+	}
+
+	return GetWidgetsList200.Body(GetWidgetsListResponse{Items: []Widget{{ID: "list-1", Name: string(req.Query.Sort)}}})
 }
 
 // GetWidgetsRedirect returns a 302 with a Location header.

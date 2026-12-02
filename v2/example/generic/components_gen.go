@@ -9,11 +9,12 @@ import (
 )
 
 var (
-	errCodeIsRequired    = errors.New("code is required")
-	errIDIsRequired      = errors.New("id is required")
-	errItemsIsRequired   = errors.New("items is required")
-	errMessageIsRequired = errors.New("message is required")
-	errNameIsRequired    = errors.New("name is required")
+	errCodeIsRequired                              = errors.New("code is required")
+	errIDIsRequired                                = errors.New("id is required")
+	errInvalidGetWidgetsListQuerySortEnumEnumValue = errors.New("invalid GetWidgetsListQuerySortEnum enum value")
+	errItemsIsRequired                             = errors.New("items is required")
+	errMessageIsRequired                           = errors.New("message is required")
+	errNameIsRequired                              = errors.New("name is required")
 )
 
 type createWidgetRequest struct {
@@ -134,5 +135,36 @@ func (body *Widget) UnmarshalJSON(data []byte) error {
 	return nil
 }
 func (body Widget) Validate() error {
+	return nil
+}
+
+type GetWidgetsListQuerySortEnum string
+
+var GetWidgetsListQuerySortEnumName GetWidgetsListQuerySortEnum = "name"
+var GetWidgetsListQuerySortEnumID GetWidgetsListQuerySortEnum = "id"
+
+func (enum GetWidgetsListQuerySortEnum) Check() error {
+	switch enum {
+	case GetWidgetsListQuerySortEnumName, GetWidgetsListQuerySortEnumID:
+
+		return nil
+	}
+
+	return errInvalidGetWidgetsListQuerySortEnumEnumValue
+}
+
+func (enum *GetWidgetsListQuerySortEnum) UnmarshalJSON(data []byte) error {
+	var strValue string
+	if err := json.Unmarshal(data, &strValue); err != nil {
+
+		return err
+	}
+	enumValue := GetWidgetsListQuerySortEnum(strValue)
+	if err := enumValue.Check(); err != nil {
+
+		return err
+	}
+	*enum = enumValue
+
 	return nil
 }

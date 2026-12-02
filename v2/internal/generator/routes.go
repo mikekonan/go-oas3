@@ -509,7 +509,7 @@ func (generator *Generator) request(o operation, v variant) jen.Code {
 		groupName := name + strings.Title(g.in)
 		generator.declare(groupName, g.in+" parameters of "+v.name)
 		fields = append(fields, jen.Id(strings.Title(g.in)).Id(groupName))
-		code = append(code, generator.paramGroupStruct(groupName, g))
+		code = append(code, generator.paramGroupStruct(o.name, groupName, g))
 	}
 
 	code = append(code,
@@ -549,7 +549,7 @@ func paramGroups(op *openapi3.Operation) []paramGroup {
 
 // paramGroupStruct is the struct of one location with a getter per field
 // and Validate, as in v1. Fields are sorted by name.
-func (generator *Generator) paramGroupStruct(groupName string, g paramGroup) jen.Code {
+func (generator *Generator) paramGroupStruct(opName string, groupName string, g paramGroup) jen.Code {
 	params := slices.SortedFunc(slices.Values(g.params), func(a, b *openapi3.Parameter) int {
 		return strings.Compare(a.Name, b.Name)
 	})
@@ -559,15 +559,11 @@ func (generator *Generator) paramGroupStruct(groupName string, g paramGroup) jen
 	var rules []jen.Code
 	for _, p := range params {
 		pName := generator.normalizer.normalize(p.Name)
-		typeName := pName
-		if len(p.Schema.Value.Enum) > 0 && p.Schema.Ref != "" {
-			typeName = generator.normalizer.extractNameFromRef(p.Schema.Ref)
-		}
-
+		typeName := generator.paramTypeName(opName, p)
 		field := jen.Id(pName)
 		generator.typee.fillGoType(field, "", typeName, p.Schema, false, false)
 		// The json tag makes ozzo-validation name the header as sent.
-		if p.In == "header" && typeName == pName {
+		if p.In == "header" && (len(p.Schema.Value.Enum) == 0 || p.Schema.Ref == "") {
 			generator.typee.fillJsonTag(field, p.Schema, p.Name)
 		}
 
@@ -586,6 +582,21 @@ func (generator *Generator) paramGroupStruct(groupName string, g paramGroup) jen
 	return jen.Type().Id(groupName).Struct(fields...).Line().Line().
 		Add(generator.normalizer.doubleLineAfterEachElement(getters...)...).
 		Add(generator.validationFuncFromRules(g.in, groupName, rules, nil))
+}
+
+// paramTypeName is the type name fillGoType needs for an enum parameter:
+// the referenced schema, or <Op><In><Param>Enum that enums() declares for
+// an inline enum. Other parameters do not use it.
+func (generator *Generator) paramTypeName(opName string, p *openapi3.Parameter) string {
+	pName := generator.normalizer.normalize(p.Name)
+	switch {
+	case len(p.Schema.Value.Enum) == 0:
+		return pName
+	case p.Schema.Ref != "":
+		return generator.normalizer.extractNameFromRef(p.Schema.Ref)
+	default:
+		return generator.normalizer.normalize(opName + strings.Title(p.In) + pName + "Enum")
+	}
 }
 
 func (generator *Generator) parseCalls(v variant, groups []paramGroup) []jen.Code {

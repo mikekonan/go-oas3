@@ -1008,10 +1008,18 @@ func (generator *Generator) enums(swagger *openapi3.T) jen.Code {
 				}
 			}
 
+			var paramResults []jen.Code
+			for _, p := range operation.Parameters {
+				if p.Value.Schema.Ref == "" && len(p.Value.Schema.Value.Enum) > 0 {
+					paramResults = append(paramResults, generator.enumFromSchema(generator.paramTypeName(name, p.Value), p.Value.Schema))
+				}
+			}
+
 			// Combine request body and response results for this operation
 			var operationResults []jen.Code
 			operationResults = append(operationResults, responseResults...)
 			operationResults = append(operationResults, requestBodyResults...)
+			operationResults = append(operationResults, paramResults...)
 			pathsResult = append(pathsResult, operationResults...)
 		}
 	}

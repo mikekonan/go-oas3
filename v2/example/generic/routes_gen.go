@@ -191,11 +191,27 @@ var (
 	GetWidgetsListCustom = oas.NewResponse[opGetWidgetsList]()
 )
 
-type GetWidgetsListRequest struct {
-	oas.Request[opGetWidgetsList]
+type GetWidgetsListRequestQuery struct {
+	Sort GetWidgetsListQuerySortEnum
 }
 
-func (r *GetWidgetsListRequest) parse(p *oas.Parser) {}
+func (query GetWidgetsListRequestQuery) GetSort() GetWidgetsListQuerySortEnum {
+	return query.Sort
+}
+
+func (query GetWidgetsListRequestQuery) Validate() error {
+	return nil
+}
+
+type GetWidgetsListRequest struct {
+	oas.Request[opGetWidgetsList]
+	Query GetWidgetsListRequestQuery
+}
+
+func (r *GetWidgetsListRequest) parse(p *oas.Parser) {
+	p.Query("sort", &r.Query.Sort, oas.Enum, oas.Optional)
+	p.Validate(oas.InQuery, r.Query.Validate)
+}
 
 type opGetWidgetsMulti struct{}
 

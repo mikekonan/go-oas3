@@ -116,6 +116,12 @@ paths:
       tags: [widgets]
       operationId: listWidgets
       x-go-generics: true
+      parameters:
+        - in: query
+          name: sort
+          schema:
+            type: string
+            enum: [name, id]
       responses:
         '200':
           description: All widgets
