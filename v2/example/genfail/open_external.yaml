@@ -1,0 +1,13 @@
+# category: open-external
+# want: GET /things: x-audience external-public needs security: declare it, or security: \[\] for an open operation
+openapi: 3.0.0
+info:
+  title: genfail
+  version: 1.0.0
+  x-audience: external-public
+paths:
+  /things:
+    get:
+      responses:
+        "204":
+          description: done

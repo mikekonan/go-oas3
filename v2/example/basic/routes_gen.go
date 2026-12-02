@@ -31,9 +31,9 @@ func Mount(r oas.Router, s Services, opts ...oas.Option) error {
 	m := oas.NewMux(r, chi.URLParam, opts...)
 	mountSecurity(m, s.SecuritySchemas)
 	m.Require("Errors", s.Errors != nil)
-	mountAuth(m, s.Auth, s.Errors)
-	mountCallbacks(m, s.Callbacks, s.Errors)
-	mountTransactions(m, s.Transactions, s.Errors)
+	mountAuth(m, s.Auth, s.Errors, s.SecuritySchemas)
+	mountCallbacks(m, s.Callbacks, s.Errors, s.SecuritySchemas)
+	mountTransactions(m, s.Transactions, s.Errors, s.SecuritySchemas)
 
 	return m.Done()
 }
@@ -52,23 +52,39 @@ const (
 	SecuritySchemeCookie     oas.SecurityScheme = "Cookie"
 )
 
-// SecuritySchemas checks the credentials of each security scheme.
-type SecuritySchemas interface {
-	SecuritySchemeApiKeyAuth(r *http.Request, scheme oas.SecurityScheme, name string, value string) error
-	SecuritySchemeBasic(r *http.Request, scheme oas.SecurityScheme, name string, value string) error
-	SecuritySchemeBearer(r *http.Request, scheme oas.SecurityScheme, name string, value string) error
-	SecuritySchemeCookie(r *http.Request, scheme oas.SecurityScheme, name string, value string) error
+// SecuritySchemas has the guard of each security scheme. A guard is written
+// once and checks every operation under its scheme.
+type SecuritySchemas struct {
+	ApiKeyAuth oas.Guard[ApiKeyAuthInput, string]
+	Bearer     oas.Guard[BearerInput, string]
+	Cookie     oas.Guard[CookieInput, string]
+}
+
+// ApiKeyAuthInput is what every operation under ApiKeyAuth gives its guard: the
+// parameters they all have. A guard that needs more does not compile.
+type ApiKeyAuthInput interface {
+	oas.Input
+}
+
+// BearerInput is what every operation under Bearer gives its guard: the
+// parameters they all have. A guard that needs more does not compile.
+type BearerInput interface {
+	oas.Input
+}
+
+// CookieInput is what every operation under Cookie gives its guard: the
+// parameters they all have. A guard that needs more does not compile.
+type CookieInput interface {
+	oas.Input
 }
 
 func mountSecurity(m *oas.Mux, s SecuritySchemas) {
-	if !m.Require("SecuritySchemas", s != nil) {
-		return
-	}
-
-	m.Scheme(SecuritySchemeApiKeyAuth, oas.APIKeyHeader("X-API-Key"), s.SecuritySchemeApiKeyAuth)
-	m.Scheme(SecuritySchemeBasic, oas.HTTPAuth("Authorization", "Bearer "), s.SecuritySchemeBasic)
-	m.Scheme(SecuritySchemeBearer, oas.APIKeyHeader("Authorization"), s.SecuritySchemeBearer)
-	m.Scheme(SecuritySchemeCookie, oas.APIKeyCookie("JSESSIONID"), s.SecuritySchemeCookie)
+	m.Require("SecuritySchemas.ApiKeyAuth", s.ApiKeyAuth != nil)
+	m.Scheme(SecuritySchemeApiKeyAuth, oas.APIKeyHeader("X-API-Key"), nil)
+	m.Require("SecuritySchemas.Bearer", s.Bearer != nil)
+	m.Scheme(SecuritySchemeBearer, oas.APIKeyHeader("Authorization"), nil)
+	m.Require("SecuritySchemas.Cookie", s.Cookie != nil)
+	m.Scheme(SecuritySchemeCookie, oas.APIKeyCookie("JSESSIONID"), nil)
 }
 
 type AuthService interface {
@@ -83,7 +99,7 @@ type AuthService interface {
 func AuthHandler(impl AuthService, r chi.Router, hooks *oas.Hooks, securitySchemas SecuritySchemas) http.Handler {
 	m := oas.NewMux(r, chi.URLParam, oas.PassBadRequests(), oas.Observe(hooks))
 	mountSecurity(m, securitySchemas)
-	mountAuth(m, impl, nil)
+	mountAuth(m, impl, nil, securitySchemas)
 	if err := m.Done(); err != nil {
 		panic(err)
 	}
@@ -91,7 +107,7 @@ func AuthHandler(impl AuthService, r chi.Router, hooks *oas.Hooks, securitySchem
 	return r
 }
 
-func mountAuth(m *oas.Mux, s AuthService, e ErrorBodies) {
+func mountAuth(m *oas.Mux, s AuthService, e ErrorBodies, g SecuritySchemas) {
 	if !m.Require("Auth", s != nil) {
 		return
 	}
@@ -103,7 +119,10 @@ func mountAuth(m *oas.Mux, s AuthService, e ErrorBodies) {
 		Pattern:  "/bearer-endpoint",
 		Security: [][]oas.SecurityScheme{{SecuritySchemeBearer}},
 		Tags:     []string{"auth"},
-	}, (*PostBearerEndpointRequest).parse, s.PostBearerEndpoint, oas.Fails(401))
+	}, (*PostBearerEndpointRequest).parse, s.PostBearerEndpoint, oas.Fails(401)).
+		Secure(SecuritySchemeBearer, g.Bearer, func(r *PostBearerEndpointRequest) (BearerInput, *string) {
+			return r, &r.Security.Bearer
+		})
 	oas.Handle(m, oas.Operation{
 		Audience: oas.CompanyInternal,
 		Method:   "GET",
@@ -111,7 +130,10 @@ func mountAuth(m *oas.Mux, s AuthService, e ErrorBodies) {
 		Pattern:  "/secure-endpoint",
 		Security: [][]oas.SecurityScheme{{SecuritySchemeApiKeyAuth}},
 		Tags:     []string{"auth"},
-	}, (*GetSecureEndpointRequest).parse, s.GetSecureEndpoint, oas.Fails(401))
+	}, (*GetSecureEndpointRequest).parse, s.GetSecureEndpoint, oas.Fails(401)).
+		Secure(SecuritySchemeApiKeyAuth, g.ApiKeyAuth, func(r *GetSecureEndpointRequest) (ApiKeyAuthInput, *string) {
+			return r, &r.Security.ApiKeyAuth
+		})
 	oas.Handle(m, oas.Operation{
 		Audience:          oas.CompanyInternal,
 		Method:            "GET",
@@ -120,7 +142,10 @@ func mountAuth(m *oas.Mux, s AuthService, e ErrorBodies) {
 		Security:          [][]oas.SecurityScheme{{SecuritySchemeApiKeyAuth}},
 		SkipSecurityCheck: true,
 		Tags:              []string{"auth"},
-	}, (*GetSemiSecureEndpointRequest).parse, s.GetSemiSecureEndpoint, oas.Fails(400))
+	}, (*GetSemiSecureEndpointRequest).parse, s.GetSemiSecureEndpoint, oas.Fails(400)).
+		SecureOptional(SecuritySchemeApiKeyAuth, g.ApiKeyAuth, func(r *GetSemiSecureEndpointRequest) (ApiKeyAuthInput, **string) {
+			return r, &r.Security.ApiKeyAuth
+		})
 }
 
 type CallbacksService interface {
@@ -133,7 +158,7 @@ type CallbacksService interface {
 func CallbacksHandler(impl CallbacksService, r chi.Router, hooks *oas.Hooks, securitySchemas SecuritySchemas) http.Handler {
 	m := oas.NewMux(r, chi.URLParam, oas.PassBadRequests(), oas.Observe(hooks))
 	mountSecurity(m, securitySchemas)
-	mountCallbacks(m, impl, nil)
+	mountCallbacks(m, impl, nil, securitySchemas)
 	if err := m.Done(); err != nil {
 		panic(err)
 	}
@@ -141,7 +166,7 @@ func CallbacksHandler(impl CallbacksService, r chi.Router, hooks *oas.Hooks, sec
 	return r
 }
 
-func mountCallbacks(m *oas.Mux, s CallbacksService, e ErrorBodies) {
+func mountCallbacks(m *oas.Mux, s CallbacksService, e ErrorBodies, g SecuritySchemas) {
 	if !m.Require("Callbacks", s != nil) {
 		return
 	}
@@ -154,7 +179,10 @@ func mountCallbacks(m *oas.Mux, s CallbacksService, e ErrorBodies) {
 		Pattern:     "/callbacks/{callbackType}",
 		Security:    [][]oas.SecurityScheme{{SecuritySchemeCookie}},
 		Tags:        []string{"callbacks"},
-	}, (*PostCallbacksCallbackTypeRequest).parse, s.PostCallbacksCallbackType)
+	}, (*PostCallbacksCallbackTypeRequest).parse, s.PostCallbacksCallbackType).
+		Secure(SecuritySchemeCookie, g.Cookie, func(r *PostCallbacksCallbackTypeRequest) (CookieInput, *string) {
+			return r, &r.Security.Cookie
+		})
 }
 
 type TransactionsService interface {
@@ -169,7 +197,7 @@ type TransactionsService interface {
 func TransactionsHandler(impl TransactionsService, r chi.Router, hooks *oas.Hooks, securitySchemas SecuritySchemas) http.Handler {
 	m := oas.NewMux(r, chi.URLParam, oas.PassBadRequests(), oas.Observe(hooks))
 	mountSecurity(m, securitySchemas)
-	mountTransactions(m, impl, nil)
+	mountTransactions(m, impl, nil, securitySchemas)
 	if err := m.Done(); err != nil {
 		panic(err)
 	}
@@ -177,7 +205,7 @@ func TransactionsHandler(impl TransactionsService, r chi.Router, hooks *oas.Hook
 	return r
 }
 
-func mountTransactions(m *oas.Mux, s TransactionsService, e ErrorBodies) {
+func mountTransactions(m *oas.Mux, s TransactionsService, e ErrorBodies, g SecuritySchemas) {
 	if !m.Require("Transactions", s != nil) {
 		return
 	}
@@ -205,7 +233,13 @@ func mountTransactions(m *oas.Mux, s TransactionsService, e ErrorBodies) {
 		Pattern:  "/transactions/{uuid}",
 		Security: [][]oas.SecurityScheme{{SecuritySchemeBearer}, {SecuritySchemeCookie}},
 		Tags:     []string{"transactions"},
-	}, (*DeleteTransactionsUUIDRequest).parse, s.DeleteTransactionsUUID, oas.Fails(400).Body("application/json", e, ErrorBodies.GenericResponse))
+	}, (*DeleteTransactionsUUIDRequest).parse, s.DeleteTransactionsUUID, oas.Fails(400).Body("application/json", e, ErrorBodies.GenericResponse)).
+		SecureOptional(SecuritySchemeBearer, g.Bearer, func(r *DeleteTransactionsUUIDRequest) (BearerInput, **string) {
+			return r, &r.Security.Bearer
+		}).
+		SecureOptional(SecuritySchemeCookie, g.Cookie, func(r *DeleteTransactionsUUIDRequest) (CookieInput, **string) {
+			return r, &r.Security.Cookie
+		})
 }
 
 type opPostBearerEndpoint struct{}
@@ -219,6 +253,9 @@ var (
 
 type PostBearerEndpointRequest struct {
 	oas.Request[opPostBearerEndpoint]
+	Security struct {
+		Bearer string
+	}
 }
 
 func (r *PostBearerEndpointRequest) parse(p *oas.Parser) {}
@@ -274,7 +311,10 @@ func (query PostCallbacksCallbackTypeRequestQuery) Validate() error {
 
 type PostCallbacksCallbackTypeRequest struct {
 	oas.Request[opPostCallbacksCallbackType]
-	Body  RawPayload
+	Body     RawPayload
+	Security struct {
+		Cookie string
+	}
 	Path  PostCallbacksCallbackTypeRequestPath
 	Query PostCallbacksCallbackTypeRequestQuery
 }
@@ -300,6 +340,9 @@ var (
 
 type GetSecureEndpointRequest struct {
 	oas.Request[opGetSecureEndpoint]
+	Security struct {
+		ApiKeyAuth string
+	}
 }
 
 func (r *GetSecureEndpointRequest) parse(p *oas.Parser) {}
@@ -315,6 +358,9 @@ var (
 
 type GetSemiSecureEndpointRequest struct {
 	oas.Request[opGetSemiSecureEndpoint]
+	Security struct {
+		ApiKeyAuth *string
+	}
 }
 
 func (r *GetSemiSecureEndpointRequest) parse(p *oas.Parser) {}
@@ -464,6 +510,10 @@ func (query DeleteTransactionsUUIDRequestQuery) Validate() error {
 
 type DeleteTransactionsUUIDRequest struct {
 	oas.Request[opDeleteTransactionsUUID]
+	Security struct {
+		Bearer *string
+		Cookie *string
+	}
 	Header DeleteTransactionsUUIDRequestHeader
 	Path   DeleteTransactionsUUIDRequestPath
 	Query  DeleteTransactionsUUIDRequestQuery

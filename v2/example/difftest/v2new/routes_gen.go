@@ -33,9 +33,9 @@ func Mount(r oas.Router, s Services, opts ...oas.Option) error {
 	m := oas.NewMux(r, chi.URLParam, opts...)
 	mountSecurity(m, s.SecuritySchemas)
 	m.Require("Errors", s.Errors != nil)
-	mountAuth(m, s.Auth, s.Errors)
+	mountAuth(m, s.Auth, s.Errors, s.SecuritySchemas)
 	mountBlobs(m, s.Blobs, s.Errors)
-	mountItems(m, s.Items, s.Errors)
+	mountItems(m, s.Items, s.Errors, s.SecuritySchemas)
 	mountShelves(m, s.Shelves, s.Errors)
 
 	return m.Done()
@@ -55,23 +55,50 @@ const (
 	SecuritySchemeSession oas.SecurityScheme = "Session"
 )
 
-// SecuritySchemas checks the credentials of each security scheme.
-type SecuritySchemas interface {
-	SecuritySchemeBasic(r *http.Request, scheme oas.SecurityScheme, name string, value string) error
-	SecuritySchemeBearer(r *http.Request, scheme oas.SecurityScheme, name string, value string) error
-	SecuritySchemeKey(r *http.Request, scheme oas.SecurityScheme, name string, value string) error
-	SecuritySchemeSession(r *http.Request, scheme oas.SecurityScheme, name string, value string) error
+// SecuritySchemas has the guard of each security scheme. A guard is written
+// once and checks every operation under its scheme.
+type SecuritySchemas struct {
+	Basic   oas.Guard[BasicInput, string]
+	Bearer  oas.Guard[BearerInput, string]
+	Key     oas.Guard[KeyInput, string]
+	Session oas.Guard[SessionInput, string]
+}
+
+// BasicInput is what every operation under Basic gives its guard: the
+// parameters they all have. A guard that needs more does not compile.
+type BasicInput interface {
+	oas.Input
+}
+
+// BearerInput is what every operation under Bearer gives its guard: the
+// parameters they all have. A guard that needs more does not compile.
+type BearerInput interface {
+	oas.Input
+	GetID() string
+}
+
+// KeyInput is what every operation under Key gives its guard: the
+// parameters they all have. A guard that needs more does not compile.
+type KeyInput interface {
+	oas.Input
+}
+
+// SessionInput is what every operation under Session gives its guard: the
+// parameters they all have. A guard that needs more does not compile.
+type SessionInput interface {
+	oas.Input
+	GetID() string
 }
 
 func mountSecurity(m *oas.Mux, s SecuritySchemas) {
-	if !m.Require("SecuritySchemas", s != nil) {
-		return
-	}
-
-	m.Scheme(SecuritySchemeBasic, oas.HTTPAuth("", "Basic "), s.SecuritySchemeBasic)
-	m.Scheme(SecuritySchemeBearer, oas.HTTPAuth("", "Bearer "), s.SecuritySchemeBearer)
-	m.Scheme(SecuritySchemeKey, oas.APIKeyHeader("X-Key"), s.SecuritySchemeKey)
-	m.Scheme(SecuritySchemeSession, oas.APIKeyCookie("sid"), s.SecuritySchemeSession)
+	m.Require("SecuritySchemas.Basic", s.Basic != nil)
+	m.Scheme(SecuritySchemeBasic, oas.HTTPAuth("", "Basic "), nil)
+	m.Require("SecuritySchemas.Bearer", s.Bearer != nil)
+	m.Scheme(SecuritySchemeBearer, oas.HTTPAuth("", "Bearer "), nil)
+	m.Require("SecuritySchemas.Key", s.Key != nil)
+	m.Scheme(SecuritySchemeKey, oas.APIKeyHeader("X-Key"), nil)
+	m.Require("SecuritySchemas.Session", s.Session != nil)
+	m.Scheme(SecuritySchemeSession, oas.APIKeyCookie("sid"), nil)
 }
 
 type AuthService interface {
@@ -86,7 +113,7 @@ type AuthService interface {
 func AuthHandler(impl AuthService, r chi.Router, hooks *oas.Hooks, securitySchemas SecuritySchemas) http.Handler {
 	m := oas.NewMux(r, chi.URLParam, oas.PassBadRequests(), oas.Observe(hooks))
 	mountSecurity(m, securitySchemas)
-	mountAuth(m, impl, nil)
+	mountAuth(m, impl, nil, securitySchemas)
 	if err := m.Done(); err != nil {
 		panic(err)
 	}
@@ -94,7 +121,7 @@ func AuthHandler(impl AuthService, r chi.Router, hooks *oas.Hooks, securitySchem
 	return r
 }
 
-func mountAuth(m *oas.Mux, s AuthService, e ErrorBodies) {
+func mountAuth(m *oas.Mux, s AuthService, e ErrorBodies, g SecuritySchemas) {
 	if !m.Require("Auth", s != nil) {
 		return
 	}
@@ -106,7 +133,10 @@ func mountAuth(m *oas.Mux, s AuthService, e ErrorBodies) {
 		Pattern:  "/basic",
 		Security: [][]oas.SecurityScheme{{SecuritySchemeBasic}},
 		Tags:     []string{"auth"},
-	}, (*GetBasicRequest).parse, s.GetBasic, oas.Fails(401))
+	}, (*GetBasicRequest).parse, s.GetBasic, oas.Fails(401)).
+		Secure(SecuritySchemeBasic, g.Basic, func(r *GetBasicRequest) (BasicInput, *string) {
+			return r, &r.Security.Basic
+		})
 	oas.Handle(m, oas.Operation{
 		Audience: oas.CompanyInternal,
 		Method:   "GET",
@@ -114,7 +144,10 @@ func mountAuth(m *oas.Mux, s AuthService, e ErrorBodies) {
 		Pattern:  "/keys",
 		Security: [][]oas.SecurityScheme{{SecuritySchemeKey}},
 		Tags:     []string{"auth"},
-	}, (*GetKeysRequest).parse, s.GetKeys, oas.Fails(401))
+	}, (*GetKeysRequest).parse, s.GetKeys, oas.Fails(401)).
+		Secure(SecuritySchemeKey, g.Key, func(r *GetKeysRequest) (KeyInput, *string) {
+			return r, &r.Security.Key
+		})
 	oas.Handle(m, oas.Operation{
 		Audience:          oas.CompanyInternal,
 		Method:            "GET",
@@ -123,7 +156,10 @@ func mountAuth(m *oas.Mux, s AuthService, e ErrorBodies) {
 		Security:          [][]oas.SecurityScheme{{SecuritySchemeKey}},
 		SkipSecurityCheck: true,
 		Tags:              []string{"auth"},
-	}, (*GetKeysSkipRequest).parse, s.GetKeysSkip)
+	}, (*GetKeysSkipRequest).parse, s.GetKeysSkip).
+		SecureOptional(SecuritySchemeKey, g.Key, func(r *GetKeysSkipRequest) (KeyInput, **string) {
+			return r, &r.Security.Key
+		})
 }
 
 type BlobsService interface {
@@ -171,7 +207,7 @@ type ItemsService interface {
 func ItemsHandler(impl ItemsService, r chi.Router, hooks *oas.Hooks, securitySchemas SecuritySchemas) http.Handler {
 	m := oas.NewMux(r, chi.URLParam, oas.PassBadRequests(), oas.Observe(hooks))
 	mountSecurity(m, securitySchemas)
-	mountItems(m, impl, nil)
+	mountItems(m, impl, nil, securitySchemas)
 	if err := m.Done(); err != nil {
 		panic(err)
 	}
@@ -179,7 +215,7 @@ func ItemsHandler(impl ItemsService, r chi.Router, hooks *oas.Hooks, securitySch
 	return r
 }
 
-func mountItems(m *oas.Mux, s ItemsService, e ErrorBodies) {
+func mountItems(m *oas.Mux, s ItemsService, e ErrorBodies, g SecuritySchemas) {
 	if !m.Require("Items", s != nil) {
 		return
 	}
@@ -199,7 +235,13 @@ func mountItems(m *oas.Mux, s ItemsService, e ErrorBodies) {
 		Pattern:  "/items/{id}",
 		Security: [][]oas.SecurityScheme{{SecuritySchemeBearer}, {SecuritySchemeSession}},
 		Tags:     []string{"items"},
-	}, (*DeleteItemsIDRequest).parse, s.DeleteItemsID, oas.Fails(401).Body("application/json", e, ErrorBodies.Echo))
+	}, (*DeleteItemsIDRequest).parse, s.DeleteItemsID, oas.Fails(401).Body("application/json", e, ErrorBodies.Echo)).
+		SecureOptional(SecuritySchemeBearer, g.Bearer, func(r *DeleteItemsIDRequest) (BearerInput, **string) {
+			return r, &r.Security.Bearer
+		}).
+		SecureOptional(SecuritySchemeSession, g.Session, func(r *DeleteItemsIDRequest) (SessionInput, **string) {
+			return r, &r.Security.Session
+		})
 	oas.Handle(m, oas.Operation{
 		Audience:    oas.CompanyInternal,
 		ContentType: "application/json",
@@ -267,6 +309,9 @@ var (
 
 type GetBasicRequest struct {
 	oas.Request[opGetBasic]
+	Security struct {
+		Basic string
+	}
 }
 
 func (r *GetBasicRequest) parse(p *oas.Parser) {}
@@ -364,6 +409,10 @@ var (
 	DeleteItemsID401 = oas.Reply[oas.Content[opDeleteItemsID, Echo]](401, "application/json")
 )
 
+func (r *DeleteItemsIDRequest) GetID() string {
+	return r.Path.ID
+}
+
 type DeleteItemsIDRequestPath struct {
 	ID string
 }
@@ -378,6 +427,10 @@ func (path DeleteItemsIDRequestPath) Validate() error {
 
 type DeleteItemsIDRequest struct {
 	oas.Request[opDeleteItemsID]
+	Security struct {
+		Bearer  *string
+		Session *string
+	}
 	Path DeleteItemsIDRequestPath
 }
 
@@ -541,6 +594,9 @@ var (
 
 type GetKeysRequest struct {
 	oas.Request[opGetKeys]
+	Security struct {
+		Key string
+	}
 }
 
 func (r *GetKeysRequest) parse(p *oas.Parser) {}
@@ -555,6 +611,9 @@ var (
 
 type GetKeysSkipRequest struct {
 	oas.Request[opGetKeysSkip]
+	Security struct {
+		Key *string
+	}
 }
 
 func (r *GetKeysSkipRequest) parse(p *oas.Parser) {}

@@ -16,7 +16,18 @@ import (
 )
 
 // services are the implementations of the tests.
-var services = Services{Books: booksService{}, Errors: errorBodies{}}
+var services = Services{
+	Books:   booksService{},
+	Shelves: shelvesService{},
+	Errors:  errorBodies{},
+	SecuritySchemas: SecuritySchemas{
+		Token: tokens{
+			"t-alice": {Name: "alice", Shelves: []string{"aa", "ab"}, Write: true},
+			"t-bob":   {Name: "bob", Shelves: []string{"aa"}},
+		},
+		Session: sessions,
+	},
+}
 
 func newServer(t *testing.T, opts ...oas.Option) *httptest.Server {
 	t.Helper()
@@ -165,7 +176,7 @@ func TestT07Mount(t *testing.T) {
 	}
 
 	get, byID := seen["GetBooks"], seen["GetBooksID"]
-	if len(seen) != 4 || get.Pattern != "/books" || !slices.Equal(get.Tags, []string{"books"}) || get.Audience != oas.CompanyInternal ||
+	if len(seen) != 6 || get.Pattern != "/books" || !slices.Equal(get.Tags, []string{"books"}) || get.Audience != oas.CompanyInternal ||
 		string(get.Extensions["x-rate-limit"]) != "10" || string(get.Extensions["x-owner"]) != `{"team":"shelf"}` {
 		t.Fatalf("operations %+v", seen)
 	}
@@ -211,7 +222,9 @@ func TestT01UndeclaredStatus(t *testing.T) {
 	})
 
 	router := chi.NewRouter()
-	if err := Mount(router, Services{Books: undeclaredService{}, Errors: errorBodies{}}, oas.Observe(obs)); err != nil {
+	s := services
+	s.Books = undeclaredService{}
+	if err := Mount(router, s, oas.Observe(obs)); err != nil {
 		t.Fatalf("mount: %v", err)
 	}
 

@@ -23,7 +23,7 @@ func Mount(r oas.Router, s Services, opts ...oas.Option) error {
 	m := oas.NewMux(r, chi.URLParam, opts...)
 	mountSecurity(m, s.SecuritySchemas)
 	m.Require("Errors", s.Errors != nil)
-	mountWidgets(m, s.Widgets, s.Errors)
+	mountWidgets(m, s.Widgets, s.Errors, s.SecuritySchemas)
 
 	return m.Done()
 }
@@ -39,17 +39,21 @@ const (
 	SecuritySchemeBearer oas.SecurityScheme = "Bearer"
 )
 
-// SecuritySchemas checks the credentials of each security scheme.
-type SecuritySchemas interface {
-	SecuritySchemeBearer(r *http.Request, scheme oas.SecurityScheme, name string, value string) error
+// SecuritySchemas has the guard of each security scheme. A guard is written
+// once and checks every operation under its scheme.
+type SecuritySchemas struct {
+	Bearer oas.Guard[BearerInput, string]
+}
+
+// BearerInput is what every operation under Bearer gives its guard: the
+// parameters they all have. A guard that needs more does not compile.
+type BearerInput interface {
+	oas.Input
 }
 
 func mountSecurity(m *oas.Mux, s SecuritySchemas) {
-	if !m.Require("SecuritySchemas", s != nil) {
-		return
-	}
-
-	m.Scheme(SecuritySchemeBearer, oas.HTTPAuth("", "Bearer "), s.SecuritySchemeBearer)
+	m.Require("SecuritySchemas.Bearer", s.Bearer != nil)
+	m.Scheme(SecuritySchemeBearer, oas.HTTPAuth("", "Bearer "), nil)
 }
 
 type WidgetsService interface {
@@ -68,7 +72,7 @@ type WidgetsService interface {
 func WidgetsHandler(impl WidgetsService, r chi.Router, hooks *oas.Hooks, securitySchemas SecuritySchemas) http.Handler {
 	m := oas.NewMux(r, chi.URLParam, oas.PassBadRequests(), oas.Observe(hooks))
 	mountSecurity(m, securitySchemas)
-	mountWidgets(m, impl, nil)
+	mountWidgets(m, impl, nil, securitySchemas)
 	if err := m.Done(); err != nil {
 		panic(err)
 	}
@@ -76,7 +80,7 @@ func WidgetsHandler(impl WidgetsService, r chi.Router, hooks *oas.Hooks, securit
 	return r
 }
 
-func mountWidgets(m *oas.Mux, s WidgetsService, e ErrorBodies) {
+func mountWidgets(m *oas.Mux, s WidgetsService, e ErrorBodies, g SecuritySchemas) {
 	if !m.Require("Widgets", s != nil) {
 		return
 	}
@@ -132,7 +136,10 @@ func mountWidgets(m *oas.Mux, s WidgetsService, e ErrorBodies) {
 		Pattern:  "/widgets/secure",
 		Security: [][]oas.SecurityScheme{{SecuritySchemeBearer}},
 		Tags:     []string{"widgets"},
-	}, (*GetWidgetsSecureRequest).parse, s.GetWidgetsSecure, oas.Fails(401).Body("application/json", e, ErrorBodies.ErrorBody))
+	}, (*GetWidgetsSecureRequest).parse, s.GetWidgetsSecure, oas.Fails(401).Body("application/json", e, ErrorBodies.ErrorBody)).
+		Secure(SecuritySchemeBearer, g.Bearer, func(r *GetWidgetsSecureRequest) (BearerInput, *string) {
+			return r, &r.Security.Bearer
+		})
 }
 
 type opPostClassicWidgets struct{}
@@ -282,6 +289,9 @@ var (
 
 type GetWidgetsSecureRequest struct {
 	oas.Request[opGetWidgetsSecure]
+	Security struct {
+		Bearer string
+	}
 }
 
 func (r *GetWidgetsSecureRequest) parse(p *oas.Parser) {}

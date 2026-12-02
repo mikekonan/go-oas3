@@ -1,0 +1,386 @@
+package oas_test
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/mikekonan/go-oas3/v2/oas"
+)
+
+// The types below are what the generator writes for POST /signed under
+// [[Bearer, Key], [Session]]: the request implements the input of each
+// scheme, and Security holds what each guard learned.
+
+type opSign struct{}
+
+type signHeaders struct{ Signature string }
+
+type signRequest struct {
+	oas.Request[opSign]
+	Header   thingHeader
+	Query    thingQuery
+	Body     thingBody
+	Security struct {
+		Bearer  *caller
+		Key     *caller
+		Session *caller
+	}
+}
+
+type signResponse = oas.Response[opSign]
+
+// bearerInput is the generated input of Bearer: what every operation under
+// it shares.
+type bearerInput interface {
+	oas.Input
+	GetID() string
+}
+
+// signed is what the reusable guard needs. It is not a generated type, so
+// one guard serves any package whose input has these methods.
+type signed interface {
+	oas.Input
+	GetID() string
+}
+
+type caller struct {
+	Name string
+	Key  string
+}
+
+// signature is a guard of the kind a service writes once per scheme: an
+// ordinary type with its own dependencies. It checks that x-id signs the
+// raw body and signs the response with the same key.
+type signature[In signed] struct {
+	keys   map[string]string
+	scopes []string
+	seen   *signed
+}
+
+type signCase struct {
+	op     oas.Operation
+	opts   []oas.Option
+	guards guards
+	reply  func(req signRequest) signResponse
+}
+
+type guards struct {
+	bearer, key, session oas.Guard[bearerInput, caller]
+}
+
+var (
+	errBadKey   = errors.New("unknown key")
+	errForged   = errors.New("x-id does not sign the body")
+	errNoScope  = errors.New("scope is missing")
+	errUnsigned = errors.New("the response cannot be signed")
+
+	sign200 = oas.Reply[oas.Headers[signHeaders, oas.Content[opSign, thingBody]]](200, "application/json")
+
+	signOp = oas.Operation{
+		Name:        "PostSigned",
+		Method:      http.MethodPost,
+		Pattern:     "/signed",
+		ContentType: "application/json",
+		Security:    [][]oas.SecurityScheme{{"Bearer", "Key"}, {"Session"}},
+		Scopes:      map[oas.SecurityScheme][]string{"Bearer": {"things:write"}},
+	}
+
+	byScope = oas.Classify(oas.ClassifierFunc(func(err error) oas.Class {
+		if errors.Is(err, errNoScope) {
+			return oas.Forbidden
+		}
+
+		return 0
+	}))
+)
+
+func (h signHeaders) Apply(dst http.Header) {
+	dst.Set("X-Signature", h.Signature)
+}
+
+func (r *signRequest) GetID() string { return r.Header.ID }
+
+func (r *signRequest) parse(p *oas.Parser) {
+	p.Header("x-id", &r.Header.ID, oas.Str, oas.Required, oas.Match(reHex))
+	p.Query("status", &r.Query.Status, oas.Enum, oas.Optional)
+	p.Body(&r.Body, oas.JSON)
+}
+
+func (s signature[In]) Check(_ context.Context, in In, cred oas.Credential) (caller, error) {
+	if s.seen != nil {
+		*s.seen = in
+	}
+
+	name, ok := s.keys[cred.Value]
+	switch {
+	case !ok:
+		return caller{}, errBadKey
+	case !slices.Equal(cred.Scopes, s.scopes):
+		return caller{}, errNoScope
+	case in.GetID() != digest(cred.Value, in.RawBody()):
+		return caller{}, errForged
+	}
+
+	return caller{Name: name, Key: cred.Value}, nil
+}
+
+// Finish signs the exact bytes that go to the client.
+func (s signature[In]) Finish(_ context.Context, who caller, out *oas.Outgoing) error {
+	if who.Name == "mute" {
+		return errUnsigned
+	}
+
+	return out.Set("X-Signature", digest(who.Key, out.Body))
+}
+
+func digest(key string, body []byte) string {
+	sum := sha256.Sum256(append([]byte(key), body...))
+
+	return hex.EncodeToString(sum[:])
+}
+
+// key and session check the credential only.
+func plain(want string) oas.Guard[bearerInput, caller] {
+	return oas.GuardFunc[bearerInput, caller](func(_ context.Context, _ bearerInput, cred oas.Credential) (caller, error) {
+		if cred.Value != want {
+			return caller{}, errBadKey
+		}
+
+		return caller{Name: string(cred.Scheme)}, nil
+	})
+}
+
+func defaultGuards() guards {
+	return guards{
+		bearer:  signature[bearerInput]{keys: map[string]string{"k1": "alice", "k2": "mute"}, scopes: []string{"things:write"}},
+		key:     plain("good"),
+		session: plain("s1"),
+	}
+}
+
+func signedBody(req signRequest) signResponse {
+	return sign200.Headers(signHeaders{}).Body(req.Body)
+}
+
+// serve runs one request and returns the response, what the handler got
+// and the events.
+func (sc signCase) serve(t *testing.T, r *http.Request) (*httptest.ResponseRecorder, *signRequest, []oas.Event) {
+	t.Helper()
+
+	if sc.op.Name == "" {
+		sc.op = signOp
+	}
+
+	if sc.guards == (guards{}) {
+		sc.guards = defaultGuards()
+	}
+
+	if sc.reply == nil {
+		sc.reply = signedBody
+	}
+
+	var got *signRequest
+	var events []oas.Event
+	mux := http.NewServeMux()
+	opts := append(slices.Clone(sc.opts), oas.Observe(oas.ObserverFunc(func(_ context.Context, e oas.Event) {
+		events = append(events, e)
+	})))
+	m := oas.NewMux(stdRouter{mux}, (*http.Request).PathValue, opts...)
+	m.Scheme("Bearer", oas.HTTPAuth("", "Bearer "), nil)
+	m.Scheme("Key", oas.APIKeyHeader("X-Key"), nil)
+	m.Scheme("Session", oas.APIKeyCookie("sid"), nil)
+	oas.Handle(m, sc.op, (*signRequest).parse, func(_ context.Context, req signRequest) signResponse {
+		got = &req
+
+		return sc.reply(req)
+	}, append(failsOf(400, 401, 403), oas.Fails(500))...).
+		SecureOptional("Bearer", sc.guards.bearer, func(r *signRequest) (bearerInput, **caller) { return r, &r.Security.Bearer }).
+		SecureOptional("Key", sc.guards.key, func(r *signRequest) (bearerInput, **caller) { return r, &r.Security.Key }).
+		SecureOptional("Session", sc.guards.session, func(r *signRequest) (bearerInput, **caller) { return r, &r.Security.Session })
+	if err := m.Done(); err != nil {
+		t.Fatalf("Done: %v", err)
+	}
+
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, r)
+
+	return w, got, events
+}
+
+// signedRequest carries a Bearer key and an x-id that signs the body with it.
+func signedRequest(key string, mods ...func(r *http.Request)) *http.Request {
+	body := `{"title":"t"}`
+	r := httptest.NewRequest(http.MethodPost, "/signed", strings.NewReader(body))
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("Authorization", "Bearer "+key)
+	r.Header.Set("X-Key", "good")
+	r.Header.Set("x-id", digest(key, []byte(body)))
+	for _, mod := range mods {
+		mod(r)
+	}
+
+	return r
+}
+
+func kinds(events []oas.Event) []oas.EventKind {
+	out := make([]oas.EventKind, 0, len(events))
+	for _, e := range events {
+		out = append(out, e.Kind)
+	}
+
+	return out
+}
+
+// TestT04GuardSeesTypedRequest: the guard gets the typed input, the raw
+// body, the operation and the scopes; the handler gets Who without a map.
+func TestT04GuardSeesTypedRequest(t *testing.T) {
+	var seen signed
+	g := defaultGuards()
+	g.bearer = signature[bearerInput]{keys: map[string]string{"k1": "alice"}, scopes: []string{"things:write"}, seen: &seen}
+	w, got, _ := signCase{guards: g}.serve(t, signedRequest("k1"))
+	if w.Code != 200 || got == nil {
+		t.Fatalf("status %d %s", w.Code, w.Body.String())
+	}
+
+	if *got.Security.Bearer != (caller{Name: "alice", Key: "k1"}) || got.Security.Key == nil || got.Security.Session != nil {
+		t.Fatalf("security %+v", got.Security)
+	}
+
+	// v1 handlers keep reading the credentials of the branch that passed.
+	if r := got.SecurityCheckResults; len(r) != 2 || r["Bearer"] != "k1" || r["Session"] != "" {
+		t.Fatalf("results %v", r)
+	}
+
+	if seen.Operation().Name != "PostSigned" || string(seen.RawBody()) != `{"title":"t"}` {
+		t.Fatalf("input %v %q", seen.Operation().Name, seen.RawBody())
+	}
+}
+
+// TestT04Rejected: a failed guard never reaches the handler; the class
+// comes from the classifier, Unauthorized by default. Without credentials
+// the request is turned away before parsing.
+func TestT04Rejected(t *testing.T) {
+	tests := []struct {
+		name   string
+		opts   []oas.Option
+		r      *http.Request
+		status int
+		parsed bool
+	}{
+		{"forged signature", nil, signedRequest("k1", func(r *http.Request) { r.Header.Set("x-id", "ab") }), 401, true},
+		{"unknown key", nil, signedRequest("k9"), 401, true},
+		{"no credentials, bad query", nil, signedRequest("k1", func(r *http.Request) {
+			r.Header.Del("Authorization")
+			r.URL.RawQuery = "status=bad"
+		}), 401, false},
+		{"scope by classifier", []oas.Option{byScope}, signedRequest("k1"), 403, true},
+		{"passed bad requests still checked", []oas.Option{oas.PassBadRequests("PostSigned")}, signedRequest("k9"), 401, true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			g := defaultGuards()
+			if tt.status == 403 {
+				g.bearer = signature[bearerInput]{keys: map[string]string{"k1": "alice"}, scopes: []string{"other"}}
+			}
+
+			w, got, events := signCase{opts: tt.opts, guards: g}.serve(t, tt.r)
+			if w.Code != tt.status || got != nil {
+				t.Fatalf("status %d, served %v", w.Code, got != nil)
+			}
+
+			if parsed := slices.Contains(kinds(events), oas.EventParsed); parsed != tt.parsed {
+				t.Fatalf("parsed %v, events %v", parsed, kinds(events))
+			}
+		})
+	}
+}
+
+// TestT04Branches: the first branch whose every guard passes wins; a branch
+// that fails half way leaves nothing in the request.
+func TestT04Branches(t *testing.T) {
+	session := func(r *http.Request) { r.AddCookie(&http.Cookie{Name: "sid", Value: "s1"}) }
+	badKey := func(r *http.Request) { r.Header.Set("X-Key", "bad") }
+	w, got, _ := signCase{}.serve(t, signedRequest("k1", badKey, session))
+	if w.Code != 200 || got.Security.Bearer != nil || got.Security.Key != nil || got.Security.Session == nil {
+		t.Fatalf("status %d, security %+v", w.Code, got.Security)
+	}
+
+	t.Run("skip check", func(t *testing.T) {
+		op := signOp
+		op.SkipSecurityCheck = true
+		w, got, _ := signCase{op: op}.serve(t, signedRequest("k1", badKey, func(r *http.Request) { r.Header.Del("Authorization") }))
+		if w.Code != 200 || got.Security.Bearer != nil || got.Security.Key != nil {
+			t.Fatalf("status %d, security %+v", w.Code, got.Security)
+		}
+	})
+}
+
+// TestT04GuardRequired: an operation under a scheme without a guard does
+// not mount.
+func TestT04GuardRequired(t *testing.T) {
+	m := oas.NewMux(stdRouter{http.NewServeMux()}, (*http.Request).PathValue)
+	m.Scheme("Bearer", oas.HTTPAuth("", "Bearer "), nil)
+	m.Scheme("Key", oas.APIKeyHeader("X-Key"), nil)
+	m.Scheme("Session", oas.APIKeyCookie("sid"), nil)
+	oas.Handle(m, signOp, (*signRequest).parse, func(_ context.Context, req signRequest) signResponse { return signedBody(req) }).
+		SecureOptional("Bearer", defaultGuards().bearer, func(r *signRequest) (bearerInput, **caller) { return r, &r.Security.Bearer })
+	if err := m.Done(); err == nil || !strings.Contains(err.Error(), "security scheme Key has no guard") {
+		t.Fatalf("Done: %v", err)
+	}
+}
+
+// TestT13FinisherSignsWireBytes: the guard signs the exact body the client
+// gets, and may set only a header the status declares.
+func TestT13FinisherSignsWireBytes(t *testing.T) {
+	w, _, _ := signCase{}.serve(t, signedRequest("k1"))
+	if got := w.Header().Get("X-Signature"); w.Code != 200 || got != digest("k1", w.Body.Bytes()) {
+		t.Fatalf("status %d, signature %q of %q", w.Code, got, w.Body.String())
+	}
+
+	t.Run("finisher error", func(t *testing.T) {
+		w, _, events := signCase{}.serve(t, signedRequest("k2"))
+		if w.Code != 500 || w.Header().Get("X-Signature") != "" {
+			t.Fatalf("status %d, headers %v", w.Code, w.Header())
+		}
+
+		if e, _ := lastEvent(events, oas.EventFailed); !errors.Is(e.Err, errUnsigned) {
+			t.Fatalf("event %+v", e)
+		}
+	})
+
+	t.Run("undeclared header", func(t *testing.T) {
+		out := &oas.Outgoing{Status: 200}
+		if err := out.Set("X-Other", "1"); err == nil {
+			t.Fatal("an undeclared header was set")
+		}
+	})
+}
+
+// TestT13GuardWithoutHTTP: the guard is an ordinary type; a test calls it
+// with its own input, no generated package and no server.
+func TestT13GuardWithoutHTTP(t *testing.T) {
+	g := signature[fakeInput]{keys: map[string]string{"k1": "alice"}}
+	in := fakeInput{id: digest("k1", []byte("x")), body: []byte("x")}
+	who, err := g.Check(t.Context(), in, oas.Credential{Value: "k1"})
+	if err != nil || who.Name != "alice" {
+		t.Fatalf("who %+v, err %v", who, err)
+	}
+}
+
+type fakeInput struct {
+	id   string
+	body []byte
+}
+
+func (f fakeInput) Operation() oas.Operation { return oas.Operation{} }
+func (f fakeInput) Raw() *http.Request       { return nil }
+func (f fakeInput) RawBody() []byte          { return f.body }
+func (f fakeInput) GetID() string            { return f.id }

@@ -162,9 +162,24 @@ var responseCases = []diffCase{
 // hook with a failure: without -compat, Mount answers such a request itself.
 const notServed = "A request that fails parsing or security does not reach the service"
 
+// Security without -compat: guards check the parsed request, and
+// x-go-skip-security-check runs them too.
+const (
+	afterParse = "Guards check the parsed request, so the security hooks come after the parse hooks"
+	skipRuns   = "With `x-go-skip-security-check` the guards still run"
+)
+
 // changedByDefault are the other cases where v2 without -compat answers
 // differently from v1.0.81, each with the MIGRATION.md text that tells why.
 var changedByDefault = map[string]string{
+	"delete-bearer-good":   afterParse,
+	"delete-cookie-good":   afterParse,
+	"delete-bad-then-good": afterParse,
+	"keys-good":            afterParse,
+	"basic-good":           afterParse,
+	"skip-none":            afterParse,
+	"skip-good":            skipRuns,
+	"skip-bad":             skipRuns,
 	"limit-zero":    "A required number fails at `0` when its bounds do not allow zero",
 	"limit-not-int": "parameter that is not a number is read as `0`, as in v1, so it fails too",
 	"tag-short":     "Every item of a list is checked against the item schema",
@@ -231,12 +246,13 @@ func TestT11Defaults(t *testing.T) {
 }
 
 // failedInV1 is true when v1.0.81 reported a failed parse or security
-// check of the request.
+// check of the request. A failed scheme alone is not enough: another branch
+// may still let the request in.
 func failedInV1(a answer) bool {
 	return slices.ContainsFunc(a.hooks, func(h string) bool {
 		name, _, _ := strings.Cut(h, " ")
 
-		return strings.HasPrefix(name, "Request") && strings.HasSuffix(name, "Failed")
+		return strings.HasPrefix(name, "Request") && strings.HasSuffix(name, "Failed") && name != "RequestSecurityCheckFailed"
 	})
 }
 

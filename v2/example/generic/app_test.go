@@ -14,7 +14,7 @@ import (
 func newServer(t *testing.T) *httptest.Server {
 	t.Helper()
 	router := chi.NewRouter()
-	WidgetsHandler(widgetsService{}, router, nil, widgetsSchemas{})
+	WidgetsHandler(widgetsService{}, router, nil, widgetsSchemas())
 	return httptest.NewServer(router)
 }
 

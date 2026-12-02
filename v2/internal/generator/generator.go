@@ -31,6 +31,8 @@ type Generator struct {
 	declared map[string]string
 	// parseHelpers are the go-types packages whose parse helper is used.
 	parseHelpers map[string]bool
+	// inputs are the security schemes in use without -compat, by spec key.
+	inputs map[string]*schemeInput
 }
 
 // errVar returns the identifier for the package-level error variable

@@ -2,27 +2,106 @@ package params
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"net/http"
+	"slices"
 
 	"github.com/mikekonan/go-oas3/v2/oas"
 )
 
-var errNoBook = errors.New("no such book")
+var (
+	errNoBook    = errors.New("no such book")
+	errNoReader  = errors.New("unknown token")
+	errNotYours  = errors.New("not your shelf")
+	errReadOnly  = errors.New("read-only token")
+	errNoSession = errors.New("unknown session")
+)
 
 // byErr is the classifier of the service: the one place that maps its
 // errors to classes.
 var byErr = oas.ClassifierFunc(func(err error) oas.Class {
-	if errors.Is(err, errNoBook) {
+	switch {
+	case errors.Is(err, errNoBook):
 		return oas.NotFound
+	case errors.Is(err, errNotYours), errors.Is(err, errReadOnly):
+		return oas.Forbidden
+	default:
+		return 0
 	}
-
-	return 0
 })
 
 type (
-	booksService struct{}
-	errorBodies  struct{}
+	booksService   struct{}
+	shelvesService struct{}
+	errorBodies    struct{}
+	// Reader is who a Token belongs to: the x-go-type of the scheme.
+	Reader struct {
+		Name    string
+		Shelves []string
+		Write   bool
+	}
+	// tokens is the guard of Token. Every operation under Token has the
+	// shelf parameter, so TokenInput reads it.
+	tokens map[string]Reader
 )
+
+// Check lets a reader in to their own shelves; a write needs a token that
+// may write.
+func (t tokens) Check(_ context.Context, in TokenInput, cred oas.Credential) (Reader, error) {
+	r, ok := t[cred.Value]
+	switch {
+	case !ok:
+		return Reader{}, errNoReader
+	case !slices.Contains(r.Shelves, in.GetShelf()):
+		return Reader{}, errNotYours
+	case slices.Contains(cred.Scopes, "shelves:write") && !r.Write:
+		return Reader{}, errReadOnly
+	}
+
+	return r, nil
+}
+
+// Finish signs a 200 for the reader. Other statuses do not declare x-sign.
+func (t tokens) Finish(_ context.Context, r Reader, out *oas.Outgoing) error {
+	if out.Status != http.StatusOK {
+		return nil
+	}
+
+	return out.Set("x-sign", sign(r.Name, out.Body))
+}
+
+func sign(name string, body []byte) string {
+	sum := sha256.Sum256(append([]byte(name+":"), body...))
+
+	return hex.EncodeToString(sum[:8])
+}
+
+// sessions is the guard of Session.
+var sessions = oas.GuardFunc[SessionInput, string](func(_ context.Context, _ SessionInput, cred oas.Credential) (string, error) {
+	if cred.Value != "s1" {
+		return "", errNoSession
+	}
+
+	return "s1", nil
+})
+
+// GetShelvesShelf always has a reader: Token is in every branch.
+func (shelvesService) GetShelvesShelf(_ context.Context, req GetShelvesShelfRequest) GetShelvesShelfResponse {
+	// Finish of the Token guard fills x-sign.
+	return GetShelvesShelf200.Headers(GetShelvesShelf200Headers{}).Body(Seen{Op: "get " + req.Security.Token.Name, Names: []string{req.Path.Shelf}})
+}
+
+// PutShelvesShelf has a reader or a session, whichever branch let it in.
+func (shelvesService) PutShelvesShelf(_ context.Context, req PutShelvesShelfRequest) PutShelvesShelfResponse {
+	who := "session"
+	if req.Security.Token != nil {
+		who = req.Security.Token.Name
+	}
+
+	return PutShelvesShelf200.Headers(PutShelvesShelf200Headers{}).Body(Seen{Op: "put " + who, Names: []string{req.Path.Shelf}, Page: req.Body.Copies})
+}
 
 // Problem builds every error body of the spec. The policy of the operation
 // has already decided what f shows.

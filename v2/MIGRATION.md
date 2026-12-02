@@ -98,6 +98,51 @@ bad requests reach the service, and `x-audience` is optional.
   operation. In both cases the observer gets the cause in an `EventFailed`
   event.
 
+## Security
+
+Without `-compat`, guards check security. A guard is an ordinary Go type
+with one method, written once per security scheme:
+
+```go
+Check(ctx context.Context, in In, cred oas.Credential) (Who, error)
+```
+
+- `SecuritySchemas` is a struct with one guard for each scheme that an
+  operation uses. Its fields have the type `oas.Guard[<Scheme>Input, Who]`.
+  `oas.GuardFunc` turns a function into a guard.
+- `<Scheme>Input` is what every operation under the scheme gives its guard:
+  `Operation()`, `Raw()`, `RawBody()`, and a getter for each parameter that
+  all these operations have with the same name and type. A guard that needs
+  a parameter that one of them lacks does not compile.
+- `Who` is what the guard learns about the caller: the `x-go-type` of the
+  security scheme, `string` by default. The service reads it in
+  `req.Security.<Scheme>`. The field is `Who` when every requirement branch
+  has the scheme, and `*Who` when only some branches have it.
+- A guard that also implements `oas.Finisher[Who]` sees the response before
+  it goes out: the status and the exact body. It may set the headers that
+  the status declares, for example a signature. An error turns the response
+  into a failure.
+- A request without the credentials of any branch gets 401 before parsing.
+- Guards check the parsed request, so the security hooks come after the parse hooks.
+  The first branch whose guards all pass lets the request in.
+- A guard error rejects its branch. The classifier of `Mount` gives the
+  class, and `oas.Unauthorized` when it gives none. `oas.PassBadRequests`
+  never lets a request past a guard.
+- `req.SecurityCheckResults` keeps the credentials of the branch that
+  passed, as in v1.
+- With `x-go-skip-security-check` the guards still run, but a failure
+  only goes to the observer, and every `req.Security` field is a pointer.
+- `security` at the root of the spec applies to every operation without its
+  own `security`. `security: []` marks an operation as open. Generation
+  stops when an `external-partner` or `external-public` operation has no
+  security at all, so an open external operation is always a decision.
+- `oauth2` and `openIdConnect` schemes read a bearer token from
+  `Authorization`. A scheme must ask for the same scopes in every branch of
+  an operation; the guard gets them in `cred.Scopes`.
+
+`-compat` keeps the v1 interface: one method per scheme on
+`SecuritySchemas`, a check before parsing, and no root `security`.
+
 ## Behaviour that changed
 
 These are fixes. Each case either did not compile or did not work in v1.

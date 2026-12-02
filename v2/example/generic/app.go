@@ -58,22 +58,19 @@ func (widgetsService) GetWidgetsRedirect(_ context.Context, _ GetWidgetsRedirect
 	return GetWidgetsRedirect302.To("/widgets/echo").Headers(GetWidgetsRedirect302Headers{Location: "/widgets/echo"})
 }
 
-// GetWidgetsSecure answers 401 when the Bearer token did not pass.
-func (widgetsService) GetWidgetsSecure(_ context.Context, req GetWidgetsSecureRequest) GetWidgetsSecureResponse {
-	if t := req.ProcessingResult.Type(); t == oas.SecurityParseFailed || t == oas.SecurityCheckFailed {
-		return GetWidgetsSecure401.Body(ErrorBody{Code: "unauthorized", Message: "auth failed"})
-	}
-
+// GetWidgetsSecure runs only when the Bearer guard let the request in; a
+// request without a valid token gets 401 from the mux.
+func (widgetsService) GetWidgetsSecure(_ context.Context, _ GetWidgetsSecureRequest) GetWidgetsSecureResponse {
 	return GetWidgetsSecure200.Body(Widget{ID: "secure-1", Name: "secret"})
 }
 
 // widgetsSchemas accepts only the token "valid-token".
-type widgetsSchemas struct{}
+func widgetsSchemas() SecuritySchemas {
+	return SecuritySchemas{Bearer: oas.GuardFunc[BearerInput, string](func(_ context.Context, _ BearerInput, cred oas.Credential) (string, error) {
+		if cred.Value != "valid-token" {
+			return "", errInvalidToken
+		}
 
-func (widgetsSchemas) SecuritySchemeBearer(_ *http.Request, _ oas.SecurityScheme, _ string, value string) error {
-	if value != "valid-token" {
-		return errInvalidToken
-	}
-
-	return nil
+		return cred.Value, nil
+	})}
 }

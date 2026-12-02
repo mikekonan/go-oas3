@@ -34,6 +34,7 @@ type RequestMeta struct {
 	SecurityCheckResults map[SecurityScheme]string
 
 	raw  *http.Request
+	op   *Operation
 	body []byte
 }
 
@@ -148,6 +149,15 @@ func (m RequestMeta) GetProcessingResult() RequestProcessingResult {
 // GetSecurityCheckResults are the credentials that passed.
 func (m RequestMeta) GetSecurityCheckResults() map[SecurityScheme]string {
 	return m.SecurityCheckResults
+}
+
+// Operation describes the operation of the request.
+func (m RequestMeta) Operation() Operation {
+	if m.op == nil {
+		return Operation{}
+	}
+
+	return *m.op
 }
 
 // Raw is the incoming request.

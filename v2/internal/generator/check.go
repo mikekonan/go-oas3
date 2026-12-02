@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/getkin/kin-openapi/openapi3"
 )
@@ -23,9 +24,43 @@ func (generator *Generator) Check(swagger *openapi3.T) error {
 		if _, err := generator.audience(swagger, o.op); err != nil {
 			errs = append(errs, fmt.Errorf("%s %s: %w", o.method, o.path, err))
 		}
+
+		if !generator.typed() {
+			continue
+		}
+
+		if err := securityRules(o); err != nil {
+			errs = append(errs, fmt.Errorf("%s %s: %w", o.method, o.path, err))
+		}
 	}
 
 	return errors.Join(errs...)
+}
+
+// securityRules: an external operation states its security, even when it is
+// open (security: []), and a scheme asks for the same scopes in every
+// branch, because Credential.Scopes has one list per scheme.
+func securityRules(o operation) error {
+	if o.security == nil {
+		if strings.HasPrefix(o.audience, "external-") {
+			return fmt.Errorf("x-audience %s needs security: declare it, or security: [] for an open operation", o.audience)
+		}
+
+		return nil
+	}
+
+	scopes := map[string][]string{}
+	for _, requirement := range *o.security {
+		for key, list := range requirement {
+			if prev, ok := scopes[key]; ok && !slices.Equal(prev, list) {
+				return fmt.Errorf("security scheme %s asks for scopes %v and %v in two branches", key, prev, list)
+			}
+
+			scopes[key] = list
+		}
+	}
+
+	return nil
 }
 
 // audience is the x-audience of the operation, or of info when the

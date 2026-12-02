@@ -66,23 +66,12 @@ func (callbacksService) PostCallbacksCallbackType(_ context.Context, req PostCal
 		Body(req.Body)
 }
 
-// securitySchemas accepts any credential that is present.
-type securitySchemas struct{}
+// present lets in any credential that is present. One generic guard serves
+// every scheme: In is the input of the scheme it is bound to.
+type present[In oas.Input] struct{}
 
-func (securitySchemas) SecuritySchemeBearer(_ *http.Request, _ oas.SecurityScheme, _ string, _ string) error {
-	return nil
-}
-
-func (securitySchemas) SecuritySchemeApiKeyAuth(_ *http.Request, _ oas.SecurityScheme, _ string, _ string) error {
-	return nil
-}
-
-func (securitySchemas) SecuritySchemeBasic(_ *http.Request, _ oas.SecurityScheme, _ string, _ string) error {
-	return nil
-}
-
-func (securitySchemas) SecuritySchemeCookie(_ *http.Request, _ oas.SecurityScheme, _ string, _ string) error {
-	return nil
+func (present[In]) Check(_ context.Context, _ In, cred oas.Credential) (string, error) {
+	return cred.Value, nil
 }
 
 // NewApp mounts the example services on a chi router.
@@ -90,10 +79,14 @@ func NewApp() (*http.Server, error) {
 	r := chi.NewRouter()
 
 	err := Mount(r, Services{
-		Auth:            authService{},
-		Callbacks:       callbacksService{},
-		Transactions:    transactionsService{},
-		SecuritySchemas: securitySchemas{},
+		Auth:         authService{},
+		Callbacks:    callbacksService{},
+		Transactions: transactionsService{},
+		SecuritySchemas: SecuritySchemas{
+			ApiKeyAuth: present[ApiKeyAuthInput]{},
+			Bearer:     present[BearerInput]{},
+			Cookie:     present[CookieInput]{},
+		},
 	})
 	if err != nil {
 		return nil, err

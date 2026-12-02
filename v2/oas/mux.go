@@ -33,7 +33,9 @@ type Operation struct {
 	ContentType string
 	// Security lists the requirement branches: any branch passes when all
 	// of its schemes pass.
-	Security          [][]SecurityScheme
+	Security [][]SecurityScheme
+	// Scopes are the scopes each scheme requires, when the spec lists any.
+	Scopes            map[SecurityScheme][]string
 	SkipSecurityCheck bool
 	// NoContent is true when no response of the operation declares a body.
 	// The body of such a response is never written.
@@ -70,16 +72,20 @@ type route struct {
 	fails    []FailStatus
 	pass     bool
 	branches [][]scheme
-	serve    func(w http.ResponseWriter, r *http.Request, rt *route)
+	// guarded are the schemes with a typed guard. A route with guards checks
+	// security after parsing; one without uses the CheckFunc of each scheme.
+	guarded []SecurityScheme
+	serve   func(w http.ResponseWriter, r *http.Request, rt *route)
 }
 
 // call is the state of one request.
 type call struct {
-	ctx context.Context
-	r   *http.Request
-	op  *Operation
-	rt  *route
-	m   *Mux
+	ctx    context.Context
+	r      *http.Request
+	op     *Operation
+	rt     *route
+	m      *Mux
+	finish []func(ctx context.Context, out *Outgoing) error
 }
 
 var errNilResponse = errors.New("service returned a nil response")
@@ -183,18 +189,26 @@ func (m *Mux) Done() error {
 //
 // A request that fails parsing or security is answered here, with the
 // class Invalid or Unauthorized, unless PassBadRequests names the
-// operation.
+// operation. PassBadRequests never lets a request past a typed guard.
 func Handle[Req any, K any, P interface {
 	*Req
 	meta() *RequestMeta
-}](m *Mux, op Operation, parse func(req P, p *Parser), serve func(ctx context.Context, req Req) Response[K], fails ...FailStatus) {
-	m.routes = append(m.routes, &route{op: op, fails: fails, serve: func(w http.ResponseWriter, r *http.Request, rt *route) {
+}](m *Mux, op Operation, parse func(req P, p *Parser), serve func(ctx context.Context, req Req) Response[K], fails ...FailStatus) *Route[P] {
+	h := &Route[P]{}
+	h.rt = &route{op: op, fails: fails, serve: func(w http.ResponseWriter, r *http.Request, rt *route) {
 		defer r.Body.Close()
 
 		var req Req
 		c := &call{ctx: r.Context(), r: r, op: &rt.op, rt: rt, m: m}
 		meta := P(&req).meta()
 		p := m.begin(c, rt, meta)
+		if !h.present(c) {
+			c.emit(Event{Kind: EventSecurityFailed, Err: errNoCredentials})
+			c.respond(w, c.deny(errNoCredentials))
+
+			return
+		}
+
 		parse(&req, p)
 		switch {
 		case !p.failed:
@@ -205,15 +219,29 @@ func Handle[Req any, K any, P interface {
 			return
 		}
 
+		results, err := h.secure(c, &req)
+		if err != nil {
+			c.respond(w, c.deny(err))
+
+			return
+		}
+
+		if results != nil {
+			meta.SecurityCheckResults = results
+		}
+
 		c.respond(w, serve(c.ctx, req).r)
-	}})
+	}}
+	m.routes = append(m.routes, h.rt)
+
+	return h
 }
 
 // begin reads the body of an operation that declares one and runs the
 // security checks. The decoder would read the whole body anyway, so keeping
 // the bytes for RawBody costs one copy at most.
 func (m *Mux) begin(c *call, rt *route, meta *RequestMeta) *Parser {
-	meta.raw = c.r
+	meta.raw, meta.op = c.r, c.op
 	p := &Parser{c: c, meta: meta, path: m.path, body: c.r.Body}
 	if rt.op.ContentType != "" {
 		data, err := io.ReadAll(c.r.Body)
@@ -227,7 +255,7 @@ func (m *Mux) begin(c *call, rt *route, meta *RequestMeta) *Parser {
 		}
 	}
 
-	if len(rt.op.Security) == 0 {
+	if len(rt.op.Security) == 0 || len(rt.guarded) > 0 {
 		return p
 	}
 
@@ -251,8 +279,13 @@ func (m *Mux) resolve(rt *route) {
 		branch := make([]scheme, 0, len(names))
 		for _, name := range names {
 			s, ok := m.schemes[name]
-			if !ok || s.extract == nil || s.check == nil {
+			switch {
+			case !ok || s.extract == nil || len(rt.guarded) == 0 && s.check == nil:
 				m.errs = append(m.errs, fmt.Errorf("operation %s: security scheme %s is not set", rt.op.Name, name))
+
+				continue
+			case len(rt.guarded) > 0 && !slices.Contains(rt.guarded, name):
+				m.errs = append(m.errs, fmt.Errorf("operation %s: security scheme %s has no guard", rt.op.Name, name))
 
 				continue
 			}
@@ -366,6 +399,10 @@ func (c *call) respond(w http.ResponseWriter, x reply) {
 	}
 
 	if x.url != "" && isRedirect(x.status) {
+		if !c.finished(w, x, nil) {
+			return
+		}
+
 		c.emit(Event{Kind: EventRedirect, URL: x.url})
 		http.Redirect(w, c.r, x.url, x.status)
 		c.emit(Event{Kind: EventCompleted})
@@ -376,6 +413,10 @@ func (c *call) respond(w http.ResponseWriter, x reply) {
 	c.emit(Event{Kind: EventHandled})
 
 	if c.op.NoContent {
+		if !c.finished(w, x, nil) {
+			return
+		}
+
 		w.WriteHeader(x.status)
 		c.emit(Event{Kind: EventCompleted})
 
@@ -383,7 +424,7 @@ func (c *call) respond(w http.ResponseWriter, x reply) {
 	}
 
 	body, ok := c.encode(w, x)
-	if !ok {
+	if !ok || !c.finished(w, x, body) {
 		return
 	}
 
@@ -451,6 +492,19 @@ func (c *call) failure(f Failure) reply {
 	}
 
 	return x
+}
+
+// deny is the response to a request that security turned away: the class
+// from the classifier, Unauthorized when it gives none.
+func (c *call) deny(err error) reply {
+	class := Unauthorized
+	if c.m.classifier != nil {
+		if k := c.m.classifier.Classify(err); k != 0 {
+			class = k
+		}
+	}
+
+	return reply{set: true, fail: &Failure{Class: class, Err: err}}
 }
 
 func (c *call) fail(w http.ResponseWriter, e Event) {

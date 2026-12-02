@@ -8,6 +8,7 @@ import (
 	"net/http"
 
 	"example/difftest/v1gen"
+	"example/difftest/v2new"
 
 	"github.com/mikekonan/go-oas3/v2/oas"
 )
@@ -301,4 +302,21 @@ func (v2Security) SecuritySchemeKey(_ *http.Request, _ oas.SecurityScheme, _ str
 
 func (v2Security) SecuritySchemeSession(_ *http.Request, _ oas.SecurityScheme, _ string, value string) error {
 	return check(value)
+}
+
+// checked is the guard of every scheme without -compat: the same check as
+// v2Security, with the credential as Who.
+type checked[In oas.Input] struct{}
+
+func (checked[In]) Check(_ context.Context, _ In, cred oas.Credential) (string, error) {
+	return cred.Value, check(cred.Value)
+}
+
+func v2newSecurity() v2new.SecuritySchemas {
+	return v2new.SecuritySchemas{
+		Basic:   checked[v2new.BasicInput]{},
+		Bearer:  checked[v2new.BearerInput]{},
+		Key:     checked[v2new.KeyInput]{},
+		Session: checked[v2new.SessionInput]{},
+	}
 }

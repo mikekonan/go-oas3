@@ -30,6 +30,7 @@ type operation struct {
 	path     string
 	audience string
 	op       *openapi3.Operation
+	security *openapi3.SecurityRequirements
 }
 
 // variant is one request shape of an operation: one per request content
@@ -64,15 +65,28 @@ func (generator *Generator) routes(swagger *openapi3.T) jen.Code {
 		tags[o.tag] = append(tags[o.tag], o)
 	}
 
-	secured := slices.ContainsFunc(ops, func(o operation) bool { return isSecured(o.op) })
-	bodies := generator.errorBodies(ops)
+	secured := slices.ContainsFunc(ops, operation.secured)
+	guarded := map[string]bool{}
+	for _, o := range ops {
+		guarded[o.tag] = guarded[o.tag] || (o.secured() && generator.typed())
+	}
 
-	code := []jen.Code{generator.mount(sortedMapKeys(tags), secured, len(bodies) > 0)}
+	bodies := generator.errorBodies(ops)
+	generator.inputs = nil
+	if generator.typed() {
+		generator.inputs = generator.schemeInputs(swagger, ops)
+	}
+
+	code := []jen.Code{generator.mount(sortedMapKeys(tags), secured, guarded, len(bodies) > 0)}
 	if len(bodies) > 0 {
 		code = append(code, generator.errorBodiesInterface(bodies))
 	}
 
-	if len(swagger.Components.SecuritySchemes) > 0 {
+	switch {
+	case len(swagger.Components.SecuritySchemes) == 0:
+	case generator.typed():
+		code = append(code, generator.guards(swagger.Components.SecuritySchemes))
+	default:
 		code = append(code, generator.security(swagger.Components.SecuritySchemes))
 	}
 
@@ -118,6 +132,7 @@ func (generator *Generator) operations(swagger *openapi3.T) []operation {
 			name := generator.normalizer.normalizeOperationName(pathEntry.Key, opEntry.Key)
 			audience, _ := generator.audience(swagger, opEntry.Value)
 			ops = append(ops, operation{
+				security: generator.securityOf(swagger, opEntry.Value),
 				name:     name,
 				response: generator.responseName(name),
 				tag:      strings.Title(generator.normalizer.normalize(tag)),
@@ -191,7 +206,7 @@ func (generator *Generator) declare(name string, source string) {
 
 // mount is Services and Mount. With -compat, Mount passes bad requests to
 // the services, as v1 did.
-func (generator *Generator) mount(tags []string, secured bool, errorBodies bool) jen.Code {
+func (generator *Generator) mount(tags []string, secured bool, guarded map[string]bool, errorBodies bool) jen.Code {
 	opts := jen.Id("opts").Op("...")
 	if generator.config.Compat {
 		opts = jen.Append(jen.Index().Qual(oasPkg, "Option").Values(jen.Qual(oasPkg, "PassBadRequests").Call()), jen.Id("opts").Op("...")).Op("...")
@@ -217,6 +232,10 @@ func (generator *Generator) mount(tags []string, secured bool, errorBodies bool)
 			args = append(args, jen.Id("s").Dot("Errors"))
 		}
 
+		if guarded[tag] {
+			args = append(args, jen.Id("s").Dot("SecuritySchemas"))
+		}
+
 		calls = append(calls, jen.Id("mount"+tag).Call(args...))
 	}
 
@@ -238,17 +257,22 @@ func (generator *Generator) service(tag string, ops []operation, errorBodies boo
 	var methods, handles []jen.Code
 	secured := false
 	for _, o := range ops {
-		secured = secured || isSecured(o.op)
+		secured = secured || o.secured()
 		for _, v := range generator.variants(o) {
 			methods = append(methods, jen.Id(v.name).
 				Params(jen.Id("ctx").Qual("context", "Context"), jen.Id("req").Id(v.name+"Request")).
 				Id(o.response))
-			handles = append(handles, jen.Qual(oasPkg, "Handle").Call(append([]jen.Code{
+			handle := jen.Qual(oasPkg, "Handle").Call(append([]jen.Code{
 				jen.Id("m"),
 				generator.operationLiteral(o, v),
 				jen.Parens(jen.Op("*").Id(v.name + "Request")).Dot("parse"),
 				jen.Id("s").Dot(v.name),
-			}, generator.failArgs(o)...)...))
+			}, generator.failArgs(o)...)...)
+			if generator.typed() {
+				handle.Add(generator.secure(o, v.name+"Request"))
+			}
+
+			handles = append(handles, handle)
 		}
 	}
 
@@ -265,6 +289,11 @@ func (generator *Generator) service(tag string, ops []operation, errorBodies boo
 	if errorBodies {
 		mountArgs = append(mountArgs, jen.Nil())
 		mountParams = append(mountParams, jen.Id("e").Id("ErrorBodies"))
+	}
+
+	if secured && generator.typed() {
+		mountArgs = append(mountArgs, jen.Id("securitySchemas"))
+		mountParams = append(mountParams, jen.Id("g").Id("SecuritySchemas"))
 	}
 
 	body = append(body,
@@ -313,9 +342,13 @@ func (generator *Generator) operationLiteral(o operation, v variant) jen.Code {
 		fields[jen.Id("Extensions")] = ext
 	}
 
-	if isSecured(o.op) {
-		branches := make([]jen.Code, 0, len(*o.op.Security))
-		for _, requirement := range *o.op.Security {
+	if o.secured() {
+		if scopes := scopesOf(o); scopes != nil {
+			fields[jen.Id("Scopes")] = scopes
+		}
+
+		branches := make([]jen.Code, 0, len(*o.security))
+		for _, requirement := range *o.security {
 			schemes := make([]jen.Code, 0, len(requirement))
 			for _, key := range sortedMapKeys(requirement) {
 				schemes = append(schemes, jen.Id("SecurityScheme"+strings.Title(key)))
@@ -529,6 +562,11 @@ func (generator *Generator) request(o operation, v variant) jen.Code {
 	}
 
 	var code []jen.Code
+	if o.secured() && generator.typed() {
+		fields = append(fields, generator.securityField(o))
+		code = append(code, generator.getters(o, name)...)
+	}
+
 	groups := paramGroups(o.op)
 	for _, g := range groups {
 		groupName := name + strings.Title(g.in)
@@ -782,8 +820,31 @@ func (generator *Generator) useGenerics(op *openapi3.Operation) bool {
 	return generator.config.DefaultGenerics
 }
 
-func isSecured(op *openapi3.Operation) bool {
-	return op.Security != nil && len(*op.Security) > 0
+// scopesOf is the Scopes field of an operation, or nil when no scheme
+// lists scopes. Check has made sure a scheme has the same scopes in every
+// branch.
+func scopesOf(o operation) jen.Code {
+	dict := jen.Dict{}
+	for _, requirement := range *o.security {
+		for _, entry := range sortedMapEntries(requirement) {
+			if len(entry.Value) == 0 {
+				continue
+			}
+
+			scopes := make([]jen.Code, 0, len(entry.Value))
+			for _, s := range entry.Value {
+				scopes = append(scopes, jen.Lit(s))
+			}
+
+			dict[jen.Id("SecurityScheme"+strings.Title(entry.Key))] = jen.Values(scopes...)
+		}
+	}
+
+	if len(dict) == 0 {
+		return nil
+	}
+
+	return jen.Map(jen.Qual(oasPkg, "SecurityScheme")).Index().String().Values(dict)
 }
 
 // hasResponseContent is false when no response declares a body; the body of

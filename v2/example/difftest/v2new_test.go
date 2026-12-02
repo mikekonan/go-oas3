@@ -20,7 +20,7 @@ func newV2new(t *testing.T) server {
 	tr := &trace{}
 	r := chi.NewRouter()
 	err := v2new.Mount(r, v2new.Services{
-		SecuritySchemas: v2Security{},
+		SecuritySchemas: v2newSecurity(),
 		Auth:            v2newService{},
 		Blobs:           v2newService{},
 		Items:           v2newService{},

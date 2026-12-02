@@ -18,16 +18,20 @@ var xTagsRegex = regexp.MustCompile("^[a-z]+$")
 
 // Services are the implementations Mount serves.
 type Services struct {
-	Errors ErrorBodies
-	Books  BooksService
+	SecuritySchemas SecuritySchemas
+	Errors          ErrorBodies
+	Books           BooksService
+	Shelves         ShelvesService
 }
 
 // Mount registers every operation of the spec on r. When a service, Errors
 // or a security scheme is missing, it registers nothing and returns an error.
 func Mount(r oas.Router, s Services, opts ...oas.Option) error {
 	m := oas.NewMux(r, chi.URLParam, opts...)
+	mountSecurity(m, s.SecuritySchemas)
 	m.Require("Errors", s.Errors != nil)
 	mountBooks(m, s.Books, s.Errors)
+	mountShelves(m, s.Shelves, s.Errors, s.SecuritySchemas)
 
 	return m.Done()
 }
@@ -37,6 +41,39 @@ func Mount(r oas.Router, s Services, opts ...oas.Option) error {
 // what the Failure shows.
 type ErrorBodies interface {
 	Problem(f oas.Failure) Problem
+}
+
+const (
+	SecuritySchemeSession oas.SecurityScheme = "Session"
+	SecuritySchemeToken   oas.SecurityScheme = "Token"
+)
+
+// SecuritySchemas has the guard of each security scheme. A guard is written
+// once and checks every operation under its scheme.
+type SecuritySchemas struct {
+	Session oas.Guard[SessionInput, string]
+	Token   oas.Guard[TokenInput, Reader]
+}
+
+// SessionInput is what every operation under Session gives its guard: the
+// parameters they all have. A guard that needs more does not compile.
+type SessionInput interface {
+	oas.Input
+	GetShelf() string
+}
+
+// TokenInput is what every operation under Token gives its guard: the
+// parameters they all have. A guard that needs more does not compile.
+type TokenInput interface {
+	oas.Input
+	GetShelf() string
+}
+
+func mountSecurity(m *oas.Mux, s SecuritySchemas) {
+	m.Require("SecuritySchemas.Session", s.Session != nil)
+	m.Scheme(SecuritySchemeSession, oas.APIKeyCookie("sid"), nil)
+	m.Require("SecuritySchemas.Token", s.Token != nil)
+	m.Scheme(SecuritySchemeToken, oas.HTTPAuth("", "Bearer "), nil)
 }
 
 type BooksService interface {
@@ -95,6 +132,59 @@ func mountBooks(m *oas.Mux, s BooksService, e ErrorBodies) {
 		Pattern:  "/books/{id}",
 		Tags:     []string{"books"},
 	}, (*GetBooksIDRequest).parse, s.GetBooksID, oas.Fails(400).Body("application/json", e, ErrorBodies.Problem), oas.Fails(404).Body("application/json", e, ErrorBodies.Problem))
+}
+
+type ShelvesService interface {
+	GetShelvesShelf(ctx context.Context, req GetShelvesShelfRequest) GetShelvesShelfResponse
+	PutShelvesShelf(ctx context.Context, req PutShelvesShelfRequest) PutShelvesShelfResponse
+}
+
+// ShelvesHandler mounts the operations of Shelves on r and returns r. It serves as v1
+// did: bad requests reach the service, and Fail answers without a body. It
+// panics when a service or a security scheme is missing. New code uses Mount.
+func ShelvesHandler(impl ShelvesService, r chi.Router, hooks *oas.Hooks, securitySchemas SecuritySchemas) http.Handler {
+	m := oas.NewMux(r, chi.URLParam, oas.PassBadRequests(), oas.Observe(hooks))
+	mountSecurity(m, securitySchemas)
+	mountShelves(m, impl, nil, securitySchemas)
+	if err := m.Done(); err != nil {
+		panic(err)
+	}
+
+	return r
+}
+
+func mountShelves(m *oas.Mux, s ShelvesService, e ErrorBodies, g SecuritySchemas) {
+	if !m.Require("Shelves", s != nil) {
+		return
+	}
+
+	oas.Handle(m, oas.Operation{
+		Audience: oas.CompanyInternal,
+		Method:   "GET",
+		Name:     "GetShelvesShelf",
+		Pattern:  "/shelves/{shelf}",
+		Security: [][]oas.SecurityScheme{{SecuritySchemeToken}},
+		Tags:     []string{"shelves"},
+	}, (*GetShelvesShelfRequest).parse, s.GetShelvesShelf, oas.Fails(401).Body("application/json", e, ErrorBodies.Problem), oas.Fails(403).Body("application/json", e, ErrorBodies.Problem)).
+		Secure(SecuritySchemeToken, g.Token, func(r *GetShelvesShelfRequest) (TokenInput, *Reader) {
+			return r, &r.Security.Token
+		})
+	oas.Handle(m, oas.Operation{
+		Audience:    oas.CompanyInternal,
+		ContentType: "application/json",
+		Method:      "PUT",
+		Name:        "PutShelvesShelf",
+		Pattern:     "/shelves/{shelf}",
+		Scopes:      map[oas.SecurityScheme][]string{SecuritySchemeToken: {"shelves:write"}},
+		Security:    [][]oas.SecurityScheme{{SecuritySchemeToken}, {SecuritySchemeSession}},
+		Tags:        []string{"shelves"},
+	}, (*PutShelvesShelfRequest).parse, s.PutShelvesShelf, oas.Fails(401).Body("application/json", e, ErrorBodies.Problem), oas.Fails(403).Body("application/json", e, ErrorBodies.Problem)).
+		SecureOptional(SecuritySchemeSession, g.Session, func(r *PutShelvesShelfRequest) (SessionInput, **string) {
+			return r, &r.Security.Session
+		}).
+		SecureOptional(SecuritySchemeToken, g.Token, func(r *PutShelvesShelfRequest) (TokenInput, **Reader) {
+			return r, &r.Security.Token
+		})
 }
 
 type opGetBooks struct{}
@@ -249,4 +339,104 @@ type GetBooksIDRequest struct {
 func (r *GetBooksIDRequest) parse(p *oas.Parser) {
 	p.Path("id", &r.Path.ID, oas.Lax(cast.ToInt), oas.Required)
 	p.Validate(oas.InPath, r.Path.Validate)
+}
+
+type opGetShelvesShelf struct{}
+
+type GetShelvesShelfResponse = oas.Response[opGetShelvesShelf]
+
+var (
+	GetShelvesShelf200 = oas.Reply[oas.Headers[GetShelvesShelf200Headers, oas.Content[opGetShelvesShelf, Seen]]](200, "application/json")
+	GetShelvesShelf401 = oas.Reply[oas.Content[opGetShelvesShelf, Problem]](401, "application/json")
+	GetShelvesShelf403 = oas.Reply[oas.Content[opGetShelvesShelf, Problem]](403, "application/json")
+)
+
+type GetShelvesShelf200Headers struct {
+	XSign string
+}
+
+func (h GetShelvesShelf200Headers) Apply(dst http.Header) {
+	dst.Set("x-sign", cast.ToString(h.XSign))
+}
+
+func (r *GetShelvesShelfRequest) GetShelf() string {
+	return r.Path.Shelf
+}
+
+type GetShelvesShelfRequestPath struct {
+	Shelf string
+}
+
+func (path GetShelvesShelfRequestPath) GetShelf() string {
+	return path.Shelf
+}
+
+func (path GetShelvesShelfRequestPath) Validate() error {
+	return validation.ValidateStruct(&path,
+		validation.Field(&path.Shelf, validation.Required, validation.RuneLength(2, 0)))
+}
+
+type GetShelvesShelfRequest struct {
+	oas.Request[opGetShelvesShelf]
+	Security struct {
+		Token Reader
+	}
+	Path GetShelvesShelfRequestPath
+}
+
+func (r *GetShelvesShelfRequest) parse(p *oas.Parser) {
+	p.Path("shelf", &r.Path.Shelf, oas.Str, oas.Required)
+	p.Validate(oas.InPath, r.Path.Validate)
+}
+
+type opPutShelvesShelf struct{}
+
+type PutShelvesShelfResponse = oas.Response[opPutShelvesShelf]
+
+var (
+	PutShelvesShelf200 = oas.Reply[oas.Headers[PutShelvesShelf200Headers, oas.Content[opPutShelvesShelf, Seen]]](200, "application/json")
+	PutShelvesShelf401 = oas.Reply[oas.Content[opPutShelvesShelf, Problem]](401, "application/json")
+	PutShelvesShelf403 = oas.Reply[oas.Content[opPutShelvesShelf, Problem]](403, "application/json")
+)
+
+type PutShelvesShelf200Headers struct {
+	XSign string
+}
+
+func (h PutShelvesShelf200Headers) Apply(dst http.Header) {
+	dst.Set("x-sign", cast.ToString(h.XSign))
+}
+
+func (r *PutShelvesShelfRequest) GetShelf() string {
+	return r.Path.Shelf
+}
+
+type PutShelvesShelfRequestPath struct {
+	Shelf string
+}
+
+func (path PutShelvesShelfRequestPath) GetShelf() string {
+	return path.Shelf
+}
+
+func (path PutShelvesShelfRequestPath) Validate() error {
+	return validation.ValidateStruct(&path,
+		validation.Field(&path.Shelf, validation.Required, validation.RuneLength(2, 0)))
+}
+
+type PutShelvesShelfRequest struct {
+	oas.Request[opPutShelvesShelf]
+	Body     Book
+	Security struct {
+		Session *string
+		Token   *Reader
+	}
+	Path PutShelvesShelfRequestPath
+}
+
+func (r *PutShelvesShelfRequest) parse(p *oas.Parser) {
+	p.Path("shelf", &r.Path.Shelf, oas.Str, oas.Required)
+	p.Validate(oas.InPath, r.Path.Validate)
+	p.Body(&r.Body, oas.JSON)
+	p.Validate(oas.InBody, r.Body.Validate)
 }
