@@ -61,9 +61,9 @@ func (body ArrayTestRequest) Validate() error {
 	return validation.ValidateStruct(&body,
 		validation.Field(&body.EmptyAllowedArray, validation.Length(0, 3)),
 		validation.Field(&body.OptionalMinArray, validation.Skip.When(body.OptionalMinArray == nil), validation.Required, validation.Length(2, 0)),
-		validation.Field(&body.OptionalStringArray, validation.Length(0, 5)),
-		validation.Field(&body.RequiredIntArray, validation.Required, validation.Length(2, 0)),
-		validation.Field(&body.RequiredStringArray, validation.Required, validation.Length(1, 10)))
+		validation.Field(&body.OptionalStringArray, validation.Length(0, 5), validation.Each(validation.Required, validation.RuneLength(1, 0))),
+		validation.Field(&body.RequiredIntArray, validation.Required, validation.Length(2, 0), validation.Each(validation.Required, validation.Min(1), validation.Max(100))),
+		validation.Field(&body.RequiredStringArray, validation.Required, validation.Length(1, 10), validation.Each(validation.Required, validation.RuneLength(2, 50))))
 }
 
 type nestedObject struct {

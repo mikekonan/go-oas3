@@ -10,11 +10,10 @@ go install github.com/mikekonan/go-oas3/v2@latest
 go-oas3 -swagger-addr api.yaml -package api -path ./api -compat
 ```
 
-`-compat` keeps the v1.0.81 behaviour on the wire. Today it changes nothing,
-because the defaults are still the v1 ones. When the new defaults arrive, the
-flag will keep the old ones. `example/difftest` checks this: v1.0.81 and
-v2 `-compat` answer the same requests with the same status, headers, body and
-hook calls.
+`-compat` keeps the v1.0.81 behaviour on the wire. Without it, v2 checks
+more input; the list is in "Stricter checks" below. `example/difftest` checks
+the flag: v1.0.81 and v2 `-compat` answer the same requests with the same
+status, headers, body and hook calls.
 
 ## Responses
 
@@ -84,6 +83,22 @@ These are fixes. Each case either did not compile or did not work in v1.
 - A parameter with an inline enum gets its own type `<Op><In><Param>Enum`.
 - A regular expression used by a schema and by a parameter is declared in
   each package that uses it, so separate `-path` and `-componentsPath` compile.
+- Parameters of type `array` (in query and header), `boolean`, `number`,
+  `string` with `format: date-time`, and parameters with `x-go-pointer`
+  compile. A query list reads repeated keys (`ids=1&ids=2`), or one
+  comma-separated value with `explode: false`; a header list reads one
+  comma-separated value.
+
+## Stricter checks
+
+These change what the server accepts. `-compat` turns them off.
+
+- Every item of a list is checked against the item schema: length, bounds,
+  `x-go-regex`, nested lists. An empty item fails when the item bounds do not
+  allow it, for example `0` with `minimum: 1`.
+- A required number fails at `0` when its bounds do not allow zero. v1 let it
+  through, because the validator treats zero as "not set". An optional number
+  without `x-go-pointer` still passes at `0`: zero and "not set" look the same.
 
 ## Removed names
 

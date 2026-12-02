@@ -1,0 +1,160 @@
+openapi: 3.0.0
+info:
+  title: params
+  version: 1.0.0
+paths:
+  /books:
+    get:
+      tags: [books]
+      parameters:
+        - in: query
+          name: ids
+          schema:
+            type: array
+            items:
+              type: integer
+              minimum: 1
+        - in: query
+          name: names
+          required: true
+          explode: false
+          schema:
+            type: array
+            items:
+              type: string
+              minLength: 2
+        - in: header
+          name: x-tags
+          schema:
+            type: array
+            items:
+              type: string
+              x-go-regex: '^[a-z]+$'
+        - in: query
+          name: flag
+          schema:
+            type: boolean
+        - in: query
+          name: ratio
+          schema:
+            type: number
+            minimum: 0.5
+        - in: query
+          name: since
+          schema:
+            type: string
+            format: date-time
+        - in: query
+          name: note
+          schema:
+            type: string
+            x-go-pointer: true
+        - in: query
+          name: kind
+          schema:
+            $ref: '#/components/schemas/Kind'
+        - in: query
+          name: page
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: what the service got
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Seen'
+        default:
+          description: problem
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+    post:
+      tags: [books]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Book'
+          application/xml:
+            schema:
+              $ref: '#/components/schemas/Book'
+      responses:
+        '200':
+          description: what the service got
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Seen'
+components:
+  schemas:
+    Kind:
+      type: string
+      enum: [paper, audio]
+    Title:
+      type: string
+      minLength: 2
+    Book:
+      type: object
+      required: [copies]
+      properties:
+        title:
+          $ref: '#/components/schemas/Title'
+          x-go-omitempty: true
+        copies:
+          type: integer
+          minimum: 1
+        pages:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+        shelves:
+          type: array
+          items:
+            type: array
+            items:
+              type: string
+              minLength: 1
+    Seen:
+      type: object
+      properties:
+        op:
+          type: string
+        ids:
+          type: array
+          items:
+            type: integer
+        names:
+          type: array
+          items:
+            type: string
+        tags:
+          type: array
+          items:
+            type: string
+        flag:
+          type: boolean
+        ratio:
+          type: number
+        since:
+          type: string
+        note:
+          type: string
+          x-go-pointer: true
+        kind:
+          type: string
+        page:
+          type: integer
+        title:
+          type: string
+          x-go-omitempty: true
+    Problem:
+      type: object
+      properties:
+        error:
+          type: string

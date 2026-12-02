@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
+	"strings"
 )
 
 // Conv turns the raw text of a parameter into its Go value.
@@ -79,6 +81,11 @@ func Lax[T any](f func(v any) T) Conv[T] {
 	return func(raw string) (T, error) {
 		return f(raw), nil
 	}
+}
+
+// Float is the converter of a number parameter.
+func Float(raw string) (float64, error) {
+	return strconv.ParseFloat(raw, 64)
 }
 
 // Required fails on an empty parameter.
@@ -161,28 +168,71 @@ func (r *Request[K]) meta() *RequestMeta {
 // Header reads the header name into dst.
 func (p *Parser) Header[T any](name string, dst *T, conv Conv[T], checks ...Check) {
 	if !p.failed {
-		p.set(InHeader, name, p.c.r.Header.Get(name), dst, conv, checks)
+		p.set(InHeader, name, p.raw(InHeader, name), dst, conv, checks)
 	}
 }
 
 // Path reads the path parameter name into dst.
 func (p *Parser) Path[T any](name string, dst *T, conv Conv[T], checks ...Check) {
 	if !p.failed {
-		p.set(InPath, name, p.path(p.c.r, name), dst, conv, checks)
+		p.set(InPath, name, p.raw(InPath, name), dst, conv, checks)
 	}
 }
 
 // Query reads the query parameter name into dst.
 func (p *Parser) Query[T any](name string, dst *T, conv Conv[T], checks ...Check) {
+	if !p.failed {
+		p.set(InQuery, name, p.raw(InQuery, name), dst, conv, checks)
+	}
+}
+
+// List reads a list whose items are separated by commas: a header, a path
+// parameter or a query parameter with explode: false. A header list is read
+// from its first line only.
+func (p *Parser) List[T any](in In, name string, dst *[]T, conv Conv[T], checks ...Check) {
 	if p.failed {
 		return
 	}
 
-	if p.query == nil {
-		p.query = p.c.r.URL.Query()
+	p.set(in, name, p.raw(in, name), dst, func(raw string) ([]T, error) {
+		if raw == "" {
+			return nil, nil
+		}
+
+		items := strings.Split(raw, ",")
+		for i := range items {
+			items[i] = strings.TrimSpace(items[i])
+		}
+
+		return convAll(items, conv)
+	}, checks)
+}
+
+// QueryAll reads a query list sent as repeated keys, as explode: true (the
+// default) asks. The checks see the values joined with commas.
+func (p *Parser) QueryAll[T any](name string, dst *[]T, conv Conv[T], checks ...Check) {
+	if p.failed {
+		return
 	}
 
-	p.set(InQuery, name, p.query.Get(name), dst, conv, checks)
+	values := p.queryValues()[name]
+	p.set(InQuery, name, strings.Join(values, ","), dst, func(string) ([]T, error) {
+		return convAll(values, conv)
+	}, checks)
+}
+
+// Ptr reads a parameter into a pointer (x-go-pointer). With Optional among
+// the checks the pointer stays nil when the parameter is absent.
+func (p *Parser) Ptr[T any](in In, name string, dst **T, conv Conv[T], checks ...Check) {
+	if p.failed {
+		return
+	}
+
+	p.set(in, name, p.raw(in, name), dst, func(raw string) (*T, error) {
+		v, err := conv(raw)
+
+		return &v, err
+	}, checks)
 }
 
 // Validate runs the schema check of a parameter group or of the body.
@@ -245,9 +295,42 @@ func (p *Parser) set[T any](in In, name string, raw string, dst *T, conv Conv[T]
 	*dst = v
 }
 
+func (p *Parser) raw(in In, name string) string {
+	switch in {
+	case InHeader:
+		return p.c.r.Header.Get(name)
+	case InPath:
+		return p.path(p.c.r, name)
+	default:
+		return p.queryValues().Get(name)
+	}
+}
+
+func (p *Parser) queryValues() url.Values {
+	if p.query == nil {
+		p.query = p.c.r.URL.Query()
+	}
+
+	return p.query
+}
+
 func (p *Parser) fail(e Event, t ResultType, err error) {
 	p.failed = true
 	p.meta.ProcessingResult = RequestProcessingResult{err: err, typ: t, field: e.Field}
 	e.Result = p.meta.ProcessingResult
 	p.c.emit(e)
+}
+
+func convAll[T any](items []string, conv Conv[T]) ([]T, error) {
+	out := make([]T, 0, len(items))
+	for _, item := range items {
+		v, err := conv(item)
+		if err != nil {
+			return nil, err
+		}
+
+		out = append(out, v)
+	}
+
+	return out, nil
 }

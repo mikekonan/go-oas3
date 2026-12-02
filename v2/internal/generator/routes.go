@@ -638,74 +638,115 @@ func (generator *Generator) parseParam(p *openapi3.Parameter) jen.Code {
 		panic(fmt.Sprintf("parameter %s: parameters in %s are not supported", p.Name, p.In))
 	}
 
-	conv, checks := generator.paramConv(p)
+	in := jen.Qual(oasPkg, "In"+strings.Title(p.In))
+	dst := jen.Op("&").Id("r").Dot(strings.Title(p.In)).Dot(generator.normalizer.normalize(p.Name))
+	schema := p.Schema.Value
+
+	if isSchemaType(schema.Type, "array") && schema.Items != nil {
+		conv := generator.itemConv(p.Name, schema.Items)
+		if conv == nil {
+			return jen.Null()
+		}
+
+		check := jen.Qual(oasPkg, "Optional")
+		if p.Required {
+			check = jen.Qual(oasPkg, "Required")
+		}
+
+		if p.In == "query" && (p.Explode == nil || *p.Explode) {
+			return jen.Id("p").Dot("QueryAll").Call(jen.Lit(p.Name), dst, conv, check)
+		}
+
+		return jen.Id("p").Dot("List").Call(in, jen.Lit(p.Name), dst, conv, check)
+	}
+
+	conv, skipEmpty := generator.valueConv(p.Name, p.Schema)
 	if conv == nil {
 		return jen.Null()
 	}
 
-	args := append([]jen.Code{
-		jen.Lit(p.Name),
-		jen.Op("&").Id("r").Dot(strings.Title(p.In)).Dot(generator.normalizer.normalize(p.Name)),
-		conv,
-	}, checks...)
+	pointer := generator.typee.getXGoPointer(schema)
 
-	return jen.Id("p").Dot(method).Call(args...)
-}
-
-// paramConv picks the converter and checks of a parameter the way v1 parsed
-// it. A nil converter means the parameter is not read, as in v1.
-func (generator *Generator) paramConv(p *openapi3.Parameter) (jen.Code, []jen.Code) {
-	schema := p.Schema.Value
-	// Custom types and enums skip an empty optional value; strings and
-	// integers fail on an empty required one.
-	var skipEmpty, failEmpty []jen.Code
-	if p.Required {
-		failEmpty = []jen.Code{jen.Qual(oasPkg, "Required")}
-	} else {
-		skipEmpty = []jen.Code{jen.Qual(oasPkg, "Optional")}
+	// Values that cannot be empty skip an empty optional parameter; strings
+	// and integers are converted even when empty and fail only when
+	// required, as in v1. A pointer stays nil when the parameter is absent.
+	var checks []jen.Code
+	switch {
+	case !p.Required && (skipEmpty || pointer):
+		checks = append(checks, jen.Qual(oasPkg, "Optional"))
+	case p.Required && !skipEmpty:
+		checks = append(checks, jen.Qual(oasPkg, "Required"))
 	}
 
+	if isSchemaType(schema.Type, "string") && len(schema.Enum) == 0 && !generator.typee.isCustomType(schema) {
+		if re := generator.useRegex[generator.getXGoRegex(p.Schema)]; re != "" {
+			checks = append(checks, jen.Qual(oasPkg, "Match").Call(jen.Id(re)))
+		}
+	}
+
+	if pointer {
+		return jen.Id("p").Dot("Ptr").Call(append([]jen.Code{in, jen.Lit(p.Name), dst, conv}, checks...)...)
+	}
+
+	return jen.Id("p").Dot(method).Call(append([]jen.Code{jen.Lit(p.Name), dst, conv}, checks...)...)
+}
+
+// valueConv returns the converter of one parameter value and whether an
+// empty optional value keeps the zero value instead of being converted.
+func (generator *Generator) valueConv(name string, ref *openapi3.SchemaRef) (jen.Code, bool) {
+	schema := ref.Value
 	if generator.typee.isCustomType(schema) {
 		if pkg, fn, ok := generator.typee.getXGoTypeStringParse(schema); ok {
 			// The parse function may take any instead of string, as
 			// cast.ToTimeE does, so it is called the way v1 called it.
 			fieldType := jen.Null()
-			generator.typee.fillGoType(fieldType, "", generator.normalizer.normalize(p.Name), p.Schema, false, false)
+			generator.typee.fillGoType(fieldType, "", generator.normalizer.normalize(name), ref, false, false)
 
 			return jen.Func().Params(jen.Id("raw").String()).Params(fieldType, jen.Error()).
-				Block(jen.Return(jen.Qual(pkg, fn).Call(jen.Id("raw")))), skipEmpty
+				Block(jen.Return(jen.Qual(pkg, fn).Call(jen.Id("raw")))), true
 		}
 
 		switch schema.Format {
 		case "uuid":
-			return jen.Qual("github.com/google/uuid", "Parse"), skipEmpty
+			return jen.Qual("github.com/google/uuid", "Parse"), true
 		case "iso4217-currency-code":
 			generator.parseHelpers[currencyPkg] = true
 
-			return jen.Id("parseCurrencyCode"), skipEmpty
+			return jen.Id("parseCurrencyCode"), true
 		case "iso3166-alpha-2":
 			generator.parseHelpers[countryPkg] = true
 
-			return jen.Id("parseAlpha2Code"), skipEmpty
+			return jen.Id("parseAlpha2Code"), true
 		case "byte", "binary", "json":
-			return nil, nil
+			return nil, false
 		}
 		// Other formats are plain strings. v1 dropped their value.
 	}
 
 	switch {
 	case len(schema.Enum) > 0:
-		return jen.Qual(oasPkg, "Enum"), skipEmpty
+		return jen.Qual(oasPkg, "Enum"), true
 	case isSchemaType(schema.Type, "integer"):
-		return jen.Qual(oasPkg, "Lax").Call(jen.Qual(castPkg, "ToInt")), failEmpty
+		return jen.Qual(oasPkg, "Lax").Call(jen.Qual(castPkg, "ToInt")), false
+	case isSchemaType(schema.Type, "number"):
+		return jen.Qual(oasPkg, "Float"), true
+	case isSchemaType(schema.Type, "boolean"):
+		return jen.Qual("strconv", "ParseBool"), true
 	}
 
-	checks := failEmpty
-	if re := generator.useRegex[generator.getXGoRegex(p.Schema)]; re != "" {
-		checks = append(checks, jen.Qual(oasPkg, "Match").Call(jen.Id(re)))
+	return jen.Qual(oasPkg, "Str"), false
+}
+
+// itemConv is the converter of one list item. v1 had no lists, so an item
+// that is not a number fails instead of becoming zero.
+func (generator *Generator) itemConv(name string, items *openapi3.SchemaRef) jen.Code {
+	if isSchemaType(items.Value.Type, "integer") && len(items.Value.Enum) == 0 && !generator.typee.isCustomType(items.Value) {
+		return jen.Qual("strconv", "Atoi")
 	}
 
-	return jen.Qual(oasPkg, "Str"), checks
+	conv, _ := generator.valueConv(name, items)
+
+	return conv
 }
 
 func (generator *Generator) useGenerics(op *openapi3.Operation) bool {

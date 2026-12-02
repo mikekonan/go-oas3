@@ -21,6 +21,7 @@ gen generic_test.yaml generic
 gen array_test.yaml arraytest
 gen minimal_array.yaml minimal
 gen simple_array_test.yaml simplearray
+gen params.yaml params
 gen difftest/difftest.yaml difftest/v2gen -compat
 if [[ -n $v1 ]]; then
   mkdir -p difftest/v1gen

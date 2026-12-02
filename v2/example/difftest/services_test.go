@@ -60,7 +60,9 @@ func failed[R result](t *trace, name string) func(*http.Request, string, R) {
 }
 
 func failedParam[R result](t *trace, name string) func(*http.Request, string, string, R) {
-	return func(_ *http.Request, op string, param string, res R) { t.add("%s %s %s: %v", name, op, param, res.Err()) }
+	return func(_ *http.Request, op string, param string, res R) {
+		t.add("%s %s %s: %v", name, op, param, res.Err())
+	}
 }
 
 func done(t *trace, name string) func(*http.Request, string) {
@@ -76,11 +78,15 @@ func written(t *trace, name string) func(*http.Request, string, int) {
 }
 
 func writeFailed(t *trace) func(*http.Request, string, int, error) {
-	return func(_ *http.Request, op string, n int, err error) { t.add("ResponseBodyWriteFailed %s %d: %v", op, n, err) }
+	return func(_ *http.Request, op string, n int, err error) {
+		t.add("ResponseBodyWriteFailed %s %d: %v", op, n, err)
+	}
 }
 
 func marshalFailed(t *trace) func(http.ResponseWriter, *http.Request, string, error) {
-	return func(_ http.ResponseWriter, _ *http.Request, op string, err error) { t.add("ResponseBodyMarshalFailed %s: %v", op, err) }
+	return func(_ http.ResponseWriter, _ *http.Request, op string, err error) {
+		t.add("ResponseBodyMarshalFailed %s: %v", op, err)
+	}
 }
 
 // ---------------------------------------------------------------- v1.0.81

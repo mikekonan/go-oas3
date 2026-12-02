@@ -353,6 +353,14 @@ func (generator *Generator) components(swagger *openapi3.T) jen.Code {
 // regex keeps one name everywhere; declared tells whether this file already
 // has it, so routes in another package than components get their own copy.
 func (generator *Generator) variableForRegex(name string, schema *openapi3.SchemaRef, declared map[string]bool) jen.Code {
+	for schema != nil && schema.Value != nil && isSchemaType(schema.Value.Type, "array") && schema.Value.Items != nil {
+		schema = schema.Value.Items
+	}
+
+	if schema == nil || schema.Value == nil {
+		return jen.Null()
+	}
+
 	hasGoRegexExtension := len(schema.Value.Extensions) > 0 && schema.Value.Extensions[goRegex] != nil
 
 	if !hasGoRegexExtension || !isSchemaType(schema.Value.Type, "string") {
@@ -692,6 +700,14 @@ func (generator *Generator) fieldValidationRuleFromSchema(receiverName string, p
 			}
 			rules = append(rules, r)
 		}
+		// ozzo skips zero in Min and Max. A required value is always set, so
+		// Required makes a zero that the bounds exclude fail. An optional
+		// value without x-go-pointer cannot tell zero from absent, so a zero
+		// there still passes.
+		if required && !generator.config.Compat && excludesZero(v) {
+			rules = append([]jen.Code{jen.Qual("github.com/go-ozzo/ozzo-validation/v4", "Required")}, rules...)
+		}
+
 		if len(rules) > 0 {
 			params := append([]jen.Code{jen.Op("&").Id(receiverName).Dot(propertyName)}, rules...)
 			fieldRule = jen.Qual("github.com/go-ozzo/ozzo-validation/v4", "Field").Call(params...)
@@ -703,7 +719,8 @@ func (generator *Generator) fieldValidationRuleFromSchema(receiverName string, p
 		// array we have to pair Length with validation.Required, which is the
 		// rule that actually errors on empty input. Mirror the string handling
 		// above so a required field with a positive lower bound rejects [].
-		if v.MinItems > 0 || v.MaxItems != nil {
+		each := generator.eachRule(v.Items)
+		if v.MinItems > 0 || v.MaxItems != nil || each != nil {
 			params := []jen.Code{jen.Op("&").Id(receiverName).Dot(propertyName)}
 			if v.MinItems > 0 && required {
 				params = append(params, jen.Qual("github.com/go-ozzo/ozzo-validation/v4", "Required"))
@@ -716,18 +733,109 @@ func (generator *Generator) fieldValidationRuleFromSchema(receiverName string, p
 					jen.Qual("github.com/go-ozzo/ozzo-validation/v4", "Skip").Dot("When").Call(jen.Id(receiverName).Dot(propertyName).Op("==").Nil()),
 					jen.Qual("github.com/go-ozzo/ozzo-validation/v4", "Required"))
 			}
-			var maxItems uint64
-			if v.MaxItems != nil {
-				maxItems = *v.MaxItems
+			if v.MinItems > 0 || v.MaxItems != nil {
+				var maxItems uint64
+				if v.MaxItems != nil {
+					maxItems = *v.MaxItems
+				}
+				params = append(params, jen.Qual("github.com/go-ozzo/ozzo-validation/v4", "Length").Call(
+					jen.Lit(int(v.MinItems)),
+					jen.Lit(int(maxItems)),
+				))
 			}
-			params = append(params, jen.Qual("github.com/go-ozzo/ozzo-validation/v4", "Length").Call(
-				jen.Lit(int(v.MinItems)),
-				jen.Lit(int(maxItems)),
-			))
+
+			if each != nil {
+				params = append(params, each)
+			}
+
 			fieldRule = jen.Qual("github.com/go-ozzo/ozzo-validation/v4", "Field").Call(params...)
 		}
 	}
 	return fieldRule
+}
+
+// eachRule checks every item of a list against the item schema. v1 did not
+// check items, so -compat leaves the rule out.
+func (generator *Generator) eachRule(items *openapi3.SchemaRef) jen.Code {
+	if generator.config.Compat || items == nil || generator.typee.getXGoSkipValidation(items.Value) {
+		return nil
+	}
+
+	rules := generator.itemRules(items.Value)
+	if len(rules) == 0 {
+		return nil
+	}
+
+	return jen.Qual("github.com/go-ozzo/ozzo-validation/v4", "Each").Call(rules...)
+}
+
+// itemRules are the rules of one list item. An item is always present, so
+// an empty value that the bounds exclude fails through Required: ozzo skips
+// empty values in RuneLength and Min.
+func (generator *Generator) itemRules(v *openapi3.Schema) []jen.Code {
+	const ozzo = "github.com/go-ozzo/ozzo-validation/v4"
+
+	var rules []jen.Code
+	switch {
+	case isSchemaType(v.Type, "string") && len(v.Enum) == 0 && !generator.typee.isCustomType(v):
+		if v.MinLength > 0 {
+			rules = append(rules, jen.Qual(ozzo, "Required"))
+		}
+
+		if v.MinLength > 0 || v.MaxLength != nil {
+			var maxLength uint64
+			if v.MaxLength != nil {
+				maxLength = *v.MaxLength
+			}
+
+			rules = append(rules, jen.Qual(ozzo, "RuneLength").Call(jen.Lit(int(v.MinLength)), jen.Lit(int(maxLength))))
+		}
+
+		if re := generator.useRegex[getXGoRegexFromSchema(v)]; re != "" {
+			rules = append(rules, jen.Qual(ozzo, "Match").Call(jen.Id(re)))
+		}
+	case isSchemaType(v.Type, "integer") || isSchemaType(v.Type, "number"):
+		bound := func(name string, limit float64, exclusive bool) jen.Code {
+			lit := jen.Lit(limit)
+			if isSchemaType(v.Type, "integer") {
+				lit = jen.Lit(int(limit))
+			}
+
+			r := jen.Qual(ozzo, name).Call(lit)
+			if exclusive {
+				r.Dot("Exclusive").Call()
+			}
+
+			return r
+		}
+
+		if excludesZero(v) {
+			rules = append(rules, jen.Qual(ozzo, "Required"))
+		}
+
+		if v.Min != nil {
+			rules = append(rules, bound("Min", *v.Min, v.ExclusiveMin))
+		}
+
+		if v.Max != nil {
+			rules = append(rules, bound("Max", *v.Max, v.ExclusiveMax))
+		}
+	case isSchemaType(v.Type, "array"):
+		if v.MinItems > 0 || v.MaxItems != nil {
+			var maxItems uint64
+			if v.MaxItems != nil {
+				maxItems = *v.MaxItems
+			}
+
+			rules = append(rules, jen.Qual(ozzo, "Length").Call(jen.Lit(int(v.MinItems)), jen.Lit(int(maxItems))))
+		}
+
+		if each := generator.eachRule(v.Items); each != nil {
+			rules = append(rules, each)
+		}
+	}
+
+	return rules
 }
 
 func (generator *Generator) componentFromSchema(name string, parentSchema *openapi3.SchemaRef) jen.Code {
@@ -1155,4 +1263,12 @@ func (generator *Generator) trimPackagePath(from string) string {
 	}
 
 	return from[index+1:]
+}
+
+// excludesZero tells whether the numeric bounds of v reject zero.
+func excludesZero(v *openapi3.Schema) bool {
+	low := v.Min != nil && (*v.Min > 0 || *v.Min == 0 && v.ExclusiveMin)
+	high := v.Max != nil && (*v.Max < 0 || *v.Max == 0 && v.ExclusiveMax)
+
+	return low || high
 }
