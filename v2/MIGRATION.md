@@ -176,7 +176,8 @@ x-log:                        # the whole spec
 - Flags: `value` (`{max, mask}` cut and mask a string), `length`, `count`
   (items of a list, keys of a map), `hash` (the first 8 bytes of SHA-256),
   `present`, and `transform: <name>`. Each flag takes `{key: ...}`. The
-  default key is the field name and the flag: `email`, `emailLength`.
+  default key is the field name and the flag: `email`, `notesCount`,
+  `emailLen` for `length`.
 - Marks come from three levels: the root of the spec, the field (a schema
   property or a parameter), and the operation. They merge flag by flag: a
   narrower level adds a flag, or removes it with `false`.

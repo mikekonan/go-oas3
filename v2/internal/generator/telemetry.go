@@ -277,6 +277,8 @@ func (n node) key(flag string, f *flagSpec) string {
 		return n.name
 	case flag == "transform":
 		return n.name + strings.Title(f.Name)
+	case flag == "length":
+		return n.name + "Len"
 	default:
 		return n.name + strings.Title(flag)
 	}

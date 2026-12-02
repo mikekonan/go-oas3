@@ -125,11 +125,11 @@ func TestT12Fields(t *testing.T) {
 		t.Fatalf("status %d, lines %v", m.status, m.lines)
 	}
 
-	request := map[string]any{"member": "m1", "xRequestID": "r-7", "name": "An", "email": "an***om", "emailLength": 15.0, "passwordLength": 7.0, "notesKeys": "a,b"}
+	request := map[string]any{"member": "m1", "xRequestID": "r-7", "name": "An", "email": "an***om", "emailLen": 15.0, "passwordLen": 7.0, "notesKeys": "a,b"}
 	hidden := []string{"note", "password", "emailHash", "notes"}
-	has(t, "handler line", m.lines[0], request, append(hidden, "bodyLength", "headersCount", "responseOp", "status")...)
+	has(t, "handler line", m.lines[0], request, append(hidden, "bodyLen", "headersCount", "responseOp", "status")...)
 
-	final := map[string]any{"msg": "request done", "op": "PostMembersMember", "status": 200.0, "bodyLength": float64(len(memberBody)),
+	final := map[string]any{"msg": "request done", "op": "PostMembersMember", "status": 200.0, "bodyLen": float64(len(memberBody)),
 		"headersCount": 2.0, "responseOp": "post m1"}
 	for k, v := range request {
 		final[k] = v
@@ -139,8 +139,8 @@ func TestT12Fields(t *testing.T) {
 
 	sum := sha256.Sum256([]byte("ann@example.com"))
 	span := map[string]any{"member": "m1", "xRequestID": "r-7", "name": "Ann", "emailHash": hex.EncodeToString(sum[:8]),
-		"bodyLength": int64(len(memberBody)), "responseOp": "post m1"}
-	has(t, "span", m.span.attrs, span, "email", "emailLength", "passwordLength", "notesKeys", "headersCount", "note")
+		"bodyLen": int64(len(memberBody)), "responseOp": "post m1"}
+	has(t, "span", m.span.attrs, span, "email", "emailLen", "passwordLen", "notesKeys", "headersCount", "note")
 	if m.span.name != "POST /members/{member}" || m.span.done.Kind != oas.EventDone {
 		t.Fatalf("span %q, done %v", m.span.name, m.span.done.Kind)
 	}
@@ -161,7 +161,7 @@ func TestT12Done(t *testing.T) {
 		absent []string
 	}{
 		{"service failure", "/members/gone", memberBody, http.StatusNotFound, oas.NotFound, []string{"responseOp"}},
-		{"bad body", "/members/m1", `{"email":`, http.StatusInternalServerError, oas.Invalid, []string{"email", "emailLength", "responseOp"}},
+		{"bad body", "/members/m1", `{"email":`, http.StatusInternalServerError, oas.Invalid, []string{"email", "emailLen", "responseOp"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m := postMember(t, tc.path, tc.body)
@@ -169,9 +169,9 @@ func TestT12Done(t *testing.T) {
 				t.Fatalf("lines %v", m.lines)
 			}
 
-			want := map[string]any{"status": float64(m.status), "class": tc.class.String(), "bodyLength": float64(len(tc.body)), "headersCount": 2.0}
+			want := map[string]any{"status": float64(m.status), "class": tc.class.String(), "bodyLen": float64(len(tc.body)), "headersCount": 2.0}
 			has(t, "final line", m.lines[0], want, tc.absent...)
-			has(t, "span", m.span.attrs, map[string]any{"bodyLength": int64(len(tc.body))}, tc.absent...)
+			has(t, "span", m.span.attrs, map[string]any{"bodyLen": int64(len(tc.body))}, tc.absent...)
 			if m.status != tc.status || m.span.done.Status != m.status || m.span.done.Err == nil {
 				t.Fatalf("wire %d, span %d %v", m.status, m.span.done.Status, m.span.done.Err)
 			}
