@@ -48,7 +48,7 @@ Tests can read a response without reflect: `Status()`, `ContentType()`,
 |---|---|
 | `RequestMeta`, `RequestProcessingResult`, `SecurityScheme`, `SecurityCheckResult`, `ResultType` constants in the generated package | the same names in `oas` |
 | `req.GetHeader()` returns `any` | `req.Header` is the typed header group |
-| raw request only with `-pass-raw-request` | `req.Raw()` always; `-pass-raw-request` adds `req.RawBody()` |
+| raw request only with `-pass-raw-request` | `req.Raw()` and `req.RawBody()` always; the flag is accepted and does nothing |
 
 `req.ProcessingResult`, `req.SecurityCheckResults` and the `Header`, `Path`,
 `Query` and `Body` fields work as before.
@@ -64,7 +64,7 @@ Tests can read a response without reflect: `Status()`, `ContentType()`,
 
 `Mount` accepts any router with `Method(method, pattern string, h http.Handler)`;
 `chi.Router` has it. Other options: `oas.Wrap` adds middleware per operation,
-`oas.RouteBy` picks a router per operation, `oas.BufferBody` keeps the raw body.
+`oas.RouteBy` picks a router per operation.
 
 ## Behaviour that changed
 
@@ -97,8 +97,10 @@ These change what the server accepts. `-compat` turns them off.
   `x-go-regex`, nested lists. An empty item fails when the item bounds do not
   allow it, for example `0` with `minimum: 1`.
 - A required number fails at `0` when its bounds do not allow zero. v1 let it
-  through, because the validator treats zero as "not set". An optional number
-  without `x-go-pointer` still passes at `0`: zero and "not set" look the same.
+  through, because the validator treats zero as "not set". An integer
+  parameter that is not a number is read as `0`, as in v1, so it fails too.
+  An optional number without `x-go-pointer` still passes at `0`: zero and
+  "not set" look the same.
 
 ## Removed names
 

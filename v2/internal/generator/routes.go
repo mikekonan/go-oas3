@@ -1,6 +1,7 @@
 package generator
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -183,7 +184,7 @@ func (generator *Generator) declare(name string, source string) {
 func (generator *Generator) mount(tags []string, secured bool) jen.Code {
 	fields := make([]jen.Code, 0, len(tags)+1)
 	calls := make([]jen.Code, 0, len(tags)+3)
-	calls = append(calls, jen.Id("m").Op(":=").Qual(oasPkg, "NewMux").Call(jen.Id("r"), jen.Qual(chiPkg, "URLParam"), generator.mountOptions()))
+	calls = append(calls, jen.Id("m").Op(":=").Qual(oasPkg, "NewMux").Call(jen.Id("r"), jen.Qual(chiPkg, "URLParam"), jen.Id("opts").Op("...")))
 	if secured {
 		fields = append(fields, jen.Id("SecuritySchemas").Id("SecuritySchemas"))
 		calls = append(calls, jen.Id("mountSecurity").Call(jen.Id("m"), jen.Id("s").Dot("SecuritySchemas")))
@@ -206,26 +207,6 @@ func (generator *Generator) mount(tags []string, secured bool) jen.Code {
 		Block(calls...)
 }
 
-// muxOptions adds BufferBody in front of the given options when the
-// service needs the raw request body.
-func (generator *Generator) muxOptions(opts jen.Code) jen.Code {
-	if !generator.config.PassRawRequest {
-		return opts
-	}
-
-	return jen.Qual(oasPkg, "BufferBody").Call().Op(",").Add(opts)
-}
-
-// mountOptions is muxOptions for the opts parameter of Mount. A new slice
-// keeps the caller's slice unchanged.
-func (generator *Generator) mountOptions() jen.Code {
-	if !generator.config.PassRawRequest {
-		return jen.Id("opts").Op("...")
-	}
-
-	return jen.Append(jen.Index().Qual(oasPkg, "Option").Values(jen.Qual(oasPkg, "BufferBody").Call()), jen.Id("opts").Op("...")).Op("...")
-}
-
 func (generator *Generator) service(tag string, ops []operation) jen.Code {
 	var methods, handles []jen.Code
 	secured := false
@@ -245,7 +226,7 @@ func (generator *Generator) service(tag string, ops []operation) jen.Code {
 	}
 
 	params := []jen.Code{jen.Id("impl").Id(tag + "Service"), jen.Id("r").Qual(chiPkg, "Router"), jen.Id("hooks").Op("*").Qual(oasPkg, "Hooks")}
-	body := []jen.Code{jen.Id("m").Op(":=").Qual(oasPkg, "NewMux").Call(jen.Id("r"), jen.Qual(chiPkg, "URLParam"), generator.muxOptions(jen.Qual(oasPkg, "Observe").Call(jen.Id("hooks"))))}
+	body := []jen.Code{jen.Id("m").Op(":=").Qual(oasPkg, "NewMux").Call(jen.Id("r"), jen.Qual(chiPkg, "URLParam"), jen.Qual(oasPkg, "Observe").Call(jen.Id("hooks")))}
 	if secured {
 		params = append(params, jen.Id("securitySchemas").Id("SecuritySchemas"))
 		body = append(body, jen.Id("mountSecurity").Call(jen.Id("m"), jen.Id("securitySchemas")))
@@ -286,6 +267,10 @@ func (generator *Generator) operationLiteral(o operation, v variant) jen.Code {
 
 	if v.ct != "" {
 		fields[jen.Id("ContentType")] = jen.Lit(v.ct)
+	}
+
+	if ext := operationExtensions(o.op); ext != nil {
+		fields[jen.Id("Extensions")] = ext
 	}
 
 	if isSecured(o.op) {
@@ -775,4 +760,28 @@ func hasResponseContent(op *openapi3.Operation) bool {
 	}
 
 	return false
+}
+
+// operationExtensions writes the x-* keys of op, except x-go-*, as a map of
+// JSON values, or nil when there are none.
+func operationExtensions(op *openapi3.Operation) jen.Code {
+	var values []jen.Code
+	for _, key := range sortedMapKeys(op.Extensions) {
+		if !strings.HasPrefix(key, "x-") || strings.HasPrefix(key, "x-go-") {
+			continue
+		}
+
+		raw, err := json.Marshal(op.Extensions[key])
+		if err != nil {
+			panic(fmt.Sprintf("operation extension %s: %v", key, err))
+		}
+
+		values = append(values, jen.Lit(key).Op(":").Qual("encoding/json", "RawMessage").Call(jen.Lit(string(raw))))
+	}
+
+	if len(values) == 0 {
+		return nil
+	}
+
+	return jen.Map(jen.String()).Qual("encoding/json", "RawMessage").Values(values...)
 }

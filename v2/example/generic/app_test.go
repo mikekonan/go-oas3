@@ -251,3 +251,27 @@ func TestGenericRedirect(t *testing.T) {
 		t.Fatalf("Location = %q, want /widgets/echo", loc)
 	}
 }
+
+// TestT08DirectCall calls the service without HTTP. The zero request is
+// valid, and the test reads status, headers, cookies and body without
+// reflect.
+func TestT08DirectCall(t *testing.T) {
+	resp := widgetsService{}.GetWidgetsEcho(t.Context(), GetWidgetsEchoRequest{})
+	w, ok := resp.Body().(Widget)
+	if resp.Status() != http.StatusOK || resp.ContentType() != "application/json" || !ok || w.ID != "echo-1" {
+		t.Fatalf("response %d %s %+v", resp.Status(), resp.ContentType(), resp.Body())
+	}
+
+	if got := resp.Header().Get("X-Request-Id"); got != "req-abc-123" {
+		t.Fatalf("header %q", got)
+	}
+
+	if c := resp.Cookies(); len(c) != 1 || c[0].Name != "widget_session" {
+		t.Fatalf("cookies %+v", c)
+	}
+
+	created := widgetsService{}.PostClassicWidgets(t.Context(), PostClassicWidgetsRequest{})
+	if created.Status() != http.StatusOK {
+		t.Fatalf("zero request: %d %+v", created.Status(), created.Body())
+	}
+}

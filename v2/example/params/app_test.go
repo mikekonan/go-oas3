@@ -2,13 +2,17 @@ package params
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
+
+	"github.com/mikekonan/go-oas3/v2/oas"
 )
 
 func newServer(t *testing.T) *httptest.Server {
@@ -121,5 +125,126 @@ func TestT10Body(t *testing.T) {
 				t.Fatalf("got %d %s, want 200 with %s", status, body, tc.want)
 			}
 		})
+	}
+}
+
+// TestT07Mount: one call mounts every service, a missing service is an
+// error at start, every wrapper sees the operation with its x-* keys, and
+// RouteBy puts an operation on its own router.
+func TestT07Mount(t *testing.T) {
+	if err := Mount(chi.NewRouter(), Services{}); err == nil {
+		t.Fatal("mounted without the books service")
+	}
+
+	seen := map[string]oas.Operation{}
+	wrap := oas.Wrap(func(op oas.Operation, next http.Handler) http.Handler {
+		seen[op.Name] = op
+
+		return next
+	})
+	posts := chi.NewRouter()
+	routeBy := oas.RouteBy(func(op oas.Operation) oas.Router {
+		if op.Method == http.MethodPost {
+			return posts
+		}
+
+		return nil
+	})
+
+	router := chi.NewRouter()
+	if err := Mount(router, Services{Books: booksService{}}, wrap, routeBy); err != nil {
+		t.Fatalf("mount: %v", err)
+	}
+
+	get := seen["GetBooks"]
+	if len(seen) != 3 || get.Pattern != "/books" || !slices.Equal(get.Tags, []string{"books"}) ||
+		string(get.Extensions["x-rate-limit"]) != "10" || string(get.Extensions["x-owner"]) != `{"team":"shelf"}` {
+		t.Fatalf("operations %+v", seen)
+	}
+
+	post := func(h http.Handler) int {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/books", strings.NewReader(`{"copies":1}`)))
+
+		return w.Code
+	}
+
+	if got := post(router); got != http.StatusMethodNotAllowed {
+		t.Fatalf("POST on the main router: %d", got)
+	}
+
+	if got := post(posts); got != http.StatusOK {
+		t.Fatalf("POST on its own router: %d", got)
+	}
+}
+
+// undeclaredService answers with a status that the spec does not declare.
+type undeclaredService struct{ booksService }
+
+func (undeclaredService) PostBooksApplicationJson(context.Context, PostBooksApplicationJsonRequest) PostBooksResponse {
+	return oas.Pick(http.StatusNotFound, PostBooks200).Body(Seen{})
+}
+
+// TestT01UndeclaredStatus: a status computed at run time is checked against
+// the spec; an undeclared one gives the client 500 and the observer an
+// event with the status. The compile-time half lives in compilefail.
+func TestT01UndeclaredStatus(t *testing.T) {
+	var got oas.Event
+	obs := oas.ObserverFunc(func(_ context.Context, e oas.Event) {
+		if e.Kind == oas.EventUndeclared {
+			got = e
+		}
+	})
+
+	router := chi.NewRouter()
+	if err := Mount(router, Services{Books: undeclaredService{}}, oas.Observe(obs)); err != nil {
+		t.Fatalf("mount: %v", err)
+	}
+
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/books", strings.NewReader(`{"copies":1}`))
+	req.Header.Set("Content-Type", "application/json")
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusInternalServerError || got.Status != http.StatusNotFound || got.Op == nil || got.Op.Name != "PostBooksApplicationJson" {
+		t.Fatalf("status %d, event %+v", w.Code, got)
+	}
+}
+
+// TestT06Observe: one observer gets every event of a request, with the
+// cause of a failure, and the v1 hooks plug in next to it.
+func TestT06Observe(t *testing.T) {
+	var kinds []oas.EventKind
+	var failed oas.Event
+	obs := oas.ObserverFunc(func(_ context.Context, e oas.Event) {
+		kinds = append(kinds, e.Kind)
+		if e.Kind == oas.EventParseFailed {
+			failed = e
+		}
+	})
+
+	var hooked string
+	hooks := &oas.Hooks{RequestQueryParseFailed: func(_ *http.Request, op string, param string, _ oas.RequestProcessingResult) {
+		hooked = op + " " + param
+	}}
+
+	router := chi.NewRouter()
+	if err := Mount(router, Services{Books: booksService{}}, oas.Observe(obs, hooks)); err != nil {
+		t.Fatalf("mount: %v", err)
+	}
+
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/books?names=ab&page=1&flag=yes", nil))
+
+	if w.Code != http.StatusBadRequest || failed.In != oas.InQuery || failed.Field != "flag" || failed.Result.Err() == nil {
+		t.Fatalf("status %d, event %+v", w.Code, failed)
+	}
+
+	if hooked != "GetBooks flag" {
+		t.Fatalf("hook got %q", hooked)
+	}
+
+	if len(kinds) == 0 || kinds[len(kinds)-1] != oas.EventCompleted || !slices.Contains(kinds, oas.EventWritten) {
+		t.Fatalf("events %v", kinds)
 	}
 }

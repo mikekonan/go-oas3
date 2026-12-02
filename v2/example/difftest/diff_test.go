@@ -2,19 +2,19 @@ package difftest
 
 import (
 	"cmp"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
 	"strings"
 	"testing"
 
 	"example/difftest/v1gen"
-	"example/difftest/v2gen"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/mikekonan/go-oas3/v2/oas"
 )
 
 // diffCase is one request sent to both versions.
@@ -158,62 +158,122 @@ var responseCases = []diffCase{
 	{name: "wrong-method", method: http.MethodPatch, target: "/shelves"},
 }
 
+// changedByDefault are the cases where v2 without -compat answers
+// differently from v1.0.81, each with the MIGRATION.md text that tells why.
+var changedByDefault = map[string]string{
+	"limit-zero":    "A required number fails at `0` when its bounds do not allow zero",
+	"limit-not-int": "parameter that is not a number is read as `0`, as in v1, so it fails too",
+	"tag-short":     "Every item of a list is checked against the item schema",
+}
+
 func TestDiffGetItem(t *testing.T) {
-	run(t, http.MethodGet, "", getItemCases)
+	run(t, withDefaults(http.MethodGet, "", getItemCases))
 }
 
 func TestDiffPostItem(t *testing.T) {
-	cases := make([]diffCase, 0, len(postItemCases))
-	for _, c := range postItemCases {
-		if c.header == nil || c.header["Content-Type"] == "" {
-			c.header = asJSON(c.header)
-		}
-
-		cases = append(cases, c)
-	}
-
-	run(t, http.MethodPost, "/items", cases)
+	run(t, postCases())
 }
 
 func TestDiffPutItem(t *testing.T) {
-	run(t, http.MethodPut, "/items/a", putItemCases)
+	run(t, withDefaults(http.MethodPut, "/items/a", putItemCases))
 }
 
 func TestDiffSecurity(t *testing.T) {
-	run(t, http.MethodGet, "", securityCases)
+	run(t, withDefaults(http.MethodGet, "", securityCases))
 }
 
 func TestDiffResponse(t *testing.T) {
-	run(t, http.MethodGet, "", responseCases)
+	run(t, withDefaults(http.MethodGet, "", responseCases))
 }
 
-// run sends each case to both versions. method and target are the
-// defaults for cases that leave them empty.
-func run(t *testing.T, method string, target string, cases []diffCase) {
-	t.Helper()
-	v1, v2 := newV1(), newV2(t)
+// TestT11Defaults: without -compat, v2 answers like v1.0.81 except in the
+// cases of changedByDefault, and MIGRATION.md describes each of them.
+func TestT11Defaults(t *testing.T) {
+	doc, err := os.ReadFile("../../MIGRATION.md")
+	if err != nil {
+		t.Fatalf("read MIGRATION.md: %v", err)
+	}
+
+	cases := slices.Concat(
+		withDefaults(http.MethodGet, "", getItemCases),
+		postCases(),
+		withDefaults(http.MethodPut, "/items/a", putItemCases),
+		withDefaults(http.MethodGet, "", securityCases),
+		withDefaults(http.MethodGet, "", responseCases),
+	)
+	v1, v2 := newV1(), newV2new(t)
 	for _, c := range cases {
-		c.method = cmp.Or(c.method, method)
-		c.target = cmp.Or(c.target, target)
 		t.Run(c.name, func(t *testing.T) {
-			want, got := v1.serve(c), v2.serve(c)
-			if want.status != got.status {
-				t.Errorf("status: v1 %d, v2 %d", want.status, got.status)
-			}
-
-			if !maps.EqualFunc(want.header, got.header, slices.Equal) {
-				t.Errorf("header:\n v1 %v\n v2 %v", want.header, got.header)
-			}
-
-			if want.body != got.body {
-				t.Errorf("body:\n v1 %q\n v2 %q", want.body, got.body)
-			}
-
-			if !slices.Equal(want.hooks, got.hooks) {
-				t.Errorf("hooks:\n v1 %q\n v2 %q", want.hooks, got.hooks)
+			diffs := compare(v1.serve(c), v2.serve(c))
+			reason, listed := changedByDefault[c.name]
+			switch {
+			case listed && len(diffs) == 0:
+				t.Errorf("listed as changed, but answers as v1")
+			case !listed && len(diffs) > 0:
+				t.Errorf("not listed, but differs:\n%s", strings.Join(diffs, "\n"))
+			case listed && !strings.Contains(string(doc), reason):
+				t.Errorf("MIGRATION.md does not say %q", reason)
 			}
 		})
 	}
+}
+
+// run sends each case to v1.0.81 and v2 -compat; the answers must match.
+func run(t *testing.T, cases []diffCase) {
+	t.Helper()
+	v1, v2 := newV1(), newV2(t)
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			for _, d := range compare(v1.serve(c), v2.serve(c)) {
+				t.Error(d)
+			}
+		})
+	}
+}
+
+// withDefaults fills the method and target of cases that leave them empty.
+func withDefaults(method string, target string, cases []diffCase) []diffCase {
+	out := make([]diffCase, 0, len(cases))
+	for _, c := range cases {
+		c.method = cmp.Or(c.method, method)
+		c.target = cmp.Or(c.target, target)
+		out = append(out, c)
+	}
+
+	return out
+}
+
+// postCases are postItemCases sent as JSON unless they set a content type.
+func postCases() []diffCase {
+	cases := withDefaults(http.MethodPost, "/items", postItemCases)
+	for i, c := range cases {
+		if c.header == nil || c.header["Content-Type"] == "" {
+			cases[i].header = asJSON(c.header)
+		}
+	}
+
+	return cases
+}
+
+func compare(want answer, got answer) []string {
+	var diffs []string
+	if want.status != got.status {
+		diffs = append(diffs, fmt.Sprintf("status: v1 %d, v2 %d", want.status, got.status))
+	}
+
+	if !maps.EqualFunc(want.header, got.header, slices.Equal) {
+		diffs = append(diffs, fmt.Sprintf("header:\n v1 %v\n v2 %v", want.header, got.header))
+	}
+
+	if want.body != got.body {
+		diffs = append(diffs, fmt.Sprintf("body:\n v1 %q\n v2 %q", want.body, got.body))
+	}
+
+	if !slices.Equal(want.hooks, got.hooks) {
+		diffs = append(diffs, fmt.Sprintf("hooks:\n v1 %q\n v2 %q", want.hooks, got.hooks))
+	}
+
+	return diffs
 }
 
 // server is one version behind a chi router with its hooks recorded. The
@@ -235,23 +295,6 @@ func newV1() server {
 	v1gen.ShelvesHandler(v1Service{}, r, hooks)
 
 	return server{handler: r, trace: tr, pkg: "v1gen."}
-}
-
-func newV2(t *testing.T) server {
-	tr := &trace{}
-	r := chi.NewRouter()
-	err := v2gen.Mount(r, v2gen.Services{
-		SecuritySchemas: v2Security{},
-		Auth:            v2Service{},
-		Blobs:           v2Service{},
-		Items:           v2Service{},
-		Shelves:         v2Service{},
-	}, oas.Observe(v2Hooks(tr)))
-	if err != nil {
-		t.Fatalf("mount: %v", err)
-	}
-
-	return server{handler: r, trace: tr, pkg: "v2gen."}
 }
 
 func (s server) serve(c diffCase) answer {

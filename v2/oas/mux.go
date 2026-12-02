@@ -36,6 +36,9 @@ type Operation struct {
 	// NoContent is true when no response of the operation declares a body.
 	// The body of such a response is never written.
 	NoContent bool
+	// Extensions are the x-* keys of the operation as JSON, without the
+	// x-go-* keys of the generator.
+	Extensions map[string]json.RawMessage
 }
 
 // Option configures a Mux.
@@ -49,7 +52,6 @@ type Mux struct {
 	observers []Observer
 	wraps     []func(op Operation, next http.Handler) http.Handler
 	routeBy   func(op Operation) Router
-	buffer    bool
 	schemes   map[SecurityScheme]scheme
 	routes    []*route
 	errs      []error
@@ -106,14 +108,6 @@ func Wrap(wrap func(op Operation, next http.Handler) http.Handler) Option {
 func RouteBy(pick func(op Operation) Router) Option {
 	return func(m *Mux) {
 		m.routeBy = pick
-	}
-}
-
-// BufferBody reads the request body before parsing, so the service can
-// read it again through RawBody and Raw. This is -pass-raw-request of v1.
-func BufferBody() Option {
-	return func(m *Mux) {
-		m.buffer = true
 	}
 }
 
@@ -176,11 +170,7 @@ func Handle[Req any, K any, P interface {
 
 		var req Req
 		c := &call{ctx: r.Context(), r: r, op: &rt.op, obs: m.observers}
-		p, ok := m.begin(w, c, rt, P(&req).meta())
-		if !ok {
-			return
-		}
-
+		p := m.begin(c, rt, P(&req).meta())
 		parse(&req, p)
 		if !p.failed {
 			c.emit(Event{Kind: EventParsed})
@@ -190,26 +180,26 @@ func Handle[Req any, K any, P interface {
 	}})
 }
 
-// begin reads the body when buffering and runs the security checks.
-func (m *Mux) begin(w http.ResponseWriter, c *call, rt *route, meta *RequestMeta) (*Parser, bool) {
+// begin reads the body of an operation that declares one and runs the
+// security checks. The decoder would read the whole body anyway, so keeping
+// the bytes for RawBody costs one copy at most.
+func (m *Mux) begin(c *call, rt *route, meta *RequestMeta) *Parser {
 	meta.raw = c.r
 	p := &Parser{c: c, meta: meta, path: m.path, body: c.r.Body}
-	if m.buffer {
+	if rt.op.ContentType != "" {
 		data, err := io.ReadAll(c.r.Body)
-		if err != nil {
-			http.Error(w, "failed to read request body", http.StatusInternalServerError)
-
-			return nil, false
-		}
-
-		_ = c.r.Body.Close()
 		c.r.Body = io.NopCloser(bytes.NewReader(data))
 		meta.body = data
 		p.body = bytes.NewReader(data)
+		if err != nil {
+			// The decoder gets the error, as it did when it read the body
+			// itself, so the client and the observer see a body error.
+			p.body = io.MultiReader(p.body, errReader{err})
+		}
 	}
 
 	if len(rt.op.Security) == 0 {
-		return p, true
+		return p
 	}
 
 	results, ok := checkSecurity(c, rt.branches, rt.op.SkipSecurityCheck)
@@ -217,12 +207,12 @@ func (m *Mux) begin(w http.ResponseWriter, c *call, rt *route, meta *RequestMeta
 	if !ok {
 		p.fail(Event{Kind: EventSecurityFailed}, SecurityParseFailed, errFailedPassingSecurityChecks)
 
-		return p, true
+		return p
 	}
 
 	c.emit(Event{Kind: EventSecurityPassed})
 
-	return p, true
+	return p
 }
 
 // resolve turns the scheme names of an operation into schemes.
@@ -416,4 +406,10 @@ func isRedirect(status int) bool {
 	default:
 		return false
 	}
+}
+
+type errReader struct{ err error }
+
+func (e errReader) Read([]byte) (int, error) {
+	return 0, e.err
 }

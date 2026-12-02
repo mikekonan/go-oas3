@@ -22,10 +22,12 @@ type Config struct {
 
 	Authorization string `config:"authorization,short=a,description=a list of comma-separated key:value pairs to be sent as headers alongside each http request"`
 
-	PassRawRequest    bool `config:"pass-raw-request,description=pass raw request to handler"`
+	// PassRawRequest is kept so v1 build scripts still run. The raw request
+	// and body are always there now.
+	PassRawRequest    bool `config:"pass-raw-request,description=kept for v1; does nothing, the raw request is always passed"`
 	PrioritizeXGoType bool `config:"prioritize-x-go-type,description=prioritize x-go-type declaration over schema type, if both are provided"`
 	DefaultGenerics   bool `config:"default-generics,description=emit generic response builder per operation by default (can be overridden per-operation with x-go-generics)"`
-	// Compat keeps the v1.0.81 behaviour on the wire. Until the new defaults land it changes nothing.
+	// Compat keeps the v1.0.81 behaviour on the wire.
 	Compat bool `config:"compat,description=behave on the wire as v1.0.81"`
 }
 

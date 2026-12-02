@@ -155,8 +155,8 @@ func (m RequestMeta) Raw() *http.Request {
 	return m.raw
 }
 
-// RawBody is the request body as read before parsing. It is set only when
-// the mux was built with BufferBody.
+// RawBody is the request body as read before parsing, or nil when the
+// operation declares no request body.
 func (m RequestMeta) RawBody() []byte {
 	return m.body
 }

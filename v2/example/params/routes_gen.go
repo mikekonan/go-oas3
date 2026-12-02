@@ -4,6 +4,7 @@ package params
 
 import (
 	"context"
+	"encoding/json"
 	chi "github.com/go-chi/chi/v5"
 	validation "github.com/go-ozzo/ozzo-validation/v4"
 	oas "github.com/mikekonan/go-oas3/v2/oas"
@@ -53,10 +54,11 @@ func mountBooks(m *oas.Mux, s BooksService) {
 	}
 
 	oas.Handle(m, oas.Operation{
-		Method:  "GET",
-		Name:    "GetBooks",
-		Pattern: "/books",
-		Tags:    []string{"books"},
+		Extensions: map[string]json.RawMessage{"x-owner": json.RawMessage("{\"team\":\"shelf\"}"), "x-rate-limit": json.RawMessage("10")},
+		Method:     "GET",
+		Name:       "GetBooks",
+		Pattern:    "/books",
+		Tags:       []string{"books"},
 	}, (*GetBooksRequest).parse, s.GetBooks)
 	oas.Handle(m, oas.Operation{
 		ContentType: "application/json",

@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/mikekonan/go-oas3/v2/oas"
 )
@@ -272,6 +273,9 @@ func TestHandleParseFailures(t *testing.T) {
 		{"empty optional with regex", setQuery("status=on"), oas.QueryParseFailed, "QueryParseFailed:tag:tag not matched by the '^[0-9a-f]+$' regex"},
 		{"query validation", setQuery("limit=500&tag=ab"), oas.QueryValidationFailed, "QueryValidationFailed:limit: must be no greater than 100"},
 		{"body decode", setBody("{"), oas.BodyUnmarshalFailed, "BodyUnmarshalFailed:unexpected EOF"},
+		{"body read", func(r *http.Request) {
+			r.Body = io.NopCloser(io.MultiReader(strings.NewReader(`{"ti`), iotest.ErrReader(errors.New("cut"))))
+		}, oas.BodyUnmarshalFailed, "BodyUnmarshalFailed:cut"},
 		{"body validation", setBody(`{"title":""}`), oas.BodyValidationFailed, "BodyValidationFailed:title: cannot be blank"},
 		{"security", setHeader("Authorization", "Bearer bad"), oas.SecurityParseFailed, "SecurityParseFailed:failed passing security checks"},
 	}
@@ -424,11 +428,23 @@ func TestContentTypePicksOperation(t *testing.T) {
 	}
 }
 
-func TestBufferBodyKeepsRawBody(t *testing.T) {
+// TestT09RawRequest: the service always gets the request and the body bytes,
+// and the body can be read again from the request.
+func TestT09RawRequest(t *testing.T) {
 	var rec recorder
-	rec.serve(t, goodRequest(), echo, oas.BufferBody())
+	r := goodRequest()
+	rec.serve(t, r, echo)
 
-	if string(rec.req.RawBody()) != `{"title":"t"}` || rec.req.Body.Title != "t" {
-		t.Fatalf("raw %q, body %+v", rec.req.RawBody(), rec.req.Body)
+	again, err := io.ReadAll(rec.req.Raw().Body)
+	if err != nil {
+		t.Fatalf("read again: %v", err)
+	}
+
+	if string(rec.req.RawBody()) != `{"title":"t"}` || string(again) != `{"title":"t"}` || rec.req.Body.Title != "t" {
+		t.Fatalf("raw %q, again %q, body %+v", rec.req.RawBody(), again, rec.req.Body)
+	}
+
+	if rec.req.Raw().URL.Path != r.URL.Path {
+		t.Fatalf("raw request %v", rec.req.Raw().URL)
 	}
 }

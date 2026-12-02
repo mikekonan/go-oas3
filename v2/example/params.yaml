@@ -6,6 +6,9 @@ paths:
   /books:
     get:
       tags: [books]
+      x-rate-limit: 10
+      x-owner:
+        team: shelf
       parameters:
         - in: query
           name: ids
