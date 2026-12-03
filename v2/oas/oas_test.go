@@ -1,6 +1,7 @@
 package oas_test
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -505,7 +506,9 @@ func TestContentTypePicksOperation(t *testing.T) {
 }
 
 // TestRequestBody: an optional body may be missing and a required one may
-// not; a body must have the declared content type and fit the limit.
+// not; a body must have the declared content type and fit the limit. A
+// range read as JSON takes JSON types only: a browser sends the others to
+// any site without asking it first.
 func TestRequestBody(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -514,16 +517,25 @@ func TestRequestBody(t *testing.T) {
 		ct       string
 		body     string
 		want     string
+		declared string
+		asIs     bool
 	}{
-		{"optional missing", false, false, "", "", "<nil>"},
-		{"required missing", true, false, "", "", "request body is required"},
-		{"wrong content type", false, false, "text/plain", `{"title":"t"}`, `content type "text/plain" is not application/json`},
-		{"no content type", false, false, "", `{"title":"t"}`, `content type "" is not application/json`},
-		{"charset", true, false, "application/json; charset=utf-8", `{"title":"t"}`, "<nil>"},
-		{"too large", false, false, "application/json", `{"title":"far too long"}`, "http: request body too large"},
-		{"spaces after", true, false, "application/json", "{\"title\":\"t\"} \n", "<nil>"},
-		{"data after", true, false, "application/json", `{"title":"t"}{}`, "the body has data after its value"},
-		{"data after, lax", true, true, "application/json", `{"title":"t"}{}`, "<nil>"},
+		{"optional missing", false, false, "", "", "<nil>", "", false},
+		{"required missing", true, false, "", "", "request body is required", "", false},
+		{"wrong content type", false, false, "text/plain", `{"title":"t"}`, `content type "text/plain" is not application/json`, "", false},
+		{"no content type", false, false, "", `{"title":"t"}`, `content type "" is not application/json`, "", false},
+		{"charset", true, false, "application/json; charset=utf-8", `{"title":"t"}`, "<nil>", "", false},
+		{"too large", false, false, "application/json", `{"title":"far too long"}`, "http: request body too large", "", false},
+		{"spaces after", true, false, "application/json", "{\"title\":\"t\"} \n", "<nil>", "", false},
+		{"data after", true, false, "application/json", `{"title":"t"}{}`, "the body has data after its value", "", false},
+		{"data after, lax", true, true, "application/json", `{"title":"t"}{}`, "<nil>", "", false},
+		{"range, JSON", true, false, "application/merge-patch+json", `{"title":"t"}`, "<nil>", "*/*", false},
+		{"range, text", true, false, "text/plain", `{"title":"t"}`, `content type "text/plain" is not a JSON type`, "*/*", false},
+		{"range, form", true, false, "application/x-www-form-urlencoded", `{"title":"t"}`,
+			`content type "application/x-www-form-urlencoded" is not a JSON type`, "application/*", false},
+		{"range, no content type", true, false, "", `{"title":"t"}`, `content type "" is not a JSON type`, "*/*", false},
+		{"range, read as is", true, false, "text/plain", `{"title":"t"}`, "<nil>", "*/*", true},
+		{"range, lax", true, true, "text/plain", `{"title":"t"}`, "<nil>", "*/*", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -534,7 +546,14 @@ func TestRequestBody(t *testing.T) {
 			}
 
 			m := oas.NewMux(stdRouter{mux}, (*http.Request).PathValue, nil, opts...)
-			op := oas.Operation{Name: "Post", Method: http.MethodPost, Pattern: "/p", ContentType: "application/json", BodyRequired: tt.required}
+			op := oas.Operation{
+				Name:         "Post",
+				Method:       http.MethodPost,
+				Pattern:      "/p",
+				ContentType:  cmp.Or(tt.declared, "application/json"),
+				BodyRequired: tt.required,
+				BodyAsIs:     tt.asIs,
+			}
 			parse := func(r *putRequest, p *oas.Parser) {
 				p.Body(&r.Body, oas.JSON)
 				p.Validate(oas.InBody, r.Body.Validate)

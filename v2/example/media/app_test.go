@@ -58,13 +58,23 @@ func (parcels) GetRoutes(context.Context, GetRoutesRequest) GetRoutesResponse {
 	return GetRoutes200.Body(Manifest{Ref: "r1"})
 }
 
+func (parcels) PostRoutes(context.Context, PostRoutesRequest) PostRoutesResponse {
+	return PostRoutes204
+}
+
+func (parcels) PutRoutes(context.Context, PutRoutesRequest) PutRoutesResponse {
+	return PutRoutes204
+}
+
 func (parcels) PostScans(_ context.Context, req PostScansRequest) PostScansResponse {
 	return PostScans200.Body(req.Body)
 }
 
 // TestMedia covers the bodies that are not JSON: text and bytes go in and
 // out as they are, XML and +json by their kind, and a range such as */*
-// goes out as the type of the body. encoding/xml writes the elements in the
+// goes out as the type of the body. A range read as JSON takes JSON types
+// only, since a browser sends a form, text/plain or no type to any site
+// without asking it first; a range read as it is takes any. encoding/xml writes the elements in the
 // order of the property names and keeps the wrapper of an empty list.
 func TestMedia(t *testing.T) {
 	router := chi.NewRouter()
@@ -114,6 +124,11 @@ func TestMedia(t *testing.T) {
 		{"csv", "GET", "/reports", "", "", 200, "text/csv", "a,b\n1,2\n"},
 		{"no schema", "POST", "/scans", "application/octet-stream", "raw", 200, "application/octet-stream", "raw"},
 		{"range", "GET", "/routes", "", "", 200, "application/json", `{"Ref":"r1"}`},
+		{"range body json", "POST", "/routes", "application/json", `{"Ref":"r1"}`, 204, "", ""},
+		{"range body form", "POST", "/routes", "application/x-www-form-urlencoded", `{"Ref":"r1"}`, 400, "", ""},
+		{"range body text", "POST", "/routes", "text/plain", `{"Ref":"r1"}`, 400, "", ""},
+		{"range body without type", "POST", "/routes", "", `{"Ref":"r1"}`, 400, "", ""},
+		{"range body as it is", "PUT", "/routes", "text/plain", "raw", 204, "", ""},
 	}
 
 	for _, c := range cases {

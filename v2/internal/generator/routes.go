@@ -420,6 +420,10 @@ func (generator *Generator) operationLiteral(o operation, v variant) jen.Code {
 		if o.op.RequestBody.Value.Required {
 			fields[jen.Id("BodyRequired")] = jen.True()
 		}
+
+		if v.body != nil && generator.asIs(v.ct, v.body) {
+			fields[jen.Id("BodyAsIs")] = jen.True()
+		}
 	}
 
 	if o.audience != "" {

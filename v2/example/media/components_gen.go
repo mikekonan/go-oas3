@@ -201,6 +201,8 @@ type PostScansRequestBody = []byte
 
 type PutLabelsRequestBody = []byte
 
+type PutRoutesRequestBody = []byte
+
 type GetReports200TextCsv = string
 
 type PostFeeds200ApplicationAtomXml = string

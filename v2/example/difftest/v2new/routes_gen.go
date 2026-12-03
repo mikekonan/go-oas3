@@ -187,6 +187,7 @@ func mountBlobs(m *oas.Mux, s BlobsService, e Failures) {
 
 	oas.Handle(m, oas.Operation{
 		Audience:     oas.CompanyInternal,
+		BodyAsIs:     true,
 		BodyRequired: true,
 		ContentType:  "application/octet-stream",
 		Method:       "POST",

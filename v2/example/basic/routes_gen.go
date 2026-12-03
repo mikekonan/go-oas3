@@ -174,6 +174,7 @@ func mountCallbacks(m *oas.Mux, s CallbacksService, e Failures, g SecuritySchema
 
 	oas.Handle(m, oas.Operation{
 		Audience:     oas.CompanyInternal,
+		BodyAsIs:     true,
 		BodyRequired: true,
 		ContentType:  "application/octet-stream",
 		Method:       "POST",

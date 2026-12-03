@@ -648,7 +648,11 @@ unless the item says otherwise.
 - A request body must come with a content type that the operation declares.
   A body of another type, or a body without `Content-Type`, gets 400.
   Parameters such as `charset` do not matter; `*/*` or `image/*` in the
-  spec accept any type that matches. v1 read any body as the declared type.
+  spec accept any type that matches. A range that is read as JSON, such as
+  `*/*` or `application/*` with an object schema, takes JSON types only,
+  such as `application/json` or `application/merge-patch+json`; with a
+  string schema the body is read as it is and any type goes. v1 read any
+  body as the declared type.
   A page on another site can send a form or a plain-text body without a
   CORS preflight, so it could call a JSON operation with the cookies of the
   user. With `-compat` this stays open: protect such routes in another way,

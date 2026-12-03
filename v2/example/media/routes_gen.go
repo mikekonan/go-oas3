@@ -43,6 +43,8 @@ type ParcelsService interface {
 	PostProblems(ctx context.Context, req PostProblemsRequest) PostProblemsResponse
 	GetReports(ctx context.Context, req GetReportsRequest) GetReportsResponse
 	GetRoutes(ctx context.Context, req GetRoutesRequest) GetRoutesResponse
+	PostRoutes(ctx context.Context, req PostRoutesRequest) PostRoutesResponse
+	PutRoutes(ctx context.Context, req PutRoutesRequest) PutRoutesResponse
 	PostScans(ctx context.Context, req PostScansRequest) PostScansResponse
 }
 
@@ -77,6 +79,7 @@ func mountParcels(m *oas.Mux, s ParcelsService) {
 	}, (*PostCodesRequest).parse, s.PostCodes, oas.Fails(400))
 	oas.Handle(m, oas.Operation{
 		Audience:     oas.CompanyInternal,
+		BodyAsIs:     true,
 		BodyRequired: true,
 		ContentType:  "application/atom+xml",
 		Method:       "POST",
@@ -86,6 +89,7 @@ func mountParcels(m *oas.Mux, s ParcelsService) {
 	}, (*PostFeedsRequest).parse, s.PostFeeds, oas.Fails(400))
 	oas.Handle(m, oas.Operation{
 		Audience:     oas.CompanyInternal,
+		BodyAsIs:     true,
 		BodyRequired: true,
 		ContentType:  "text/plain",
 		Method:       "POST",
@@ -96,6 +100,7 @@ func mountParcels(m *oas.Mux, s ParcelsService) {
 	}, (*PostGradesRequest).parse, s.PostGrades, oas.Fails(400))
 	oas.Handle(m, oas.Operation{
 		Audience:    oas.CompanyInternal,
+		BodyAsIs:    true,
 		ContentType: "application/octet-stream",
 		Method:      "PUT",
 		Name:        "PutLabels",
@@ -113,6 +118,7 @@ func mountParcels(m *oas.Mux, s ParcelsService) {
 	}, (*PostManifestsRequest).parse, s.PostManifests, oas.Fails(400))
 	oas.Handle(m, oas.Operation{
 		Audience:     oas.CompanyInternal,
+		BodyAsIs:     true,
 		BodyRequired: true,
 		ContentType:  "text/plain",
 		Method:       "POST",
@@ -145,7 +151,29 @@ func mountParcels(m *oas.Mux, s ParcelsService) {
 		Tags:     []string{"parcels"},
 	}, (*GetRoutesRequest).parse, s.GetRoutes)
 	oas.Handle(m, oas.Operation{
+		Audience:     oas.CompanyInternal,
+		BodyRequired: true,
+		ContentType:  "*/*",
+		Method:       "POST",
+		Name:         "PostRoutes",
+		NoContent:    true,
+		Pattern:      "/routes",
+		Tags:         []string{"parcels"},
+	}, (*PostRoutesRequest).parse, s.PostRoutes, oas.Fails(400))
+	oas.Handle(m, oas.Operation{
+		Audience:     oas.CompanyInternal,
+		BodyAsIs:     true,
+		BodyRequired: true,
+		ContentType:  "*/*",
+		Method:       "PUT",
+		Name:         "PutRoutes",
+		NoContent:    true,
+		Pattern:      "/routes",
+		Tags:         []string{"parcels"},
+	}, (*PutRoutesRequest).parse, s.PutRoutes, oas.Fails(400))
+	oas.Handle(m, oas.Operation{
 		Audience:    oas.CompanyInternal,
+		BodyAsIs:    true,
 		ContentType: "application/octet-stream",
 		Method:      "POST",
 		Name:        "PostScans",
@@ -319,6 +347,43 @@ type GetRoutesRequest struct {
 }
 
 func (r *GetRoutesRequest) parse(p *oas.Parser) {}
+
+type opPostRoutes struct{}
+
+type PostRoutesResponse = oas.Response[opPostRoutes]
+
+var (
+	PostRoutes204 = oas.Reply[oas.Response[opPostRoutes]](204, "")
+	PostRoutes400 = oas.Reply[oas.Response[opPostRoutes]](400, "")
+)
+
+type PostRoutesRequest struct {
+	oas.Request[opPostRoutes]
+	Body Manifest
+}
+
+func (r *PostRoutesRequest) parse(p *oas.Parser) {
+	p.Body(&r.Body, oas.JSON)
+	p.Validate(oas.InBody, r.Body.Validate)
+}
+
+type opPutRoutes struct{}
+
+type PutRoutesResponse = oas.Response[opPutRoutes]
+
+var (
+	PutRoutes204 = oas.Reply[oas.Response[opPutRoutes]](204, "")
+	PutRoutes400 = oas.Reply[oas.Response[opPutRoutes]](400, "")
+)
+
+type PutRoutesRequest struct {
+	oas.Request[opPutRoutes]
+	Body PutRoutesRequestBody
+}
+
+func (r *PutRoutesRequest) parse(p *oas.Parser) {
+	p.Body(&r.Body, oas.Bytes)
+}
 
 type opPostScans struct{}
 

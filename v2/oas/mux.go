@@ -42,6 +42,9 @@ type Operation struct {
 	// BodyRequired is true when the spec requires the request body. An
 	// optional body that the client did not send stays zero.
 	BodyRequired bool
+	// BodyAsIs is true when the request body is read as it is, as bytes or
+	// a string, and not decoded.
+	BodyAsIs bool
 	// Security lists the requirement branches: any branch passes when all
 	// of its schemes pass.
 	Security [][]SecurityScheme
@@ -351,7 +354,7 @@ func (m *Mux) begin(c *call, rt *route, meta *RequestMeta) *Parser {
 	meta.raw, meta.op = c.r, c.op
 	p := &Parser{c: c, meta: meta, path: m.path, body: c.r.Body}
 	if rt.op.ContentType != "" {
-		meta.body, p.bodyErr = m.readBody(c, rt.op.ContentType)
+		meta.body, p.bodyErr = m.readBody(c, &rt.op)
 		p.body = bytes.NewReader(meta.body)
 	}
 
@@ -375,9 +378,10 @@ func (m *Mux) begin(c *call, rt *route, meta *RequestMeta) *Parser {
 // readBody reads the request body up to the limit. bodyErr is what the
 // parser reports for the body: the read failed, or a body came with a
 // content type that the operation does not declare. A browser sends a
-// form or text/plain to any site without asking it first, so a JSON body
-// under another content type is how a page forges a request.
-func (m *Mux) readBody(c *call, want string) (body []byte, bodyErr error) {
+// form, text/plain or no content type to any site without asking it
+// first, so a JSON body under another content type is how a page forges a
+// request. A range such as */* that is read as JSON takes JSON types only.
+func (m *Mux) readBody(c *call, op *Operation) (body []byte, bodyErr error) {
 	r := io.Reader(c.r.Body)
 	if m.bodyLimit > 0 {
 		r = http.MaxBytesReader(c.w, c.r.Body, m.bodyLimit)
@@ -385,13 +389,16 @@ func (m *Mux) readBody(c *call, want string) (body []byte, bodyErr error) {
 
 	data, err := io.ReadAll(r)
 	c.r.Body = io.NopCloser(bytes.NewReader(data))
-	got := c.r.Header.Get("Content-Type")
+	want, got := op.ContentType, c.r.Header.Get("Content-Type")
+	readJSON := media.Of(want) == media.JSON && !op.BodyAsIs
 	switch {
 	case err != nil:
 		bodyErr = err
 	case len(data) > 0 && !m.laxBody && !accepts(want, got):
 		bodyErr = fmt.Errorf("content type %q is not %s", got, want)
-	case m.jsonDepth > 0 && media.Of(want) == media.JSON && tooDeep(data, m.jsonDepth):
+	case len(data) > 0 && !m.laxBody && readJSON && media.Of(got) != media.JSON:
+		bodyErr = fmt.Errorf("content type %q is not a JSON type", got)
+	case m.jsonDepth > 0 && readJSON && tooDeep(data, m.jsonDepth):
 		bodyErr = fmt.Errorf("the body is nested more than %d levels deep", m.jsonDepth)
 	}
 
