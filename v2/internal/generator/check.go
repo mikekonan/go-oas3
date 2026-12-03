@@ -59,6 +59,11 @@ func (generator *Generator) Check(swagger *openapi3.T) error {
 		}
 
 		if !generator.typed() {
+			if len(swagger.Security) > 0 && o.op.Security == nil {
+				errs = append(errs, fmt.Errorf("%s %s: -compat does not apply the security of the spec, as v1 did not, so the operation would be open: "+
+					"declare security on the operation, security: [] for an open one, or generate without -compat", o.method, o.path))
+			}
+
 			continue
 		}
 

@@ -445,6 +445,11 @@ behaviour.
   `iso4217-currency-code` or `iso3166-alpha-2`: v1 parsed it and left the
   field empty. v2 fills the field.
 - An `apiKey` security scheme `in: query` works.
+- With `-compat`, an operation without its own `security` stops generation
+  when the spec has root `security`. v1 did not apply the root security, so
+  such an operation was open to anyone. Declare security on the operation,
+  `security: []` for an open one, or generate without `-compat`, which
+  applies the root security.
 - A parameter whose `x-go-type` is a `~string` type compiles without
   `x-go-type-string-parse`.
 - An optional query parameter with an enum `$ref` compiles.
