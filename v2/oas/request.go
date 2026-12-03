@@ -265,22 +265,22 @@ func (r *Request[K]) meta() *RequestMeta {
 
 // Header reads the header name into dst.
 func (p *Parser) Header[T any](name string, dst *T, conv Conv[T], checks ...Check) {
-	if !p.failed {
-		p.set(InHeader, name, p.raw(InHeader, name), dst, conv, checks)
+	if v, ok := p.value(InHeader, name); ok {
+		p.set(InHeader, name, v, dst, conv, checks)
 	}
 }
 
 // Path reads the path parameter name into dst.
 func (p *Parser) Path[T any](name string, dst *T, conv Conv[T], checks ...Check) {
-	if !p.failed {
-		p.set(InPath, name, p.raw(InPath, name), dst, conv, checks)
+	if v, ok := p.value(InPath, name); ok {
+		p.set(InPath, name, v, dst, conv, checks)
 	}
 }
 
 // Query reads the query parameter name into dst.
 func (p *Parser) Query[T any](name string, dst *T, conv Conv[T], checks ...Check) {
-	if !p.failed {
-		p.set(InQuery, name, p.raw(InQuery, name), dst, conv, checks)
+	if v, ok := p.value(InQuery, name); ok {
+		p.set(InQuery, name, v, dst, conv, checks)
 	}
 }
 
@@ -288,18 +288,31 @@ func (p *Parser) Query[T any](name string, dst *T, conv Conv[T], checks ...Check
 // parameter or a query parameter with explode: false. A header list is read
 // from its first line only.
 func (p *Parser) List[T any](in In, name string, dst *[]T, conv Conv[T], checks ...Check) {
-	if p.failed {
+	text, ok := p.value(in, name)
+	if !ok {
 		return
 	}
 
-	p.set(in, name, p.raw(in, name), dst, func(raw string) ([]T, error) {
+	// The items of an escaped path parameter are split before they are
+	// decoded, so an encoded comma stays in its item.
+	raw, escaped := p.raw(in, name)
+	if !escaped {
+		raw = text
+	}
+
+	p.set(in, name, text, dst, func(string) ([]T, error) {
 		if raw == "" {
 			return nil, nil
 		}
 
 		items := strings.Split(raw, ",")
 		for i := range items {
-			items[i] = strings.TrimSpace(items[i])
+			item, err := unescape(strings.TrimSpace(items[i]), escaped)
+			if err != nil {
+				return nil, err
+			}
+
+			items[i] = item
 		}
 
 		return convAll(items, conv)
@@ -322,11 +335,12 @@ func (p *Parser) QueryAll[T any](name string, dst *[]T, conv Conv[T], checks ...
 // Ptr reads a parameter into a pointer (x-go-pointer). With Optional among
 // the checks the pointer stays nil when the parameter is absent.
 func (p *Parser) Ptr[T any](in In, name string, dst **T, conv Conv[T], checks ...Check) {
-	if p.failed {
+	v, ok := p.value(in, name)
+	if !ok {
 		return
 	}
 
-	p.set(in, name, p.raw(in, name), dst, func(raw string) (*T, error) {
+	p.set(in, name, v, dst, func(raw string) (*T, error) {
 		v, err := conv(raw)
 
 		return &v, err
@@ -403,15 +417,46 @@ func (p *Parser) set[T any](in In, name string, raw string, dst *T, conv Conv[T]
 	*dst = v
 }
 
-func (p *Parser) raw(in In, name string) string {
+// value is the decoded text of the parameter. ok is false when parsing
+// has stopped, before or here.
+func (p *Parser) value(in In, name string) (string, bool) {
+	if p.failed {
+		return "", false
+	}
+
+	raw, escaped := p.raw(in, name)
+	v, err := unescape(raw, escaped)
+	if err != nil {
+		p.fail(Event{Kind: EventParseFailed, In: in, Field: name}, parseFailed(in), err)
+
+		return "", false
+	}
+
+	return v, true
+}
+
+// raw is the text of the parameter as the request has it. The router
+// matches the escaped path when the request has one (r.URL.RawPath, set
+// when the client encoded a character such as / that the decoded path
+// cannot tell apart), and then gives a path parameter still encoded:
+// escaped is true.
+func (p *Parser) raw(in In, name string) (raw string, escaped bool) {
 	switch in {
 	case InHeader:
-		return p.c.r.Header.Get(name)
+		return p.c.r.Header.Get(name), false
 	case InPath:
-		return p.path(p.c.r, name)
+		return p.path(p.c.r, name), p.c.r.URL.RawPath != ""
 	default:
-		return p.queryValues().Get(name)
+		return p.queryValues().Get(name), false
 	}
+}
+
+func unescape(raw string, escaped bool) (string, error) {
+	if !escaped {
+		return raw, nil
+	}
+
+	return url.PathUnescape(raw)
 }
 
 func (p *Parser) queryValues() url.Values {

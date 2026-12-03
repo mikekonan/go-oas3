@@ -483,6 +483,13 @@ behaviour.
   checked against its schema: `maxLength`, `pattern`, the item rules. v1
   called a `Validate` method that such a type does not have, so the code
   did not compile.
+- A path parameter reaches the service decoded. chi gives it still
+  encoded when the client encodes a character that the decoded path
+  cannot tell apart, such as `%2F` for `/`, and v1 passed it on as it
+  was: the service got `a%2Fb`, a pattern that does not allow `/` let it
+  through, and `abc%2D1`, which is `abc-1`, failed a pattern that allows
+  `-`. The items of a path list are split before they are decoded, so an
+  encoded comma stays in its item.
 - A regular expression used by a schema and by a parameter is declared in
   each package that uses it, so separate `-path` and `-componentsPath` compile.
 - Parameters of type `array` (in query and header), `boolean`, `number`,

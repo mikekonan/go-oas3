@@ -564,3 +564,50 @@ func TestRawRequest(t *testing.T) {
 		t.Fatalf("a copy changed the request: %v %v", next.Header, next.URL)
 	}
 }
+
+// TestPathDecoded: a path parameter reaches the service decoded, whether
+// the router gives it encoded or not; the items of a list are split before
+// they are decoded, so an encoded comma stays in its item. The path func
+// gives the value as chi does: encoded when the request has RawPath.
+func TestPathDecoded(t *testing.T) {
+	tests := []struct {
+		path  string
+		value string
+		items []string
+	}{
+		{"/p/a%20b,c", "a b,c", []string{"a b", "c"}},
+		{"/p/a%2Fb,c%2Cd", "a/b,c,d", []string{"a/b", "c,d"}},
+		{"/p/a%25b%2F", "a%b/", []string{"a%b/"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.path, func(t *testing.T) {
+			var value string
+			var items []string
+			mux := http.NewServeMux()
+			path := func(r *http.Request, name string) string {
+				if r.URL.RawPath != "" {
+					return strings.TrimPrefix(r.URL.RawPath, "/p/")
+				}
+
+				return r.PathValue(name)
+			}
+			m := oas.NewMux(stdRouter{mux}, path, nil)
+			op := oas.Operation{Name: "P", Method: http.MethodGet, Pattern: "/p/{v}"}
+			oas.Handle(m, op, func(_ *putRequest, p *oas.Parser) {
+				p.Path("v", &value, oas.Str, oas.Required)
+				p.List(oas.InPath, "v", &items, oas.Str, oas.Required)
+			}, func(context.Context, putRequest) putResponse {
+				return oas.NewResponse[opPut]().Status(204).Build()
+			}).Free()
+			if err := m.Done(); err != nil {
+				t.Fatal(err)
+			}
+
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, tt.path, nil))
+			if w.Code != http.StatusNoContent || value != tt.value || !slices.Equal(items, tt.items) {
+				t.Fatalf("got %d %q %q, want %q %q", w.Code, value, items, tt.value, tt.items)
+			}
+		})
+	}
+}

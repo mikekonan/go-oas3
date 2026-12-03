@@ -172,6 +172,13 @@ const (
 // not allow.
 const zeroOff = "An optional property leaves a zero value that its schema does not allow off the wire"
 
+// fixedInCompat are the cases where v1.0.81 did not work and v2 answers
+// differently with -compat too, each with the MIGRATION.md text that tells
+// why.
+var fixedInCompat = map[string]string{
+	"id-escaped": "A path parameter reaches the service decoded",
+}
+
 // changedByDefault are the other cases where v2 without -compat answers
 // differently from v1.0.81, each with the MIGRATION.md text that tells why.
 var changedByDefault = map[string]string{
@@ -245,6 +252,10 @@ func TestDefaults(t *testing.T) {
 			want, got := v1.serve(c), v2.serve(c)
 			diffs := compare(want, got)
 			reason, listed := changedByDefault[c.name]
+			if !listed {
+				reason, listed = fixedInCompat[c.name]
+			}
+
 			switch {
 			case !listed && len(diffs) > 0 && failedInV1(want):
 				reason = notServed
@@ -282,6 +293,14 @@ func run(t *testing.T, cases []diffCase) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			want := v1.serve(c)
+			if _, fixed := fixedInCompat[c.name]; fixed {
+				if len(compare(want, v2.serve(c))) == 0 || len(compare(want, mig.serve(c))) == 0 {
+					t.Error("listed as fixed, but answers as v1")
+				}
+
+				return
+			}
+
 			for _, d := range compare(want, v2.serve(c)) {
 				t.Error(d)
 			}

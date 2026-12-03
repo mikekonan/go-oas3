@@ -341,3 +341,18 @@ func TestObserve(t *testing.T) {
 		t.Fatalf("events %v", kinds)
 	}
 }
+
+// TestPathDecoded: chi gives a path parameter still encoded when the path
+// has an encoded character such as /; the service gets it decoded all the
+// same.
+func TestPathDecoded(t *testing.T) {
+	srv := newServer(t)
+	for path, want := range map[string]string{"a%20b": "post a b", "a%2Fb": "post a/b", "a%2fb%20c%25": "post a/b c%"} {
+		req, _ := http.NewRequest(http.MethodPost, srv.URL+"/members/"+path, strings.NewReader(memberBody))
+		req.Header.Set("Content-Type", "application/json")
+		code, body := do(t, req)
+		if code != http.StatusOK || !strings.Contains(body, `"op":"`+want+`"`) {
+			t.Errorf("%s: got %d %s, want %q", path, code, body, want)
+		}
+	}
+}

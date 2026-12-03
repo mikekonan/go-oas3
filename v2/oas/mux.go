@@ -24,7 +24,10 @@ type Router interface {
 	Method(method string, pattern string, h http.Handler)
 }
 
-// PathFunc reads a path parameter from a request, such as chi.URLParam.
+// PathFunc reads a path parameter from a request, such as chi.URLParam. It
+// gives the value as it stands in the path that the router matched: still
+// percent-encoded when the request has r.URL.RawPath, decoded when it has
+// not, as chi does. The parser decodes it.
 type PathFunc func(r *http.Request, name string) string
 
 // Operation describes one operation of the spec. The generator writes one
