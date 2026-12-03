@@ -54,6 +54,7 @@ func (generator *Generator) Check(swagger *openapi3.T) error {
 	errs = append(errs, generator.flattenParamAllOf(ops)...)
 	errs = append(errs, generator.paramValueRules(ops)...)
 	errs = append(errs, generator.nestTypes(swagger)...)
+	generator.breakLoops(swagger)
 	errs = append(errs, fieldMarksRules(swagger, ops)...)
 	errs = append(errs, generator.telemetryRules(swagger, ops)...)
 	errs = append(errs, generator.stepRules(swagger, ops)...)

@@ -550,6 +550,12 @@ behaviour.
   has a length, a `pattern` or `x-go-string-trimmable`; so does an optional
   property of `format: byte` with a length or a pattern. A required pointer
   fails when it is missing or `null`.
+- A schema that holds itself by value, directly or through other schemas,
+  such as `parent` of a `Node` that is a `Node`, compiles: the property
+  that closes the loop is a pointer, `Parent *Node`, as with
+  `x-go-pointer`. v1 wrote a type that held itself, which Go rejects. A
+  list or a map breaks the loop already and stays as it is. The served spec
+  stays as written.
 - A property of `format: uuid` does not check its `minLength`, `maxLength`
   or `pattern`. v1 counted the 16 bytes of the UUID, not its text, and its
   pattern never matched, so every request failed. The parser of the UUID

@@ -2,6 +2,7 @@ package generator
 
 import (
 	"fmt"
+	"maps"
 
 	"github.com/dave/jennifer/jen"
 	"github.com/getkin/kin-openapi/openapi3"
@@ -140,6 +141,89 @@ func (generator *Generator) nestTypes(swagger *openapi3.T) []error {
 	}
 
 	return errs
+}
+
+// breakLoops makes a pointer of the property that closes a loop of
+// structs held by value, such as Node.parent of a Node, so the Go type is
+// finite. A list, a map and a pointer break a loop already. Of each loop
+// the property met last, in name order, becomes the pointer.
+func (generator *Generator) breakLoops(swagger *openapi3.T) {
+	const (
+		open = iota + 1
+		done
+	)
+
+	state := map[*openapi3.Schema]int{}
+	var visit func(s *openapi3.Schema)
+	visit = func(s *openapi3.Schema) {
+		state[s] = open
+		props, cloned := s.Properties, false
+		for _, name := range sortedMapKeys(props) {
+			switch t := generator.held(props[name]); {
+			case t == nil || state[t] == done:
+			case state[t] == open:
+				// A new map: the old one is the spec as written.
+				if !cloned {
+					keep(generator, &s.Properties)
+					s.Properties, cloned = maps.Clone(props), true
+				}
+
+				s.Properties[name] = generator.pointer(props[name])
+			default:
+				visit(t)
+			}
+		}
+
+		state[s] = done
+	}
+
+	for _, name := range sortedMapKeys(swagger.Components.Schemas) {
+		if ref := swagger.Components.Schemas[name]; ref != nil && ref.Value != nil && state[ref.Value] == 0 {
+			visit(ref.Value)
+		}
+	}
+}
+
+// held is the struct that a field of the schema holds by value, or nil: a
+// pointer, a list, a map, an interface and a type of the service hold none.
+// An allOf of one $ref and words holds what the $ref holds.
+func (generator *Generator) held(ref *openapi3.SchemaRef) *openapi3.Schema {
+	typ := generator.typee
+	for range 16 {
+		if ref == nil || ref.Value == nil {
+			return nil
+		}
+
+		s := ref.Value
+		switch {
+		case typ.getXGoPointer(s), typ.hasXGoType(s), s.AnyOf != nil, s.OneOf != nil:
+			return nil
+		case len(s.Properties) > 0 && (ref.Ref != "" || typ.nested[s] != ""):
+			return s
+		}
+
+		ref = refOnly(s)
+	}
+
+	return nil
+}
+
+// pointer is ref with x-go-pointer: a $ref goes into an allOf of its own,
+// as a spec writes it, so the other uses of the schema keep their type.
+func (generator *Generator) pointer(ref *openapi3.SchemaRef) *openapi3.SchemaRef {
+	if ref.Ref != "" {
+		return &openapi3.SchemaRef{Value: &openapi3.Schema{AllOf: openapi3.SchemaRefs{ref}, Extensions: map[string]any{goPointer: true}}}
+	}
+
+	keep(generator, &ref.Value.Extensions)
+	ref.Value.Extensions = maps.Clone(ref.Value.Extensions)
+	if ref.Value.Extensions == nil {
+		ref.Value.Extensions = map[string]any{}
+	}
+
+	ref.Value.Extensions[goPointer] = true
+
+	return ref
 }
 
 // inlineBodies are the request and response bodies written in place, under

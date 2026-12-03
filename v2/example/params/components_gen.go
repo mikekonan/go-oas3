@@ -50,6 +50,7 @@ type Book struct {
 	None     []string           `json:"none,omitzero" xml:"none,omitempty"`
 	Pages    []int              `json:"pages,omitzero" xml:"pages,omitempty"`
 	Secret   string             `json:"secret,omitzero" xml:"secret,omitempty"`
+	Series   Series             `json:"series,omitzero" xml:"series,omitempty"`
 	Sets     [][]Edition        `json:"sets,omitzero" xml:"sets,omitempty"`
 	Shelves  [][]string         `json:"shelves,omitzero" xml:"shelves,omitempty"`
 	Stock    int                `json:"stock" xml:"stock"`
@@ -127,6 +128,7 @@ func (body Book) Validate() error {
 		validation.Field(&body.Labels, validation.Skip.When(body.Labels == nil), validation.Required, validation.Length(1, 2), validation.Each(validation.RuneLength(0, 3))),
 		validation.Field(&body.None, validation.Empty),
 		validation.Field(&body.Pages, validation.Each(validation.Required, validation.Min(1))),
+		validation.Field(&body.Series, validation.Skip.When(reflect.ValueOf(body.Series).IsZero())),
 		validation.Field(&body.Sets, validation.Each()),
 		validation.Field(&body.Shelves, validation.Each(validation.Required, validation.Length(1, 0), validation.By(oas.Unique), validation.Each(validation.Required, validation.RuneLength(1, 0)))),
 		validation.Field(&body.Stock, validation.By(oas.MultipleOf[int]("5"))),
@@ -610,6 +612,61 @@ type Seen struct {
 
 func (body Seen) Validate() error {
 	return nil
+}
+
+type Series struct {
+	First *Book   `json:"first,omitzero" xml:"first,omitempty"`
+	Name  string  `json:"name" xml:"name"`
+	Next  *Series `json:"next,omitzero" xml:"next,omitempty"`
+}
+
+func (body *Series) UnmarshalJSON(data []byte) error {
+	type plain Series
+	type series struct {
+		plain
+		Name *string `json:"name" xml:"name"`
+	}
+
+	var value series
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if err := oas.Take(value.Name, &value.plain.Name, errNameIsRequired); err != nil {
+		return err
+	}
+
+	*body = Series(value.plain)
+
+	return nil
+}
+
+func (body *Series) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	type plain Series
+	type series struct {
+		plain
+		Name *string `json:"name" xml:"name"`
+	}
+
+	var value series
+	if err := d.DecodeElement(&value, &start); err != nil {
+		return err
+	}
+
+	if err := oas.Take(value.Name, &value.plain.Name, errNameIsRequired); err != nil {
+		return err
+	}
+
+	*body = Series(value.plain)
+
+	return nil
+}
+
+func (body Series) Validate() error {
+	return validation.ValidateStruct(&body,
+		validation.Field(&body.First),
+		validation.Field(&body.Next),
+		validation.Field(&body.Name, validation.Required, validation.RuneLength(2, 0)))
 }
 
 type Short = string

@@ -450,6 +450,14 @@ components:
             color: {type: string, minLength: 2}
             size: {type: integer}
           additionalProperties: {type: string}
+        series: {$ref: '#/components/schemas/Series'}
+    Series:
+      type: object
+      required: [name]
+      properties:
+        name: {type: string, minLength: 2}
+        next: {$ref: '#/components/schemas/Series'}
+        first: {$ref: '#/components/schemas/Book'}
     Copy:
       type: object
       required: [copies]
