@@ -217,7 +217,11 @@ func (n node) check() []error {
 			case name == "value" && (f.Max > 0 || f.Mask > 0) && n.kind != "string":
 				errs = append(errs, fmt.Errorf("%s flag value of %s: max and mask are for strings, it is %s", extensions[i], n.path, n.kind))
 			case name == "value" && n.secret != "":
-				errs = append(errs, fmt.Errorf("%s flag value of %s would send %s whole: use length, present, hash or a transform", extensions[i], n.path, n.secret))
+				errs = append(errs, fmt.Errorf("%s flag value of %s would send %s whole: use length, present or a transform", extensions[i], n.path, n.secret))
+			case name == "hash" && n.secret != "":
+				// SHA-256 has no key and is fast: a password or a short code
+				// is found by hashing common values.
+				errs = append(errs, fmt.Errorf("%s flag hash of %s would give away %s to anyone who hashes common values: use length, present or a transform with a keyed hash", extensions[i], n.path, n.secret))
 			}
 		}
 
