@@ -475,6 +475,9 @@ behaviour.
 - A parameter `in: path` whose `{name}` the path does not have, and a path
   with one `{name}` twice, stop generation. v1 wrote an operation that
   turned every request away as bad, or one that chi refused to mount.
+- A parameter that is an object, a list of objects or lists, or a value
+  without a type stops generation, whatever its style, `deepObject`
+  included. v1 wrote code that did not compile.
 - A parameter or a response header described with `content` instead of
   `schema` stops generation. v1 stopped with a panic.
 - A response header that is a list goes out as its items joined by commas,
@@ -609,6 +612,15 @@ unless the item says otherwise.
   generated file as it was, so a spec, or a file it refers to, could put
   any code there. `x-go-map-type` stops generation: v1 never read it. Name
   a Go map type in `x-go-type` instead.
+- A parameter is read in its default style: `simple` in a path or a
+  header, `form` in a query. Another style stops generation: v1 read
+  `matrix`, `label`, `spaceDelimited` and `pipeDelimited` as the default,
+  so a list `a|b` came as one item.
+- A parameter of `format: byte`, `binary` or `json` stops generation,
+  unless `x-go-type-string-parse` names its parser: v1 did not read such a
+  parameter at all, so the field stayed empty, even when it was required.
+  `x-go-type-string-parse` on a parameter that is not `type: string`
+  stops generation too, as the parser is not called.
 - Each `{name}` of a path is declared as a parameter `in: path`, else
   generation stops. v1 gave the service no field for it.
 - An integer parameter must be a whole number. v1 read `abc` as `0` and

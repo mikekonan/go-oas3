@@ -45,6 +45,7 @@ func (generator *Generator) Check(swagger *openapi3.T) error {
 	errs = append(errs, generator.contentRules(ops)...)
 	errs = append(errs, generator.xmlRules(ops)...)
 	errs = append(errs, flattenParamAllOf(ops)...)
+	errs = append(errs, generator.paramValueRules(ops)...)
 	errs = append(errs, generator.nestTypes(swagger)...)
 	errs = append(errs, fieldMarksRules(swagger, ops)...)
 	errs = append(errs, generator.telemetryRules(swagger, ops)...)
@@ -176,6 +177,61 @@ func (generator *Generator) pathRules(ops []operation) []error {
 	}
 
 	return errs
+}
+
+// paramValueRules: the generated code reads each parameter as the spec says,
+// once flattenParamAllOf has put the schema of the $ref in place.
+func (generator *Generator) paramValueRules(ops []operation) []error {
+	var errs []error
+	for _, o := range ops {
+		for _, p := range o.op.Parameters {
+			if err := generator.paramRule(p.Value); err != nil {
+				errs = append(errs, fmt.Errorf("%s %s: parameter %s: %w", o.method, o.path, p.Value.Name, err))
+			}
+		}
+	}
+
+	return errs
+}
+
+// paramRule: a parameter is a value that the code converts from text, or a
+// list of them; v1 wrote code that did not compile for anything else.
+// Without -compat it stops on what v1 read in another way: a style other
+// than simple in a path or a header and form in a query, and a value whose
+// format v1 did not read at all.
+func (generator *Generator) paramRule(p *openapi3.Parameter) error {
+	switch {
+	case p == nil:
+		return nil
+	case !generator.headerValue(p.Schema.Value, true):
+		return errors.New("a parameter is a string, a number, a boolean or a list of them")
+	case !generator.typed():
+		return nil
+	case p.Style != "" && p.Style != defaultStyle(p.In):
+		return fmt.Errorf("style %s is not supported: the code reads style simple in a path or a header, and form in a query", p.Style)
+	case generator.typee.hasXGoTypeStringParse(p.Schema.Value) && !isSchemaType(p.Schema.Value.Type, "string"):
+		return errors.New("x-go-type-string-parse is called only for type: string")
+	}
+
+	s := p.Schema.Value
+	if isSchemaType(s.Type, "array") {
+		s = s.Items.Value
+	}
+
+	if isSchemaType(s.Type, "string") && slices.Contains([]string{"byte", "binary", "json"}, s.Format) && !generator.typee.hasXGoTypeStringParse(s) {
+		return fmt.Errorf("format %s is not read from a parameter: drop the format, or name a parser in x-go-type-string-parse", s.Format)
+	}
+
+	return nil
+}
+
+// defaultStyle is the style of a parameter in: in that declares none.
+func defaultStyle(in string) string {
+	if in == openapi3.ParameterInQuery {
+		return "form"
+	}
+
+	return "simple"
 }
 
 // headerValue: cast.ToString writes s, or each item of it when list is
