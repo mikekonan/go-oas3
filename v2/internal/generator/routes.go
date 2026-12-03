@@ -972,6 +972,13 @@ func (generator *Generator) parseParam(p *openapi3.Parameter) jen.Code {
 		}
 	}
 
+	// The rules skip a zero, as they cannot tell it from a value that is
+	// not sent; the parser can, so a sent 0 that the bounds reject fails.
+	number := isSchemaType(schema.Type, "integer") || isSchemaType(schema.Type, "number")
+	if number && generator.typed() && !p.Required && !pointer && len(schema.Enum) == 0 && !generator.typee.isCustomType(schema) && excludesZero(schema) {
+		checks = append(checks, jen.Qual(oasPkg, "NonZero"))
+	}
+
 	if pointer {
 		return jen.Id("p").Dot("Ptr").Call(append([]jen.Code{in, jen.Lit(p.Name), dst, conv}, checks...)...)
 	}

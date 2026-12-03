@@ -375,6 +375,18 @@ func Optional(_ string, raw string) error {
 	return nil
 }
 
+// NonZero fails when the text is a number equal to zero. The rules of a
+// schema skip zero, as they cannot tell it from a value that is not sent,
+// so a sent optional number whose bounds reject zero is checked here. Text
+// that is not a number passes and fails in the converter.
+func NonZero(name string, raw string) error {
+	if f, err := strconv.ParseFloat(raw, 64); err == nil && f == 0 {
+		return fmt.Errorf("%s is 0, which its bounds do not allow", name)
+	}
+
+	return nil
+}
+
 // OrDefault reads an empty parameter as text, the default of the spec, as if
 // the client sent it: the checks after it and the converter see text. A
 // list default is its items joined with commas.

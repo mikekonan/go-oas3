@@ -101,6 +101,8 @@ func TestParams(t *testing.T) {
 		{"isbn matches", base + "&isbn=0123456789", nil, 200, `"op":"get"`},
 		{"count of a named type", base + "&count=3&shelved=false", nil, 200, `"op":"get"`},
 		{"count of a named type below minimum", base + "&count=-1", nil, 400, `Count: must be no less than 1`},
+		{"count of a named type at zero", base + "&count=0", nil, 400, `count is 0, which its bounds do not allow`},
+		{"count of a named type at zero as a float", base + "&count=0.0", nil, 400, `count is 0`},
 		{"count of a named type not a number", base + "&count=x", nil, 400, `strconv.Atoi`},
 		{"shelved of a named type not a boolean", base + "&shelved=x", nil, 400, `strconv.ParseBool`},
 	}

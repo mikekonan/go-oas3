@@ -736,9 +736,11 @@ unless the item says otherwise.
   go-types, which checks only that the code exists, so v1 let every
   currency or country through.
 - A required number fails at `0` when its bounds do not allow zero. v1 let it
-  through, because the validator treats zero as "not set". An optional
-  number without `x-go-pointer` still passes at `0`: zero and "not set" look
-  the same.
+  through, because the validator treats zero as "not set". So does an
+  optional parameter that is sent as `0`, such as `?page=0` with
+  `minimum: 1`: the parser knows that it was sent. An optional property of
+  the body without `x-go-pointer` still passes at `0`: in the struct, zero
+  and "not set" look the same.
 - The extensions that name Go code take names only, also with `-compat`.
   `x-go-type` is `path/to/pkg.Type` or a type of predeclared names such as
   `[]byte`; `x-go-type-string-parse` is `path/to/pkg.Func` or `Func`; the
