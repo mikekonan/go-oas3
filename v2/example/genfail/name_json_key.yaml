@@ -1,0 +1,20 @@
+# category: spec-shape
+# encoding/json reads a comma as the start of the options, so the key would be "a".
+# want: components.schemas.Parcel: encoding/json cannot use "a,b" as a key
+openapi: 3.0.3
+info: {title: t, version: 1.0.0, x-audience: company-internal}
+paths:
+  /parcels:
+    post:
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Parcel"}
+      responses:
+        "204": {description: kept}
+components:
+  schemas:
+    Parcel:
+      type: object
+      properties:
+        "a,b": {type: string}

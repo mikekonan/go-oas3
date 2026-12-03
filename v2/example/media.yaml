@@ -114,6 +114,6 @@ components:
     Manifest:
       type: object
       properties:
-        ref:
+        Ref:
           type: string
           maxLength: 4

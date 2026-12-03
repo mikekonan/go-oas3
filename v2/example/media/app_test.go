@@ -78,13 +78,13 @@ func TestMedia(t *testing.T) {
 		{"bytes missing", "PUT", "/labels", "", "", 200, "image/png", "!"},
 		{"xml", "POST", "/manifests", "text/xml", "<Manifest><Ref>r1</Ref></Manifest>", 200, "text/xml", "<Manifest><Ref>r1</Ref></Manifest>"},
 		{"xml too long", "POST", "/manifests", "text/xml", "<Manifest><Ref>r12345</Ref></Manifest>", 400, "", ""},
-		{"problem json", "POST", "/problems", "application/problem+json", `{"ref":"r1"}`, 204, "", ""},
-		{"problem json too long", "POST", "/problems", "application/problem+json", `{"ref":"r12345"}`, 400, "", ""},
+		{"problem json", "POST", "/problems", "application/problem+json", `{"Ref":"r1"}`, 204, "", ""},
+		{"problem json too long", "POST", "/problems", "application/problem+json", `{"Ref":"r12345"}`, 400, "", ""},
 		{"list item too long", "POST", "/codes", "application/json", `["ab","abcd"]`, 400, "", ""},
 		{"list", "POST", "/codes", "application/json", `["ab","abc"]`, 204, "", ""},
 		{"csv", "GET", "/reports", "", "", 200, "text/csv", "a,b\n1,2\n"},
 		{"no schema", "POST", "/scans", "application/octet-stream", "raw", 200, "application/octet-stream", "raw"},
-		{"range", "GET", "/routes", "", "", 200, "application/json", `{"ref":"r1"}`},
+		{"range", "GET", "/routes", "", "", 200, "application/json", `{"Ref":"r1"}`},
 	}
 
 	for _, c := range cases {

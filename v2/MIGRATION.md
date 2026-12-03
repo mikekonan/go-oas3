@@ -431,6 +431,11 @@ These are fixes. Each case either did not compile or did not work in v1.
 `-compat` keeps them, because no working v1 code depends on the old
 behaviour.
 
+- Two properties or parameters that get one Go field, such as `ID` and
+  `id`, stop generation, and so does a name that gives no exported Go name,
+  such as `3d`, or the name of a method of the type, `validate`. v1 wrote
+  code that did not compile; a property with an empty name became an
+  embedded field `string`.
 - A request body with several content types: v1 registered one handler per
   content type on the same route, and the last one won. v2 picks the
   operation by the request `Content-Type`; the last one is the fallback.
@@ -492,6 +497,14 @@ unless the item says otherwise.
     every real request failed.
   - A response declared as `*/*` goes out with the type of its body,
     `application/json`, not with `*/*`.
+
+- A property goes on the wire by its name in the spec. v1 lowered the first
+  letter: `ID` went out as `id` and `CallbackURL` as `callbackURL`.
+  Requests in the old form still decode, because encoding/json matches keys
+  without regard to case; responses and the keys of validation errors
+  change. The error of a header parameter names the header as the spec
+  does. A name that encoding/json cannot use as a key, such as one with a
+  comma or a quote, stops generation.
 
 - A request body must come with a content type that the operation declares.
   A body of another type, or a body without `Content-Type`, gets 400.

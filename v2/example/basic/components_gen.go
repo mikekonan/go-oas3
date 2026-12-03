@@ -25,24 +25,24 @@ var (
 type Boolean = bool
 
 type CreateTransactionRequest struct {
-	Amount        float64              `json:"amount"`
-	AmountCents   int                  `json:"amountCents"`
-	CallbackURL   url.URL              `json:"callbackURL"`
-	Country       countries.Alpha2Code `json:"country"`
-	Currency      currency.Code        `json:"currency"`
-	Description   string               `json:"description"`
-	Details       *string              `json:"details,omitempty"`
-	Email         email.Email          `json:"email"`
-	RegexParam    string               `json:"regexParam"`
-	Title         string               `json:"title"`
-	TransactionID uuid.UUID            `json:"transactionID"`
+	Amount        float64              `json:"Amount"`
+	AmountCents   int                  `json:"AmountCents"`
+	CallbackURL   url.URL              `json:"CallbackURL"`
+	Country       countries.Alpha2Code `json:"Country"`
+	Currency      currency.Code        `json:"Currency"`
+	Description   string               `json:"Description"`
+	Details       *string              `json:"Details,omitempty"`
+	Email         email.Email          `json:"Email"`
+	RegexParam    string               `json:"RegexParam"`
+	Title         string               `json:"Title"`
+	TransactionID uuid.UUID            `json:"TransactionID"`
 }
 
 func (body *CreateTransactionRequest) UnmarshalJSON(data []byte) error {
 	type plain CreateTransactionRequest
 	type createTransactionRequest struct {
 		plain
-		Description *string `json:"description"`
+		Description *string `json:"Description"`
 	}
 
 	var value createTransactionRequest
@@ -91,16 +91,16 @@ type URL = url.URL
 type URLWithDescription = url.URL
 
 type UpdateTransactionRequest struct {
-	Description string  `json:"description"`
-	Details     *string `json:"details,omitempty"`
-	Title       string  `json:"title"`
+	Description string  `json:"Description"`
+	Details     *string `json:"Details,omitempty"`
+	Title       string  `json:"Title"`
 }
 
 func (body *UpdateTransactionRequest) UnmarshalJSON(data []byte) error {
 	type plain UpdateTransactionRequest
 	type updateTransactionRequest struct {
 		plain
-		Description *string `json:"description"`
+		Description *string `json:"Description"`
 	}
 
 	var value updateTransactionRequest

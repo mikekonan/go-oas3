@@ -1,0 +1,20 @@
+# category: spec-shape
+# A Go name cannot start with a digit.
+# want: components.schemas.Parcel: "3d" gives the Go name "3d", which is not an exported Go name
+openapi: 3.0.3
+info: {title: t, version: 1.0.0, x-audience: company-internal}
+paths:
+  /parcels:
+    post:
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Parcel"}
+      responses:
+        "204": {description: kept}
+components:
+  schemas:
+    Parcel:
+      type: object
+      properties:
+        3d: {type: boolean}

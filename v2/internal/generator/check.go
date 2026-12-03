@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/getkin/kin-openapi/openapi3"
 )
@@ -40,6 +42,7 @@ func (generator *Generator) Check(swagger *openapi3.T) error {
 	errs = append(errs, fieldMarksRules(swagger, ops)...)
 	errs = append(errs, generator.telemetryRules(swagger, ops)...)
 	errs = append(errs, generator.stepRules(swagger, ops)...)
+	errs = append(errs, generator.nameRules(swagger, ops)...)
 	for _, o := range ops {
 		if _, err := generator.audience(swagger, o.op); err != nil {
 			errs = append(errs, fmt.Errorf("%s %s: %w", o.method, o.path, err))
@@ -80,6 +83,72 @@ func pathParams(swagger *openapi3.T) {
 
 		item.Parameters = nil
 	}
+}
+
+// nameRules: each property and parameter gets an exported Go field of its
+// own, which is not a method of the generated type. Without -compat the
+// name of a property is its key on the wire, so encoding/json must be able
+// to use it: it takes the field name instead of a key with a quote, a
+// backslash or another such character, and a comma starts the options.
+func (generator *Generator) nameRules(swagger *openapi3.T, ops []operation) []error {
+	var errs []error
+	fields := func(where string, names []string, keys bool) {
+		seen := map[string]string{}
+		for _, name := range names {
+			field := generator.normalizer.normalize(name)
+			first, _ := utf8.DecodeRuneInString(field)
+			switch {
+			case !unicode.IsUpper(first):
+				errs = append(errs, fmt.Errorf("%s: %q gives the Go name %q, which is not an exported Go name", where, name, field))
+			case field == "Validate" || field == "UnmarshalJSON":
+				errs = append(errs, fmt.Errorf("%s: %q gives the Go name %s, which is a method of the generated type", where, name, field))
+			case seen[field] != "":
+				errs = append(errs, fmt.Errorf("%s: %q and %q give one Go name %s", where, seen[field], name, field))
+			default:
+				seen[field] = name
+			}
+
+			if keys && generator.typed() && !jsonKey(name) {
+				errs = append(errs, fmt.Errorf("%s: encoding/json cannot use %q as a key", where, name))
+			}
+		}
+	}
+
+	for _, v := range eachSchema(swagger, ops) {
+		if v.fresh && len(v.ref.Value.Properties) > 0 {
+			fields(v.where, sortedMapKeys(v.ref.Value.Properties), true)
+		}
+	}
+
+	for _, o := range ops {
+		byIn := map[string][]string{}
+		for _, p := range o.op.Parameters {
+			if p.Value != nil {
+				byIn[p.Value.In] = append(byIn[p.Value.In], p.Value.Name)
+			}
+		}
+
+		for _, in := range sortedMapKeys(byIn) {
+			fields(fmt.Sprintf("%s %s: %s parameters", o.method, o.path, in), slices.Sorted(slices.Values(byIn[in])), false)
+		}
+	}
+
+	return errs
+}
+
+// jsonKey is the isValidTag of encoding/json.
+func jsonKey(name string) bool {
+	if name == "" {
+		return false
+	}
+
+	for _, r := range name {
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune("!#$%&()*+-./:;<=>?@[]^_{|}~ ", r) {
+			return false
+		}
+	}
+
+	return true
 }
 
 // statusRules: a response is "default" or one status from 100 to 599, as

@@ -420,7 +420,7 @@ func (r *PostLoansRequest) SecurityToken() (Reader, bool) {
 }
 
 type PostLoansRequestHeader struct {
-	IdempotencyKey string `json:"idempotency-Key"`
+	IdempotencyKey string `json:"Idempotency-Key"`
 }
 
 func (header PostLoansRequestHeader) GetIdempotencyKey() string {
@@ -466,7 +466,7 @@ func (r *PostRenewalsRequest) SecurityToken() (Reader, bool) {
 }
 
 type PostRenewalsRequestHeader struct {
-	IdempotencyKey string `json:"idempotency-Key"`
+	IdempotencyKey string `json:"Idempotency-Key"`
 }
 
 func (header PostRenewalsRequestHeader) GetIdempotencyKey() string {

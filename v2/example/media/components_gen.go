@@ -5,7 +5,7 @@ package media
 import validation "github.com/go-ozzo/ozzo-validation/v4"
 
 type Manifest struct {
-	Ref string `json:"ref"`
+	Ref string `json:"Ref"`
 }
 
 func (body Manifest) Validate() error {

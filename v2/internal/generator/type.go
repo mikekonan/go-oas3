@@ -73,8 +73,14 @@ type Type struct {
 	nested map[*openapi3.Schema]string
 }
 
+// fillJsonTag: the key on the wire is the name of the spec. v1 lowered its
+// first letter, so -compat does too.
 func (typ *Type) fillJsonTag(into *jen.Statement, schemaRef *openapi3.SchemaRef, name string) {
-	tag := formatTagName(name)
+	tag := name
+	if typ.config.Compat {
+		tag = formatTagName(name)
+	}
+
 	// Check for x-go-omitempty in SchemaRef.Extensions (for $ref with extensions)
 	// or in Schema.Extensions (for inline schemas)
 	if typ.getXGoOmitemptyFromSchemaRef(schemaRef) {

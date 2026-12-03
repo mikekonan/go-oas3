@@ -1,0 +1,20 @@
+# category: spec-shape
+# The field would clash with the Validate method of the type.
+# want: components.schemas.Parcel: "validate" gives the Go name Validate, which is a method of the generated type
+openapi: 3.0.3
+info: {title: t, version: 1.0.0, x-audience: company-internal}
+paths:
+  /parcels:
+    post:
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Parcel"}
+      responses:
+        "204": {description: kept}
+components:
+  schemas:
+    Parcel:
+      type: object
+      properties:
+        validate: {type: boolean}
