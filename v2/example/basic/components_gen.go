@@ -65,8 +65,10 @@ func (body CreateTransactionRequest) Validate() error {
 	return validation.ValidateStruct(&body,
 		validation.Field(&body.Amount, validation.Min(0.009).Exclusive()),
 		validation.Field(&body.AmountCents, validation.Max(100)),
+		validation.Field(&body.CallbackURL, validation.Skip.When(reflect.ValueOf(body.CallbackURL).IsZero())),
 		validation.Field(&body.Country, validation.Skip.When(reflect.ValueOf(body.Country).IsZero()), validation.RuneLength(2, 2)),
 		validation.Field(&body.Currency, validation.Skip.When(reflect.ValueOf(body.Currency).IsZero()), validation.RuneLength(3, 3)),
+		validation.Field(&body.Email, validation.Skip.When(reflect.ValueOf(body.Email).IsZero())),
 		validation.Field(&body.RegexParam, validation.Skip.When(body.RegexParam == ""), validation.Match(oas.Regexp("^[.?\\d]+$"))),
 		validation.Field(&body.Title, validation.Skip.When(body.Title == ""), validation.RuneLength(8, 50)),
 		validation.Field(&body.Description, validation.Required, validation.RuneLength(8, 100)))

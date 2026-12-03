@@ -48,3 +48,24 @@ func TestExtValue(t *testing.T) {
 		}
 	}
 }
+
+// TestOwnType: the generated Validate lists the x-go-type values whose type
+// can have a Validate method, and skips the predeclared ones.
+func TestOwnType(t *testing.T) {
+	cases := map[string]bool{
+		"bool":                   false,
+		"[]byte":                 false,
+		"map[string]any":         false,
+		"interface{}":            false,
+		"Isbn":                   true,
+		"*Isbn":                  true,
+		"[]Isbn":                 true,
+		"map[string]Isbn":        true,
+		"example.com/codes.Code": true,
+	}
+	for name, want := range cases {
+		if got := ownType(name); got != want {
+			t.Errorf("ownType(%q) = %v, want %v", name, got, want)
+		}
+	}
+}

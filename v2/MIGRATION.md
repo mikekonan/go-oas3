@@ -763,7 +763,16 @@ unless the item says otherwise.
   does not check them. The field is a Go `any`, so v1 let a value of any
   shape reach the service. Give such a schema an `x-go-type` of your own
   type that checks the value while it is read, for example in its
-  `UnmarshalJSON`. A response may keep them, and its field stays `any`.
+  `UnmarshalJSON` or its `Validate`. A response may keep them, and its
+  field stays `any`.
+- The generated `Validate` of a request calls the `Validate() error` of a
+  value whose type `x-go-type` names, in a property, a parameter, a list
+  or a map, as it does for a generated type. An optional value that is
+  zero is not set, so its `Validate` does not run. A type without the
+  method, and a predeclared type such as `bool` or `[]byte`, pass. v1
+  called it only when the property had a rule of its own, such as
+  `maxLength`, so a request with a value the type turns away reached the
+  service. `-compat` keeps v1.
 - A list with `uniqueItems: true` turns away a request that has the same
   item twice, also in a parameter or in a list inside a list. Items are
   compared by their JSON form, so two objects with the same fields are

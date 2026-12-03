@@ -10,6 +10,7 @@ import (
 	oas "github.com/mikekonan/go-oas3/v2/oas"
 	cast "github.com/spf13/cast"
 	"net/http"
+	"reflect"
 	"strconv"
 	"time"
 )
@@ -558,7 +559,8 @@ func (query GetItemsIdRevRequestQuery) GetSince() time.Time {
 func (query GetItemsIdRevRequestQuery) Validate() error {
 	return validation.ValidateStruct(&query,
 		validation.Field(&query.Limit, validation.Required, validation.Min(1), validation.Max(50)),
-		validation.Field(&query.Name, validation.Skip.When(query.Name == ""), validation.RuneLength(0, 8)))
+		validation.Field(&query.Name, validation.Skip.When(query.Name == ""), validation.RuneLength(0, 8)),
+		validation.Field(&query.Since, validation.Skip.When(reflect.ValueOf(query.Since).IsZero())))
 }
 
 type GetItemsIdRevRequest struct {

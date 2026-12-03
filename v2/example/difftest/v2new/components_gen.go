@@ -109,6 +109,7 @@ func (body NewItem) Validate() error {
 		validation.Field(&body.Price, validation.Min(0.0).Exclusive()),
 		validation.Field(&body.Size, validation.Skip.When(reflect.ValueOf(body.Size).IsZero())),
 		validation.Field(&body.Tags, validation.Length(0, 3), validation.Each(validation.Required, validation.RuneLength(2, 0))),
+		validation.Field(&body.When, validation.Skip.When(reflect.ValueOf(body.When).IsZero())),
 		validation.Field(&body.Title, validation.Required, validation.RuneLength(3, 20)))
 }
 

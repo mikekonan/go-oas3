@@ -45,10 +45,12 @@ type Book struct {
 	Codes    []string           `json:"codes,omitzero" xml:"codes,omitempty"`
 	Copies   int                `json:"copies" xml:"copies"`
 	Editions []Edition          `json:"editions,omitzero" xml:"editions,omitempty"`
+	Isbn     Isbn               `json:"isbn" xml:"isbn"`
 	Labels   map[string]string  `json:"labels,omitzero" xml:"labels,omitempty"`
 	Lang     string             `json:"lang" xml:"lang"`
 	None     []string           `json:"none,omitzero" xml:"none,omitempty"`
 	Pages    []int              `json:"pages,omitzero" xml:"pages,omitempty"`
+	Related  []Isbn             `json:"related,omitzero" xml:"related,omitempty"`
 	Secret   string             `json:"secret,omitzero" xml:"secret,omitempty"`
 	Series   Series             `json:"series,omitzero" xml:"series,omitempty"`
 	Sets     [][]Edition        `json:"sets,omitzero" xml:"sets,omitempty"`
@@ -129,9 +131,11 @@ func (body Book) Validate() error {
 		validation.Field(&body.ByLang),
 		validation.Field(&body.Codes, validation.Each(validation.Required, validation.Match(oas.Regexp("^[A-Z]{3}$")))),
 		validation.Field(&body.Editions, validation.By(oas.Unique)),
+		validation.Field(&body.Isbn, validation.Skip.When(reflect.ValueOf(body.Isbn).IsZero())),
 		validation.Field(&body.Labels, validation.Skip.When(body.Labels == nil), validation.Required, validation.Length(1, 2), validation.Each(validation.RuneLength(0, 3))),
 		validation.Field(&body.None, validation.Empty),
 		validation.Field(&body.Pages, validation.Each(validation.Required, validation.Min(1))),
+		validation.Field(&body.Related),
 		validation.Field(&body.Series, validation.Skip.When(reflect.ValueOf(body.Series).IsZero())),
 		validation.Field(&body.Sets, validation.Each()),
 		validation.Field(&body.Shelves, validation.Each(validation.Required, validation.Length(1, 0), validation.By(oas.Unique), validation.Each(validation.Required, validation.RuneLength(1, 0)))),

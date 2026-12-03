@@ -9,6 +9,7 @@ import (
 	oas "github.com/mikekonan/go-oas3/v2/oas"
 	cast "github.com/spf13/cast"
 	"net/http"
+	"reflect"
 	"strconv"
 	"time"
 )
@@ -507,7 +508,8 @@ func (query DeleteTransactionsUUIDRequestQuery) GetTimeParam() time.Time {
 
 func (query DeleteTransactionsUUIDRequestQuery) Validate() error {
 	return validation.ValidateStruct(&query,
-		validation.Field(&query.RegexParam, validation.Required, validation.RuneLength(5, 0), validation.Match(oas.Regexp("^[.?\\d]+$"))))
+		validation.Field(&query.RegexParam, validation.Required, validation.RuneLength(5, 0), validation.Match(oas.Regexp("^[.?\\d]+$"))),
+		validation.Field(&query.TimeParam, validation.Skip.When(reflect.ValueOf(query.TimeParam).IsZero())))
 }
 
 type DeleteTransactionsUUIDRequest struct {

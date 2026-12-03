@@ -437,6 +437,10 @@ components:
           additionalProperties: {type: string, maxLength: 3}
         weight: {type: number, multipleOf: 0.1}
         stock: {type: integer, multipleOf: 5}
+        isbn: {type: string, x-go-type: Isbn}
+        related:
+          type: array
+          items: {type: string, x-go-type: Isbn}
         none:
           type: array
           maxItems: 0

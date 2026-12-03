@@ -71,7 +71,7 @@ func TestFailByClass(t *testing.T) {
 // the author without its required name. An empty lang and a number at 0
 // are values, so they go out. The writeOnly secret never goes out.
 func TestBookZeros(t *testing.T) {
-	failCase{path: "/books/3", status: 200, body: `{"copies":3,"lang":"","stock":0,"weight":0}`}.run(t)
+	failCase{path: "/books/3", status: 200, body: `{"copies":3,"isbn":"","lang":"","stock":0,"weight":0}`}.run(t)
 }
 
 // TestBadRequestNotServed: a path that does not parse or check gets the

@@ -555,9 +555,11 @@ func (generator *Generator) valueRules(field *jen.Statement, schema *openapi3.Sc
 	// and "not set" look the same. reflect stays in the generated code, the
 	// oas package does without it.
 	if walk, holds, direct := generator.structWalk(schema, 0); holds && generator.typed() {
-		if direct && !required && !generator.typee.getXGoPointer(v) {
-			zero := jen.Qual("reflect", "ValueOf").Call(field.Clone()).Dot("IsZero").Call()
-			rules = append(rules, jen.Qual(ozzoPkg, "Skip").Dot("When").Call(zero))
+		skip := skipZero(field)
+		// stringRules puts the same Skip first for a type of the service.
+		first := len(rules) > 0 && fmt.Sprintf("%#v", rules[0]) == fmt.Sprintf("%#v", skip)
+		if direct && !required && !generator.typee.getXGoPointer(v) && !first {
+			rules = append(rules, skip)
 		}
 
 		rules = append(rules, walk...)
@@ -567,6 +569,12 @@ func (generator *Generator) valueRules(field *jen.Statement, schema *openapi3.Sc
 	}
 
 	return rules
+}
+
+// skipZero skips the rules after it, and the Validate of the value, when
+// the value is zero: an optional value that is not set.
+func skipZero(field *jen.Statement) *jen.Statement {
+	return jen.Qual(ozzoPkg, "Skip").Dot("When").Call(jen.Qual("reflect", "ValueOf").Call(field.Clone()).Dot("IsZero").Call())
 }
 
 // stringRules are the rules of the length and the pattern of a string.
@@ -606,7 +614,7 @@ func (generator *Generator) stringRules(field *jen.Statement, v *openapi3.Schema
 	case required || generator.typee.getXGoPointer(v):
 		// ozzo does not call Validate through a nil pointer.
 	case custom:
-		rules = append(rules, jen.Qual(ozzoPkg, "Skip").Dot("When").Call(jen.Qual("reflect", "ValueOf").Call(field.Clone()).Dot("IsZero").Call()))
+		rules = append(rules, skipZero(field))
 	case !generator.typee.zeroIsNull(v):
 		// Not bytes: the value is a string or a type of string.
 		rules = append(rules, jen.Qual(ozzoPkg, "Skip").Dot("When").Call(field.Clone().Op("==").Lit("")))

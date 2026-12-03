@@ -2,7 +2,11 @@ package generator
 
 import (
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/types"
 	"maps"
+	"strings"
 
 	"github.com/dave/jennifer/jen"
 	"github.com/getkin/kin-openapi/openapi3"
@@ -275,10 +279,36 @@ func (generator *Generator) inlineBodies(swagger *openapi3.T) []nestedType {
 	return out
 }
 
-// structWalk is what ozzo needs to reach the generated structs in a value of
-// the schema; holds is false when the value has none. ozzo validates a
-// struct, and the items of a list or a map of structs, on its own; a list
-// of lists needs Each for each level down. direct: the value is a struct.
+// ownType: the x-go-type names a type that can have a Validate method, not
+// only predeclared ones such as []byte or map[string]any.
+func ownType(name string) bool {
+	if strings.Contains(name, ".") {
+		return true
+	}
+
+	expr, err := parser.ParseExpr(name)
+	if err != nil {
+		return false
+	}
+
+	own := false
+	ast.Inspect(expr, func(n ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok && types.Universe.Lookup(id.Name) == nil {
+			own = true
+		}
+
+		return !own
+	})
+
+	return own
+}
+
+// structWalk is what ozzo needs to reach the generated structs, and the
+// types that x-go-type names, in a value of the schema; holds is false when
+// the value has none. ozzo calls the Validate of such a value, and of the
+// items of a list or a map of them, on its own; a list of lists needs Each
+// for each level down. direct: the value is one of them. A type of the
+// service without a Validate method passes.
 func (generator *Generator) structWalk(ref *openapi3.SchemaRef, depth int) (rules []jen.Code, holds bool, direct bool) {
 	if ref == nil || ref.Value == nil || depth > 16 {
 		return nil, false, false
@@ -287,8 +317,10 @@ func (generator *Generator) structWalk(ref *openapi3.SchemaRef, depth int) (rule
 	s, typ := ref.Value, generator.typee
 	var elem *openapi3.SchemaRef
 	switch {
-	case typ.hasXGoType(s) && !openMap(s), s.AnyOf != nil, s.OneOf != nil, len(s.Enum) > 0:
-		// A type of the service, an interface or an enum: nothing to walk.
+	case typ.hasXGoType(s) && !openMap(s):
+		return nil, ownType(parseExtensionString(s.Extensions[goType])), true
+	case s.AnyOf != nil, s.OneOf != nil, len(s.Enum) > 0:
+		// An interface or an enum: nothing to walk.
 		return nil, false, false
 	case typ.nested[s] != "":
 		return nil, true, true

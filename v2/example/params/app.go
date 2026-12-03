@@ -55,6 +55,9 @@ type (
 		Shelves []string
 		Write   bool
 	}
+	// Isbn is the x-go-type of a book number. The generated Validate calls
+	// its Validate, as it does the one of a generated type.
+	Isbn string
 	// tokens is the guard of Token. Every operation under Token has the
 	// shelf parameter, so TokenInput reads it.
 	tokens map[string]Reader
@@ -62,6 +65,14 @@ type (
 
 // Check lets a reader in to their own shelves; a write needs a token that
 // may write.
+func (i Isbn) Validate() error {
+	if len(i) != 13 || strings.Trim(string(i), "0123456789") != "" {
+		return errors.New("must be 13 digits")
+	}
+
+	return nil
+}
+
 func (t tokens) Check(_ context.Context, in TokenInput, cred oas.Credential) (Reader, error) {
 	r, ok := t[cred.Value]
 	switch {
