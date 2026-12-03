@@ -125,10 +125,15 @@ func (generator *Generator) failArgs(o operation) []jen.Code {
 // audienceConst is the oas constant of an x-audience value:
 // component-internal is oas.ComponentInternal.
 func audienceConst(audience string) jen.Code {
+	return jen.Qual(oasPkg, audienceName(audience))
+}
+
+// audienceName is the Go name of an x-audience: CompanyInternal.
+func audienceName(audience string) string {
 	parts := strings.Split(audience, "-")
 	for i, p := range parts {
 		parts[i] = strings.Title(p)
 	}
 
-	return jen.Qual(oasPkg, strings.Join(parts, ""))
+	return strings.Join(parts, "")
 }

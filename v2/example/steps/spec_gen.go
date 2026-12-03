@@ -2,11 +2,42 @@
 
 package steps
 
-import "net/http"
+import (
+	oas "github.com/mikekonan/go-oas3/v2/oas"
+	"net/http"
+)
 
 var spec = []byte("{\"components\":{\"schemas\":{\"Loan\":{\"properties\":{\"book\":{\"minimum\":1,\"type\":\"integer\"},\"id\":{\"type\":\"integer\"}},\"required\":[\"book\"],\"type\":\"object\"},\"Problem\":{\"properties\":{\"error\":{\"type\":\"string\"}},\"type\":\"object\"},\"Seen\":{\"properties\":{\"hold\":{\"type\":\"string\"},\"key\":{\"type\":\"string\"},\"op\":{\"type\":\"string\"}},\"type\":\"object\"}},\"securitySchemes\":{\"Token\":{\"scheme\":\"bearer\",\"type\":\"http\",\"x-go-type\":\"Reader\"}},\"x-go-steps\":{\"Cache\":{\"at\":\"beforeSecurity\",\"x-go-type\":\"string\"},\"Hold\":{\"x-go-type\":\"string\"},\"Note\":{\"x-go-type\":\"string\"},\"Trail\":{}}},\"info\":{\"title\":\"steps\",\"version\":\"1.0.0\",\"x-audience\":\"company-internal\"},\"openapi\":\"3.0.0\",\"paths\":{\"/books/{id}\":{\"get\":{\"parameters\":[{\"in\":\"path\",\"name\":\"id\",\"required\":true,\"schema\":{\"minimum\":1,\"type\":\"integer\"}}],\"responses\":{\"200\":{\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/Seen\"}}},\"description\":\"the book\",\"headers\":{\"x-cache\":{\"schema\":{\"type\":\"string\"}}}},\"404\":{\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/Problem\"}}},\"description\":\"no such book\"}},\"security\":[{\"Token\":[]}],\"tags\":[\"books\"],\"x-go-steps\":[{\"Trail\":false},\"Cache\"]}},\"/health\":{\"get\":{\"responses\":{\"204\":{\"description\":\"alive\"}},\"tags\":[\"health\"]}},\"/loans\":{\"post\":{\"parameters\":[{\"in\":\"header\",\"name\":\"Idempotency-Key\",\"schema\":{\"type\":\"string\"}}],\"requestBody\":{\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/Loan\"}}},\"required\":true},\"responses\":{\"201\":{\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/Loan\"}}},\"description\":\"lent\",\"headers\":{\"x-loan\":{\"schema\":{\"type\":\"string\"}}}},\"409\":{\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/Problem\"}}},\"description\":\"the same request is in progress\"},\"422\":{\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/Problem\"}}},\"description\":\"the key was used for another request\"}},\"security\":[{\"Token\":[]}],\"tags\":[\"loans\"],\"x-go-idempotency\":\"Loans\"}},\"/renewals\":{\"post\":{\"parameters\":[{\"in\":\"header\",\"name\":\"Idempotency-Key\",\"schema\":{\"type\":\"string\"}}],\"requestBody\":{\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/Loan\"}}},\"required\":true},\"responses\":{\"200\":{\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/Loan\"}}},\"description\":\"renewed\"},\"400\":{\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/Problem\"}}},\"description\":\"the key was used for another request\"},\"429\":{\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/Problem\"}}},\"description\":\"the same request is in progress\"}},\"security\":[{\"Token\":[]}],\"tags\":[\"loans\"],\"x-go-idempotency\":{\"busy\":429,\"mismatch\":400,\"name\":\"Loans\"}}},\"/shelves/{shelf}\":{\"put\":{\"parameters\":[{\"in\":\"path\",\"name\":\"shelf\",\"required\":true,\"schema\":{\"minLength\":2,\"type\":\"string\"}},{\"in\":\"query\",\"name\":\"labels\",\"schema\":{\"items\":{\"type\":\"string\"},\"type\":\"array\"}}],\"responses\":{\"200\":{\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/Seen\"}}},\"description\":\"stored\"},\"409\":{\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/Problem\"}}},\"description\":\"someone else holds the shelf\"},\"default\":{\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/Problem\"}}},\"description\":\"problem\"}},\"security\":[{\"Token\":[]}],\"tags\":[\"shelves\"],\"x-go-steps\":[{\"Hold\":[\"shelves\"]},\"Note\"]}}},\"x-go-steps\":[\"Trail\"]}")
 
 func Spec(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Add("Content-Type", "application/json")
 	w.Write(spec)
+}
+
+var specComponentInternal = []byte("{\"components\":{\"schemas\":{\"Loan\":{\"properties\":{\"book\":{\"minimum\":1,\"type\":\"integer\"},\"id\":{\"type\":\"integer\"}},\"required\":[\"book\"],\"type\":\"object\"},\"Problem\":{\"properties\":{\"error\":{\"type\":\"string\"}},\"type\":\"object\"},\"Seen\":{\"properties\":{\"hold\":{\"type\":\"string\"},\"key\":{\"type\":\"string\"},\"op\":{\"type\":\"string\"}},\"type\":\"object\"}},\"securitySchemes\":{\"Token\":{\"scheme\":\"bearer\",\"type\":\"http\"}}},\"info\":{\"title\":\"steps\",\"version\":\"1.0.0\"},\"openapi\":\"3.0.0\",\"paths\":{\"/books/{id}\":{\"get\":{\"parameters\":[{\"in\":\"path\",\"name\":\"id\",\"required\":true,\"schema\":{\"minimum\":1,\"type\":\"integer\"}}],\"responses\":{\"200\":{\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/Seen\"}}},\"description\":\"the book\",\"headers\":{\"x-cache\":{\"schema\":{\"type\":\"string\"}}}},\"404\":{\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/Problem\"}}},\"description\":\"no such book\"}},\"security\":[{\"Token\":[]}],\"tags\":[\"books\"]}},\"/health\":{\"get\":{\"responses\":{\"204\":{\"description\":\"alive\"}},\"tags\":[\"health\"]}},\"/loans\":{\"post\":{\"parameters\":[{\"in\":\"header\",\"name\":\"Idempotency-Key\",\"schema\":{\"type\":\"string\"}}],\"requestBody\":{\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/Loan\"}}},\"required\":true},\"responses\":{\"201\":{\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/Loan\"}}},\"description\":\"lent\",\"headers\":{\"x-loan\":{\"schema\":{\"type\":\"string\"}}}},\"409\":{\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/Problem\"}}},\"description\":\"the same request is in progress\"},\"422\":{\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/Problem\"}}},\"description\":\"the key was used for another request\"}},\"security\":[{\"Token\":[]}],\"tags\":[\"loans\"]}},\"/renewals\":{\"post\":{\"parameters\":[{\"in\":\"header\",\"name\":\"Idempotency-Key\",\"schema\":{\"type\":\"string\"}}],\"requestBody\":{\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/Loan\"}}},\"required\":true},\"responses\":{\"200\":{\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/Loan\"}}},\"description\":\"renewed\"},\"400\":{\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/Problem\"}}},\"description\":\"the key was used for another request\"},\"429\":{\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/Problem\"}}},\"description\":\"the same request is in progress\"}},\"security\":[{\"Token\":[]}],\"tags\":[\"loans\"]}},\"/shelves/{shelf}\":{\"put\":{\"parameters\":[{\"in\":\"path\",\"name\":\"shelf\",\"required\":true,\"schema\":{\"minLength\":2,\"type\":\"string\"}},{\"in\":\"query\",\"name\":\"labels\",\"schema\":{\"items\":{\"type\":\"string\"},\"type\":\"array\"}}],\"responses\":{\"200\":{\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/Seen\"}}},\"description\":\"stored\"},\"409\":{\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/Problem\"}}},\"description\":\"someone else holds the shelf\"},\"default\":{\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/Problem\"}}},\"description\":\"problem\"}},\"security\":[{\"Token\":[]}],\"tags\":[\"shelves\"]}}}}")
+
+var specExternalPartner = []byte("{\"info\":{\"title\":\"steps\",\"version\":\"1.0.0\"},\"openapi\":\"3.0.0\",\"paths\":{}}")
+
+var specs = map[oas.Audience][]byte{
+	oas.BusinessUnitInternal: specComponentInternal,
+	oas.CompanyInternal:      specComponentInternal,
+	oas.ComponentInternal:    specComponentInternal,
+	oas.ExternalPartner:      specExternalPartner,
+	oas.ExternalPublic:       specExternalPartner,
+}
+
+// SpecFor serves the spec that a reader of the audience may see: the
+// operations whose x-audience is the same or wider, the components and
+// tags they use, without x-go-*, x-log, x-trace and x-audience. It panics
+// on an audience that is not one of the oas constants.
+func SpecFor(a oas.Audience) http.HandlerFunc {
+	b, ok := specs[a]
+	if !ok {
+		panic("unknown audience " + string(a))
+	}
+
+	return func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(b)
+	}
 }

@@ -1199,7 +1199,8 @@ func (generator *Generator) specCode(swagger *openapi3.T) jen.Code {
 			"Request")).Block(
 		jen.Id("w").Dot("Header").Call().Dot("Add").Call(jen.Lit("Content-Type"),
 			jen.Lit("application/json")),
-		jen.Id("w").Dot("Write").Call(jen.Id("spec")))
+		jen.Id("w").Dot("Write").Call(jen.Id("spec"))).
+		Add(generator.specForCode(swagger))
 }
 
 // shouldUseExternalTypeAlias determines if an enum schema should use a type alias to an external type

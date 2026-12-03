@@ -2,11 +2,42 @@
 
 package simplearray
 
-import "net/http"
+import (
+	oas "github.com/mikekonan/go-oas3/v2/oas"
+	"net/http"
+)
 
 var spec = []byte("{\"components\":{\"schemas\":{\"SimpleArrayTest\":{\"properties\":{\"optionalArray\":{\"items\":{\"maxLength\":10,\"minLength\":2,\"type\":\"string\"},\"maxItems\":5,\"minItems\":1,\"type\":\"array\"}},\"type\":\"object\"}}},\"info\":{\"title\":\"Simple Array Test\",\"version\":\"1.0.0\",\"x-audience\":\"company-internal\"},\"openapi\":\"3.0.0\",\"paths\":{\"/test\":{\"post\":{\"requestBody\":{\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/SimpleArrayTest\"}}}},\"responses\":{\"200\":{\"description\":\"OK\"}}}}}}")
 
 func Spec(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Add("Content-Type", "application/json")
 	w.Write(spec)
+}
+
+var specComponentInternal = []byte("{\"components\":{\"schemas\":{\"SimpleArrayTest\":{\"properties\":{\"optionalArray\":{\"items\":{\"maxLength\":10,\"minLength\":2,\"type\":\"string\"},\"maxItems\":5,\"minItems\":1,\"type\":\"array\"}},\"type\":\"object\"}}},\"info\":{\"title\":\"Simple Array Test\",\"version\":\"1.0.0\"},\"openapi\":\"3.0.0\",\"paths\":{\"/test\":{\"post\":{\"requestBody\":{\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/SimpleArrayTest\"}}}},\"responses\":{\"200\":{\"description\":\"OK\"}}}}}}")
+
+var specExternalPartner = []byte("{\"info\":{\"title\":\"Simple Array Test\",\"version\":\"1.0.0\"},\"openapi\":\"3.0.0\",\"paths\":{}}")
+
+var specs = map[oas.Audience][]byte{
+	oas.BusinessUnitInternal: specComponentInternal,
+	oas.CompanyInternal:      specComponentInternal,
+	oas.ComponentInternal:    specComponentInternal,
+	oas.ExternalPartner:      specExternalPartner,
+	oas.ExternalPublic:       specExternalPartner,
+}
+
+// SpecFor serves the spec that a reader of the audience may see: the
+// operations whose x-audience is the same or wider, the components and
+// tags they use, without x-go-*, x-log, x-trace and x-audience. It panics
+// on an audience that is not one of the oas constants.
+func SpecFor(a oas.Audience) http.HandlerFunc {
+	b, ok := specs[a]
+	if !ok {
+		panic("unknown audience " + string(a))
+	}
+
+	return func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(b)
+	}
 }

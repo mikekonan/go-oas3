@@ -503,11 +503,13 @@ var (
 )
 
 type GetShelvesShelf200Headers struct {
-	XSign string
+	XSign  string
+	XTrace string
 }
 
 func (h GetShelvesShelf200Headers) Apply(dst http.Header) {
 	dst.Set("x-sign", cast.ToString(h.XSign))
+	dst.Set("x-trace", cast.ToString(h.XTrace))
 }
 
 func (r *GetShelvesShelfRequest) GetShelf() string {

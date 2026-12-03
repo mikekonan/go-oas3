@@ -9,6 +9,12 @@ x-log:
 x-trace:
   fields:
     header.x-request-id: {value: true}
+tags:
+  - name: books
+  - name: shelves
+  - name: members
+  - name: authors
+    description: no operation has it
 paths:
   /books:
     get:
@@ -148,6 +154,10 @@ paths:
           description: the shelf
           headers:
             x-sign:
+              schema:
+                type: string
+            x-trace:
+              description: a header, not the extension
               schema:
                 type: string
           content:

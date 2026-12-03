@@ -284,6 +284,33 @@ paths:
   `default`, or the name is also a step. The group needs typed security, so
   it does not work with `-compat`.
 
+## Spec by audience
+
+New in v2. `SpecFor(a oas.Audience)` returns a handler that serves the spec a
+reader of that audience may see. `Spec` stays as it was: the whole spec with
+every extension.
+
+```go
+r.Get("/openapi.json", api.SpecFor(oas.ExternalPartner))
+r.Get("/internal/openapi.json", api.SpecFor(oas.CompanyInternal))
+```
+
+- A reader sees the operations whose `x-audience` is the same as theirs or
+  wider. Wider means more public: `component-internal`,
+  `business-unit-internal`, `company-internal`, `external-partner`,
+  `external-public`. So a partner sees the partner and the public
+  operations. A company team sees all operations except the
+  `business-unit-internal` and `component-internal` ones.
+- The served spec has no `x-go-*`, `x-log`, `x-trace` and `x-audience`. The
+  generator reads them; a reader does not need them. Other extensions stay.
+- Components that the kept operations do not reach are gone: schemas,
+  responses, parameters, security schemes and the rest. So are the tags no
+  kept operation has, and paths without operations.
+- The specs are built at generation time. Audiences with the same spec
+  share one copy. An audience that is not one of the `oas` constants
+  panics in `SpecFor`, at start.
+- `-compat` does not generate `SpecFor`.
+
 ## Logs and traces
 
 New in v2. Nothing goes to logs or spans unless the spec marks it.
