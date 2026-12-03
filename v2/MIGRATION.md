@@ -472,8 +472,11 @@ behaviour.
   of its own: `by-air` and `by_air` both give `ByAir`. Other values stop
   generation; v1 stopped with a panic, or wrote code that did not compile.
   A `null` value is allowed and gets no constant.
-- A parameter with an enum of `format: iso4217-currency-code` or
-  `iso3166-alpha-2` compiles. v1 named a type that it did not declare.
+- A parameter with an enum of `format: iso4217-currency-code`,
+  `iso3166-alpha-2` or `iso3166-alpha-3` compiles. v1 named a type that it
+  did not declare.
+- A parameter of `format: iso3166-alpha-3` is read and must be a country
+  code, as one of `iso3166-alpha-2` must. v1 left the field empty.
 - A nullable enum, with `nullable: true` or `null` among its values,
   accepts JSON `null` and keeps its zero value, as other types do. v1
   turned `null` away for every enum.

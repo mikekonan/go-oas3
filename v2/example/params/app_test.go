@@ -183,6 +183,9 @@ func TestEnums(t *testing.T) {
 		{"currency", "?currency=EUR", `{"currencies":["USD"]}`, 200, [4]string{"paper", "-", "-", "-"}, `"paper"`},
 		{"currency off enum", "?currency=GBP", `{}`, 400, [4]string{"-", "-", "-", "-"}, ""},
 		{"currency item off enum", "", `{"currencies":["USD","GBP"]}`, 400, [4]string{"-", "-", "-", "-"}, ""},
+		{"country", "?land=DEU&lands=AUT", `{}`, 200, [4]string{"paper", "-", "-", "-"}, `"paper"`},
+		{"country off enum", "?land=AUT", `{}`, 400, [4]string{"-", "-", "-", "-"}, ""},
+		{"not a country", "?lands=AUT&lands=ZZZ", `{}`, 400, [4]string{"-", "-", "-", "-"}, ""},
 	}
 
 	for _, tc := range cases {

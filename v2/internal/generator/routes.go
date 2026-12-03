@@ -3,6 +3,7 @@ package generator
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -24,6 +25,15 @@ const (
 	countryPkg  = "github.com/mikekonan/go-types/v2/country"
 	octetStream = "application/octet-stream"
 )
+
+// codeParsers are the parse helpers of the go-types codes, by format: fn
+// finds the entry of the raw text with by, and the entry gives its code of
+// type name.
+var codeParsers = map[string]struct{ fn, pkg, name, by string }{
+	"iso4217-currency-code": {"parseCurrencyCode", currencyPkg, "Code", "ByCodeStrErr"},
+	"iso3166-alpha-2":       {"parseAlpha2Code", countryPkg, "Alpha2Code", "ByAlpha2CodeStrErr"},
+	"iso3166-alpha-3":       {"parseAlpha3Code", countryPkg, "Alpha3Code", "ByAlpha3CodeStrErr"},
+}
 
 // operation is one operation of the spec with the names the generated code
 // gives it.
@@ -121,13 +131,8 @@ func (generator *Generator) routes(swagger *openapi3.T) jen.Code {
 		}
 	}
 
-	// Qual, not text: the file imports the package only for a name it uses.
-	if generator.parseHelpers[currencyPkg] {
-		code = append(code, parseHelper("parseCurrencyCode", currencyPkg, "Code", "ByCodeStrErr"))
-	}
-
-	if generator.parseHelpers[countryPkg] {
-		code = append(code, parseHelper("parseAlpha2Code", countryPkg, "Alpha2Code", "ByAlpha2CodeStrErr"))
+	for _, format := range slices.Sorted(maps.Keys(generator.parseHelpers)) {
+		code = append(code, parseHelper(codeParsers[format]))
 	}
 
 	return jen.Null().Add(generator.normalizer.doubleLineAfterEachElement(code...)...)
@@ -936,14 +941,10 @@ func (generator *Generator) valueConv(name string, ref *openapi3.SchemaRef) (jen
 		switch schema.Format {
 		case "uuid":
 			return jen.Qual("github.com/google/uuid", "Parse"), true
-		case "iso4217-currency-code":
-			generator.parseHelpers[currencyPkg] = true
+		case "iso4217-currency-code", "iso3166-alpha-2", "iso3166-alpha-3":
+			generator.parseHelpers[schema.Format] = true
 
-			return jen.Id("parseCurrencyCode"), true
-		case "iso3166-alpha-2":
-			generator.parseHelpers[countryPkg] = true
-
-			return jen.Id("parseAlpha2Code"), true
+			return jen.Id(codeParsers[schema.Format].fn), true
 		case "byte", "binary", "json":
 			return nil, false
 		}
@@ -1056,12 +1057,12 @@ func operationExtensions(op *openapi3.Operation) jen.Code {
 	return jen.Map(jen.String()).Qual("encoding/json", "RawMessage").Values(values...)
 }
 
-// parseHelper is a parser of a go-types code: by finds the entry of the
-// raw text, and the entry gives its code of type name.
-func parseHelper(fn string, pkg string, name string, by string) jen.Code {
-	return jen.Func().Id(fn).Params(jen.Id("raw").String()).Params(jen.Qual(pkg, name), jen.Error()).Block(
-		jen.List(jen.Id("c"), jen.Err()).Op(":=").Qual(pkg, by).Call(jen.Id("raw")),
+// parseHelper is a parser of a go-types code. Qual, not text: the file
+// imports the package only for a name it uses.
+func parseHelper(p struct{ fn, pkg, name, by string }) jen.Code {
+	return jen.Func().Id(p.fn).Params(jen.Id("raw").String()).Params(jen.Qual(p.pkg, p.name), jen.Error()).Block(
+		jen.List(jen.Id("c"), jen.Err()).Op(":=").Qual(p.pkg, p.by).Call(jen.Id("raw")),
 		jen.Line(),
-		jen.Return(jen.Id("c").Dot(name).Call(), jen.Err()),
+		jen.Return(jen.Id("c").Dot(p.name).Call(), jen.Err()),
 	)
 }

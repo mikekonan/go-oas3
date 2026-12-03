@@ -10,6 +10,7 @@ import (
 	validation "github.com/go-ozzo/ozzo-validation/v4"
 	uuid "github.com/google/uuid"
 	oas "github.com/mikekonan/go-oas3/v2/oas"
+	countries "github.com/mikekonan/go-types/v2/country"
 	currency "github.com/mikekonan/go-types/v2/currency"
 	"reflect"
 )
@@ -670,6 +671,7 @@ func (enum *PostFormats200HeadersXFormatsItem) UnmarshalText(text []byte) error 
 }
 
 type PostFormatsQueryCurrencyEnum = currency.Code
+type PostFormatsQueryLandEnum = countries.Alpha3Code
 type PostFormatsRequestBodyLayoutEnum string
 
 var (

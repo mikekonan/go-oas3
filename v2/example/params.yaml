@@ -123,6 +123,19 @@ paths:
             type: string
             format: iso4217-currency-code
             enum: [USD, EUR]
+        - in: query
+          name: land
+          schema:
+            type: string
+            format: iso3166-alpha-3
+            enum: [DEU, FRA]
+        - in: query
+          name: lands
+          schema:
+            type: array
+            items:
+              type: string
+              format: iso3166-alpha-3
       requestBody:
         required: true
         content:

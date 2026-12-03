@@ -8,6 +8,7 @@ import (
 	chi "github.com/go-chi/chi/v5"
 	validation "github.com/go-ozzo/ozzo-validation/v4"
 	oas "github.com/mikekonan/go-oas3/v2/oas"
+	countries "github.com/mikekonan/go-types/v2/country"
 	currency "github.com/mikekonan/go-types/v2/currency"
 	cast "github.com/spf13/cast"
 	"log/slog"
@@ -483,6 +484,8 @@ func (h PostFormats200Headers) Apply(dst http.Header) {
 type PostFormatsRequestQuery struct {
 	Currency PostFormatsQueryCurrencyEnum
 	Formats  []PostFormatsQueryFormatsItem
+	Land     PostFormatsQueryLandEnum
+	Lands    []countries.Alpha3Code
 }
 
 func (query PostFormatsRequestQuery) GetCurrency() PostFormatsQueryCurrencyEnum {
@@ -493,9 +496,18 @@ func (query PostFormatsRequestQuery) GetFormats() []PostFormatsQueryFormatsItem 
 	return query.Formats
 }
 
+func (query PostFormatsRequestQuery) GetLand() PostFormatsQueryLandEnum {
+	return query.Land
+}
+
+func (query PostFormatsRequestQuery) GetLands() []countries.Alpha3Code {
+	return query.Lands
+}
+
 func (query PostFormatsRequestQuery) Validate() error {
 	return validation.ValidateStruct(&query,
-		validation.Field(&query.Currency, validation.Skip.When(query.Currency == ""), validation.In("USD", "EUR")))
+		validation.Field(&query.Currency, validation.Skip.When(query.Currency == ""), validation.In("USD", "EUR")),
+		validation.Field(&query.Land, validation.Skip.When(query.Land == ""), validation.In("DEU", "FRA")))
 }
 
 type PostFormatsRequest struct {
@@ -507,6 +519,8 @@ type PostFormatsRequest struct {
 func (r *PostFormatsRequest) parse(p *oas.Parser) {
 	p.QueryAll("formats", &r.Query.Formats, oas.Enum, oas.Optional)
 	p.Query("currency", &r.Query.Currency, parseCurrencyCode, oas.Optional)
+	p.Query("land", &r.Query.Land, parseAlpha3Code, oas.Optional)
+	p.QueryAll("lands", &r.Query.Lands, parseAlpha3Code, oas.Optional)
 	p.Validate(oas.InQuery, r.Query.Validate)
 	p.Body(&r.Body, oas.JSON)
 	p.Validate(oas.InBody, r.Body.Validate)
@@ -689,6 +703,12 @@ func (r *PutShelvesShelfRequest) parse(p *oas.Parser) {
 	p.Validate(oas.InPath, r.Path.Validate)
 	p.Body(&r.Body, oas.JSON)
 	p.Validate(oas.InBody, r.Body.Validate)
+}
+
+func parseAlpha3Code(raw string) (countries.Alpha3Code, error) {
+	c, err := countries.ByAlpha3CodeStrErr(raw)
+
+	return c.Alpha3Code(), err
 }
 
 func parseCurrencyCode(raw string) (currency.Code, error) {

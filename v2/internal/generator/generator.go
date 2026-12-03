@@ -35,7 +35,7 @@ type Generator struct {
 	// errs are the mistakes of the spec that only generation finds, such
 	// as two parts of the spec with one Go name.
 	errs []error
-	// parseHelpers are the go-types packages whose parse helper is used.
+	// parseHelpers are the formats whose parse helper is used.
 	parseHelpers map[string]bool
 	// inputs are the security schemes in use without -compat, by spec key.
 	inputs map[string]*schemeInput
