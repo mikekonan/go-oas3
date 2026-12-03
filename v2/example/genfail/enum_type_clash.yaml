@@ -1,0 +1,31 @@
+# category: spec-shape
+# want: components_gen.go: the spec gives the Go name SizeSmall to two things
+openapi: 3.0.0
+info:
+  title: t
+  version: 1.0.0
+  x-audience: company-internal
+paths:
+  /shelves:
+    post:
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Shelf'}
+      responses:
+        "204":
+          description: ok
+components:
+  schemas:
+    Size:
+      type: string
+      enum: [small, large]
+    SizeSmall:
+      type: object
+      properties:
+        width: {type: integer}
+    Shelf:
+      type: object
+      properties:
+        size: {$ref: '#/components/schemas/Size'}
+        mini: {$ref: '#/components/schemas/SizeSmall'}

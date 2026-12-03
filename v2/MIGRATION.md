@@ -438,6 +438,11 @@ behaviour.
   such as `3d`, or the name of a method of the type, `validate`. v1 wrote
   code that did not compile; a property with an empty name became an
   embedded field `string`.
+- Any other two parts of the spec that give one Go name stop generation
+  before a file is written, and the error names the Go name. The enum
+  value `small` of `Size` and a schema `SizeSmall` both give `SizeSmall`;
+  a query parameter `get-limit` gives the field `GetLimit`, which is also
+  the getter of the parameter `limit`. v1 wrote code that did not compile.
 - A request body with several content types: v1 registered one handler per
   content type on the same route, and the last one won. v2 picks the
   operation by the request `Content-Type`: the most specific type that

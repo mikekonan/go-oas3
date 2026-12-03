@@ -1,0 +1,16 @@
+# category: spec-shape
+# want: routes_gen.go: the spec gives the Go name GetParcelsRequestQuery.GetLimit to two things
+openapi: 3.0.0
+info:
+  title: t
+  version: 1.0.0
+  x-audience: company-internal
+paths:
+  /parcels:
+    get:
+      parameters:
+        - {in: query, name: limit, schema: {type: integer}}
+        - {in: query, name: get-limit, schema: {type: integer}}
+      responses:
+        "204":
+          description: ok

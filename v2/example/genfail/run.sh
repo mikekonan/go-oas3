@@ -7,7 +7,8 @@ set -euo pipefail
 bin=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 cd "$(dirname "$0")"
 
-# A leading underscore keeps the go tool's ./... away from the directory.
+# A leading underscore keeps the go tool's ./... away from the directory. The
+# directory exists, so the checks of the writer run too.
 tmp=_tmp
 trap 'rm -rf "$tmp"' EXIT
 
@@ -17,7 +18,7 @@ for c in *.yaml; do
   [[ -n $want ]] || { echo "FAIL $c: no # want: line"; failed=1; continue; }
   # A "# flags:" line adds flags of the generator.
   read -ra flags <<<"$(sed -n 's|^# flags: ||p' "$c")"
-  rm -rf "$tmp"
+  rm -rf "$tmp" && mkdir "$tmp"
   if out=$("$bin" -swagger-addr "$c" -package example/genfail -path "$tmp" "${flags[@]}" 2>&1); then
     echo "FAIL $c: generates"
     failed=1
