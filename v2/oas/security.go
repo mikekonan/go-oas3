@@ -34,7 +34,7 @@ var errFailedPassingSecurityChecks = errors.New("failed passing security checks"
 // APIKeyHeader reads an apiKey scheme from the header name.
 func APIKeyHeader(name string) Extractor {
 	return func(r *http.Request) (string, string, bool) {
-		value := r.Header.Get(name)
+		value := one(r.Header.Values(name))
 
 		return name, value, value != ""
 	}
@@ -56,7 +56,7 @@ func APIKeyCookie(name string) Extractor {
 // APIKeyQuery reads an apiKey scheme from the query parameter name.
 func APIKeyQuery(name string) Extractor {
 	return func(r *http.Request) (string, string, bool) {
-		value := r.URL.Query().Get(name)
+		value := one(r.URL.Query()[name])
 
 		return name, value, value != ""
 	}
@@ -67,7 +67,7 @@ func APIKeyQuery(name string) Extractor {
 // only; the value is what follows it.
 func HTTPAuth(name string, prefix string) Extractor {
 	return func(r *http.Request) (string, string, bool) {
-		value, found := strings.CutPrefix(r.Header.Get("Authorization"), prefix)
+		value, found := strings.CutPrefix(one(r.Header.Values("Authorization")), prefix)
 		if !found {
 			return "", "", false
 		}
@@ -82,7 +82,7 @@ func HTTPAuth(name string, prefix string) Extractor {
 // follows them.
 func HTTPScheme(name string, scheme string) Extractor {
 	return func(r *http.Request) (string, string, bool) {
-		got, value, found := strings.Cut(r.Header.Get("Authorization"), " ")
+		got, value, found := strings.Cut(one(r.Header.Values("Authorization")), " ")
 		if !found || !strings.EqualFold(got, scheme) {
 			return "", "", false
 		}
@@ -91,6 +91,20 @@ func HTTPScheme(name string, scheme string) Extractor {
 
 		return name, value, value != ""
 	}
+}
+
+// one is the only value of a header or a query parameter, or "" when the
+// request has none or more than one. Readers differ on which of several
+// values counts, so a proxy could check one credential and the service
+// read another; a credential sent twice is none. A cookie may come twice,
+// for two paths, and keeps the first, as browsers send the cookie of the
+// longer path first.
+func one(values []string) string {
+	if len(values) != 1 {
+		return ""
+	}
+
+	return values[0]
 }
 
 // checkSecurity runs the requirement branches of an operation in order; the

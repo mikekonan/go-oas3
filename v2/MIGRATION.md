@@ -781,6 +781,15 @@ unless the item says otherwise.
 - The scheme name in the `Authorization` header matches in any case and
   may have more than one space after it, as RFC 9110 says: v1 answered
   `bearer t1` with 401. The service still checks the token.
+- A credential sent twice, in two header lines or in two query keys, is no
+  credential, also with `-compat`. Readers differ on which value counts:
+  Go takes the first, many proxies the last. So a proxy could check one
+  token and the service read another. An `apiKey` cookie may still come
+  twice, for two paths, and the first one counts, as in v1.
+- A header or query parameter that holds one value fails as a bad request
+  when it comes more than once: `limit=5&limit=500`, or two `X-Id` lines.
+  v1 read the first value. A list parameter still reads all of them. With
+  `-compat` the first value still counts.
 - A required property with `readOnly: true` is required in responses
   only, as OpenAPI says: a request may leave it off, and its rules hold
   when it is sent. Its field keeps no `omitempty`, so a response always

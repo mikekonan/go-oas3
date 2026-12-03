@@ -281,6 +281,12 @@ func TestHandleParseFailures(t *testing.T) {
 		}, oas.BodyUnmarshalFailed, "BodyUnmarshalFailed:cut"},
 		{"body validation", setBody(`{"title":""}`), oas.BodyValidationFailed, "BodyValidationFailed:title: cannot be blank"},
 		{"security", setHeader("Authorization", "Bearer bad"), oas.SecurityParseFailed, "SecurityParseFailed:failed passing security checks"},
+		{"security sent twice", func(r *http.Request) { r.Header.Add("Authorization", "Bearer good") },
+			oas.SecurityParseFailed, "SecurityParseFailed:failed passing security checks"},
+		{"header sent twice", func(r *http.Request) { r.Header.Add("x-id", "cd") },
+			oas.HeaderParseFailed, "HeaderParseFailed:x-id:the parameter is sent 2 times, not once"},
+		{"query sent twice", setQuery("status=on&limit=5&limit=500&tag=ab"),
+			oas.QueryParseFailed, "QueryParseFailed:limit:the parameter is sent 2 times, not once"},
 	}
 
 	for _, tt := range tests {
@@ -298,6 +304,19 @@ func TestHandleParseFailures(t *testing.T) {
 				t.Fatalf("hooks: %q", rec.log)
 			}
 		})
+	}
+}
+
+// TestSentTwiceLax: -compat reads the first of several values, as v1 did.
+func TestSentTwiceLax(t *testing.T) {
+	var rec recorder
+	rec.serve(t, goodRequest(func(r *http.Request) {
+		r.URL.RawQuery = "status=on&limit=5&limit=500&tag=ab"
+		r.Header.Add("x-id", "cd")
+	}), echo, oas.LaxBody())
+
+	if res := rec.req.ProcessingResult; res.Type() != oas.ParseSucceed || rec.req.Query.Limit != 5 || rec.req.Header.ID != "ab" {
+		t.Fatalf("type %d, limit %d, id %q", res.Type(), rec.req.Query.Limit, rec.req.Header.ID)
 	}
 }
 

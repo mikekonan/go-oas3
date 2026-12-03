@@ -534,21 +534,21 @@ func (r *Request[K]) meta() *RequestMeta {
 
 // Header reads the header name into dst.
 func (p *Parser) Header[T any](name string, dst *T, conv Conv[T], checks ...Check) {
-	if v, ok := p.value(InHeader, name); ok {
+	if v, ok := p.scalar(InHeader, name); ok {
 		p.set(InHeader, name, v, dst, conv, checks)
 	}
 }
 
 // Path reads the path parameter name into dst.
 func (p *Parser) Path[T any](name string, dst *T, conv Conv[T], checks ...Check) {
-	if v, ok := p.value(InPath, name); ok {
+	if v, ok := p.scalar(InPath, name); ok {
 		p.set(InPath, name, v, dst, conv, checks)
 	}
 }
 
 // Query reads the query parameter name into dst.
 func (p *Parser) Query[T any](name string, dst *T, conv Conv[T], checks ...Check) {
-	if v, ok := p.value(InQuery, name); ok {
+	if v, ok := p.scalar(InQuery, name); ok {
 		p.set(InQuery, name, v, dst, conv, checks)
 	}
 }
@@ -621,7 +621,7 @@ func (p *Parser) QueryAll[S ~[]T, T any](name string, dst *S, conv Conv[T], chec
 // Ptr reads a parameter into a pointer (x-go-pointer). With Optional among
 // the checks the pointer stays nil when the parameter is absent.
 func (p *Parser) Ptr[T any](in In, name string, dst **T, conv Conv[T], checks ...Check) {
-	v, ok := p.value(in, name)
+	v, ok := p.scalar(in, name)
 	if !ok {
 		return
 	}
@@ -722,6 +722,34 @@ func (p *Parser) value(in In, name string) (string, bool) {
 	v, err := unescape(raw, escaped)
 	if err != nil {
 		p.fail(Event{Kind: EventParseFailed, In: in, Field: name}, parseFailed(in), p.hideValue(raw, err))
+
+		return "", false
+	}
+
+	return v, true
+}
+
+// scalar is value for a parameter that holds one value. Such a header or
+// query parameter sent more than once fails: readers differ on which of
+// the values counts (Go takes the first, many proxies the last), so a
+// check in front of the service could pass one value and the service
+// read another. -compat takes the first, as v1 did.
+func (p *Parser) scalar(in In, name string) (string, bool) {
+	v, ok := p.value(in, name)
+	if !ok || p.c.m.laxBody {
+		return v, ok
+	}
+
+	n := 0
+	switch in {
+	case InHeader:
+		n = len(p.c.r.Header.Values(name))
+	case InQuery:
+		n = len(p.queryValues()[name])
+	}
+
+	if n > 1 {
+		p.fail(Event{Kind: EventParseFailed, In: in, Field: name}, parseFailed(in), fmt.Errorf("the parameter is sent %d times, not once", n))
 
 		return "", false
 	}

@@ -581,3 +581,30 @@ func TestHTTPScheme(t *testing.T) {
 		}
 	}
 }
+
+// TestCredentialSentTwice: a credential in two header lines or two query
+// keys is none, as readers differ on which one counts; a cookie keeps the
+// first.
+func TestCredentialSentTwice(t *testing.T) {
+	r := httptest.NewRequest(http.MethodGet, "/?key=k1&key=k2", nil)
+	r.Header.Add("Authorization", "Bearer t1")
+	r.Header.Add("Authorization", "Bearer t2")
+	r.Header.Add("X-Key", "k1")
+	r.Header.Add("X-Key", "k2")
+	r.Header.Add("Cookie", "key=k1; key=k2")
+	extractors := map[string]oas.Extractor{
+		"http scheme": oas.HTTPScheme("Bearer", "Bearer"),
+		"http auth":   oas.HTTPAuth("Bearer", "Bearer "),
+		"header":      oas.APIKeyHeader("X-Key"),
+		"query":       oas.APIKeyQuery("key"),
+	}
+	for name, extract := range extractors {
+		if _, value, ok := extract(r); ok {
+			t.Errorf("%s: got %q", name, value)
+		}
+	}
+
+	if _, value, ok := oas.APIKeyCookie("key")(r); !ok || value != "k1" {
+		t.Errorf("cookie: got %q, %v", value, ok)
+	}
+}
