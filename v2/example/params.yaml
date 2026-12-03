@@ -78,6 +78,11 @@ paths:
           schema:
             type: integer
             minimum: 1
+        - in: query
+          name: isbn
+          schema:
+            type: string
+            pattern: '^[0-9]{10}$'
       responses:
         '200':
           description: what the service got

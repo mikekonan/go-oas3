@@ -95,6 +95,8 @@ func TestParams(t *testing.T) {
 		{"page not whole", "names=ab&page=1.5", nil, 400, `strconv.Atoi`},
 		{"kind off enum", base + "&kind=video", nil, 400, `invalid Kind enum value`},
 		{"page zero", "names=ab&page=0", nil, 400, `Page: cannot be blank`},
+		{"isbn off pattern", base + "&isbn=12", nil, 400, `isbn not matched`},
+		{"isbn matches", base + "&isbn=0123456789", nil, 200, `"op":"get"`},
 	}
 
 	for _, tc := range cases {

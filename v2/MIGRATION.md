@@ -669,6 +669,8 @@ unless the item says otherwise.
 - `pattern` is checked, as `x-go-regex` is. v1 ignored it. When both are
   set, `x-go-regex` wins. A regular expression that Go cannot compile stops
   generation, also with `-compat`; v1 compiled it at start and panicked.
+  An optional parameter that is not sent, or sent empty, is not matched:
+  v1 matched `""` against `x-go-regex`, so such a request failed.
 - Every item of a list is checked against the item schema: length, bounds,
   `pattern`, nested lists. An empty item fails when the item bounds do not
   allow it, for example `0` with `minimum: 1`.

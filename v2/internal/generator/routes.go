@@ -958,6 +958,12 @@ func (generator *Generator) parseParam(p *openapi3.Parameter) jen.Code {
 
 	if isSchemaType(schema.Type, "string") && len(schema.Enum) == 0 && !generator.typee.isCustomType(schema) {
 		if re := generator.regex(schema); re != nil {
+			// An optional parameter that is not sent has no text to match.
+			// v1 matched "" against x-go-regex, so -compat does too.
+			if !p.Required && !hasDefault && !pointer && generator.typed() {
+				checks = append(checks, jen.Qual(oasPkg, "Optional"))
+			}
+
 			checks = append(checks, jen.Qual(oasPkg, "Match").Call(re))
 		}
 	}

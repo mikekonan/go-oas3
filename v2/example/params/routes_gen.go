@@ -313,6 +313,7 @@ func (header GetBooksRequestHeader) Validate() error {
 type GetBooksRequestQuery struct {
 	Flag  bool
 	Ids   []int
+	Isbn  string
 	Kind  Kind
 	Names []string
 	Note  *string
@@ -327,6 +328,10 @@ func (query GetBooksRequestQuery) GetFlag() bool {
 
 func (query GetBooksRequestQuery) GetIds() []int {
 	return query.Ids
+}
+
+func (query GetBooksRequestQuery) GetIsbn() string {
+	return query.Isbn
 }
 
 func (query GetBooksRequestQuery) GetKind() Kind {
@@ -356,6 +361,7 @@ func (query GetBooksRequestQuery) GetSince() string {
 func (query GetBooksRequestQuery) Validate() error {
 	return validation.ValidateStruct(&query,
 		validation.Field(&query.Ids, validation.By(oas.Unique), validation.Each(validation.Required, validation.Min(1))),
+		validation.Field(&query.Isbn, validation.Skip.When(query.Isbn == ""), validation.Match(oas.Regexp("^[0-9]{10}$"))),
 		validation.Field(&query.Names, validation.Each(validation.Required, validation.RuneLength(2, 0))),
 		validation.Field(&query.Page, validation.Required, validation.Min(1)),
 		validation.Field(&query.Ratio, validation.Min(0.5)))
@@ -378,6 +384,7 @@ func (r *GetBooksRequest) parse(p *oas.Parser) {
 	p.Ptr(oas.InQuery, "note", &r.Query.Note, oas.Str, oas.Optional)
 	p.Query("kind", &r.Query.Kind, oas.Enum, oas.Optional)
 	p.Query("page", &r.Query.Page, strconv.Atoi)
+	p.Query("isbn", &r.Query.Isbn, oas.Str, oas.Optional, oas.Match(oas.Regexp("^[0-9]{10}$")))
 	p.Validate(oas.InQuery, r.Query.Validate)
 }
 
