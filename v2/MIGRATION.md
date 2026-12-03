@@ -99,7 +99,7 @@ Tests can read a response without reflect: `Status()`, `ContentType()`,
 `Mount` accepts any router with `Method(method, pattern string, h http.Handler)`;
 `chi.Router` has it. Other options: `oas.Wrap` adds middleware per operation,
 `oas.RouteBy` picks a router per operation, `oas.BodyLimit` sets the
-largest request body.
+largest request body, `oas.JSONDepth` the deepest JSON body.
 
 ## Failures
 
@@ -634,6 +634,12 @@ unless the item says otherwise.
 - A request body is read up to 10 MiB, also with `-compat`. A larger body
   fails as a bad request. `oas.BodyLimit(n)` sets another limit, and `0`
   turns it off. v1 read a body of any size into memory.
+- A JSON request body may nest objects and arrays 64 levels deep, also
+  with `-compat`. A deeper body fails as a bad request before it is
+  decoded. `oas.JSONDepth(n)` sets another limit, and `0` turns it off.
+  The decoder of a type that holds itself, such as a tree, reads the rest
+  of the body again at each level, so without a limit one deep body can
+  hold a CPU for seconds.
 
 - An optional property leaves a zero value that its schema does not allow off the wire:
   `null` for a nil list, map, pointer or value of any type, unless the

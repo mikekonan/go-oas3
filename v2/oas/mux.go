@@ -76,6 +76,7 @@ type Mux struct {
 	schemes    map[SecurityScheme]scheme
 	tracer     Tracer
 	bodyLimit  int64
+	jsonDepth  int
 	laxBody    bool
 	routes     []*route
 	errs       []error
@@ -130,14 +131,17 @@ var (
 )
 
 // defaultBodyLimit is the size of a request body that BodyLimit does not
-// change.
-const defaultBodyLimit = 10 << 20
+// change, and defaultJSONDepth the nesting that JSONDepth does not change.
+const (
+	defaultBodyLimit = 10 << 20
+	defaultJSONDepth = 64
+)
 
 // NewMux starts a mux on r. path reads path parameters. failures answers
 // failed requests; nil answers with the first failure as it is, which only
 // suits handlers that send failures without a body.
 func NewMux(r Router, path PathFunc, failures FailureResponder, opts ...Option) *Mux {
-	m := &Mux{router: r, path: path, failures: failures, schemes: map[SecurityScheme]scheme{}, pass: map[string]bool{}, bodyLimit: defaultBodyLimit}
+	m := &Mux{router: r, path: path, failures: failures, schemes: map[SecurityScheme]scheme{}, pass: map[string]bool{}, bodyLimit: defaultBodyLimit, jsonDepth: defaultJSONDepth}
 	for _, opt := range opts {
 		opt(m)
 	}
@@ -181,6 +185,18 @@ func RouteBy(pick func(op Operation) Router) Option {
 func BodyLimit(n int64) Option {
 	return func(m *Mux) {
 		m.bodyLimit = n
+	}
+}
+
+// JSONDepth sets the deepest nesting of objects and arrays in a JSON
+// request body; 0 or less means no limit. The default is 64. A deeper body
+// fails as Invalid before it is decoded. The decoder of a type that holds
+// itself, such as a tree, reads the rest of the body again at each level,
+// so without a limit one deep body costs seconds of CPU. A typed guard
+// runs after the body is decoded, so the cost comes before the token check.
+func JSONDepth(n int) Option {
+	return func(m *Mux) {
+		m.jsonDepth = n
 	}
 }
 
@@ -375,9 +391,45 @@ func (m *Mux) readBody(c *call, want string) (body []byte, bodyErr error) {
 		bodyErr = err
 	case len(data) > 0 && !m.laxBody && !accepts(want, got):
 		bodyErr = fmt.Errorf("content type %q is not %s", got, want)
+	case m.jsonDepth > 0 && media.Of(want) == media.JSON && tooDeep(data, m.jsonDepth):
+		bodyErr = fmt.Errorf("the body is nested more than %d levels deep", m.jsonDepth)
 	}
 
 	return data, bodyErr
+}
+
+// tooDeep: objects and arrays in the JSON text data nest more than limit
+// levels deep. data need not be valid: the decoder checks that.
+func tooDeep(data []byte, limit int) bool {
+	depth, inString, escaped := 0, false, false
+	for _, b := range data {
+		if inString {
+			switch {
+			case escaped:
+				escaped = false
+			case b == '\\':
+				escaped = true
+			case b == '"':
+				inString = false
+			}
+
+			continue
+		}
+
+		switch b {
+		case '"':
+			inString = true
+		case '{', '[':
+			depth++
+			if depth > limit {
+				return true
+			}
+		case '}', ']':
+			depth--
+		}
+	}
+
+	return false
 }
 
 // accepts tells whether a body of content type got may go to an operation

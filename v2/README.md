@@ -228,7 +228,7 @@ field, and a missing piece is a compile error or a `Mount` error.
 | Spec by audience | `x-audience` | `SpecFor(oas.ExternalPartner, nil)` serves only what a partner may see | [Spec by audience](MIGRATION.md#spec-by-audience) |
 | Logs and traces | `x-log`, `x-trace` | `oas.LogHandler`, `oas.LogDone`, `oas.Trace`; nothing goes out unless the spec marks it | [Logs and traces](MIGRATION.md#logs-and-traces) |
 | Middleware | | `oas.Wrap` per operation, `oas.RouteBy` picks a router per operation | [Wiring](MIGRATION.md#wiring) |
-| Body size | | `oas.BodyLimit(n)`; the default is 10 MiB | [Stricter checks](MIGRATION.md#stricter-checks) |
+| Body size | | `oas.BodyLimit(n)`; the default is 10 MiB. `oas.JSONDepth(n)`; the default is 64 levels | [Stricter checks](MIGRATION.md#stricter-checks) |
 | Content types | `content`, `xml` | JSON and XML by tags with the names of the spec; text and binary bodies as `string` or `[]byte` | [Stricter checks](MIGRATION.md#stricter-checks) |
 
 ## Extensions

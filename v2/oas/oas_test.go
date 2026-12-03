@@ -543,6 +543,49 @@ func TestRequestBody(t *testing.T) {
 	}
 }
 
+// TestJSONDepth: a JSON body nested deeper than the limit fails before it
+// is decoded; brackets in strings do not count.
+func TestJSONDepth(t *testing.T) {
+	nested := func(title string, depth int) string {
+		return `{"title":` + title + `,"x":` + strings.Repeat("[", depth-1) + strings.Repeat("]", depth-1) + "}"
+	}
+	tests := []struct {
+		name string
+		opts []oas.Option
+		body string
+		want string
+	}{
+		{"at the limit", nil, nested(`"t"`, 64), "<nil>"},
+		{"past the limit", nil, nested(`"t"`, 65), "the body is nested more than 64 levels deep"},
+		{"brackets in a string", nil, nested(`"\\\"[[{{"`, 64), "<nil>"},
+		{"own limit", []oas.Option{oas.JSONDepth(2)}, nested(`"t"`, 3), "the body is nested more than 2 levels deep"},
+		{"no limit", []oas.Option{oas.JSONDepth(0)}, nested(`"t"`, 500), "<nil>"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mux := http.NewServeMux()
+			m := oas.NewMux(stdRouter{mux}, (*http.Request).PathValue, nil, append(tt.opts, oas.PassBadRequests())...)
+			op := oas.Operation{Name: "Post", Method: http.MethodPost, Pattern: "/p", ContentType: "application/json"}
+			var got error
+			oas.Handle(m, op, func(r *putRequest, p *oas.Parser) { p.Body(&r.Body, oas.JSON) }, func(_ context.Context, req putRequest) putResponse {
+				got = req.ProcessingResult.Err()
+
+				return oas.NewResponse[opPut]().Status(200).TextHtml().Body("ok").Build()
+			}).Free()
+			if err := m.Done(); err != nil {
+				t.Fatal(err)
+			}
+
+			r := httptest.NewRequest(http.MethodPost, "/p", strings.NewReader(tt.body))
+			r.Header.Set("Content-Type", "application/json")
+			mux.ServeHTTP(httptest.NewRecorder(), r)
+			if fmt.Sprint(got) != tt.want {
+				t.Fatalf("got %v, want %s", got, tt.want)
+			}
+		})
+	}
+}
+
 // TestXMLEnd: after the root element only spaces, comments and processing
 // instructions may come.
 func TestXMLEnd(t *testing.T) {
