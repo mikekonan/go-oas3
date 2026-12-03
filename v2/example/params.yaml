@@ -476,6 +476,18 @@ components:
         text:
           type: string
           x-go-string-trimmable: true
+    Slot:
+      description: required properties that may be null
+      type: object
+      required: [place, mark]
+      properties:
+        place:
+          type: string
+          nullable: true
+        mark:
+          type: string
+          nullable: true
+          x-go-pointer: true
     Plain:
       description: its v1 helper type has the name of the local copy
       type: object

@@ -820,7 +820,7 @@ func (generator *Generator) componentFromSchema(name string, parentSchema *opena
 
 	// Rules of the optional properties first, then of the required ones, each
 	// in name order.
-	var fieldValidationRules, shadows, required, trims []jen.Code
+	var fieldValidationRules, shadows, required, jsonRequired, trims []jen.Code
 	fields := generator.typeProperties(name, parentSchema.Value)
 	if x := parentSchema.Value.XML; generator.typee.xml && x != nil && x.Name != "" {
 		// The root element of the type, and the check of its name. The
@@ -842,13 +842,16 @@ func (generator *Generator) componentFromSchema(name string, parentSchema *opena
 
 			schema := parentSchema.Value.Properties[property]
 			field := title(generator.normalizer.normalize(property))
-			if rule := generator.fieldValidationRuleFromSchema("body", field, schema, isRequired); rule != nil {
+			pointer := generator.typee.getXGoPointer(schema.Value)
+			// A nil pointer is null, which a nullable property may be.
+			mustSet := isRequired && !(schema.Value.Nullable && pointer)
+			if rule := generator.fieldValidationRuleFromSchema("body", field, schema, mustSet); rule != nil {
 				fieldValidationRules = append(fieldValidationRules, jen.Line().Add(rule))
 			}
 
 			if generator.getXGoStringTrimmable(schema) {
 				at := jen.Op("&").Id("body").Dot(field)
-				if generator.typee.getXGoPointer(schema.Value) {
+				if pointer {
 					at = jen.Id("body").Dot(field)
 				}
 
@@ -860,15 +863,34 @@ func (generator *Generator) componentFromSchema(name string, parentSchema *opena
 			}
 
 			missing := jen.Id(generator.errVar(property + " is required"))
-			if generator.typee.getXGoPointer(schema.Value) {
+			at := jen.Id("value").Dot(plainName(name)).Dot(field)
+			if pointer {
 				// The field is a pointer already: nil is not set.
-				required = append(required, jen.Qual(oasPkg, "Given").Call(jen.Id("value").Dot(plainName(name)).Dot(field), missing))
+				required = append(required, jen.Qual(oasPkg, "Given").Call(at, missing))
+			} else {
+				shadows = append(shadows, generator.propertyField(name, property, schema, true, false))
+				required = append(required, jen.Qual(oasPkg, "Take").Call(jen.Id("value").Dot(field), jen.Op("&").Add(at), missing))
+			}
+
+			if !schema.Value.Nullable {
+				jsonRequired = append(jsonRequired, required[len(required)-1])
 				continue
 			}
 
-			shadows = append(shadows, generator.propertyField(name, property, schema, true, false))
-			required = append(required, jen.Qual(oasPkg, "Take").Call(
-				jen.Id("value").Dot(field), jen.Op("&").Id("value").Dot(plainName(name)).Dot(field), missing))
+			// JSON null is a value of a nullable property: the key is
+			// enough. XML has no null.
+			decoded := jen.Id("value").Dot(field)
+			if pointer {
+				decoded = at
+			}
+
+			missing = jen.Qual(oasPkg, "GivenOrNull").Call(decoded, jen.Id("data"), jen.Lit(property), missing)
+			if pointer {
+				jsonRequired = append(jsonRequired, missing)
+				continue
+			}
+
+			jsonRequired = append(jsonRequired, jen.Qual(oasPkg, "Take").Call(jen.Id("value").Dot(field), jen.Op("&").Add(at), missing))
 		}
 	}
 
@@ -878,7 +900,7 @@ func (generator *Generator) componentFromSchema(name string, parentSchema *opena
 		return jen.Add(componentStruct).Add(jen.Line().Line()).Add(validateFunc)
 	}
 
-	decoders := jen.Add(generator.unmarshalFunc(name, shadows, required, trims, false))
+	decoders := jen.Add(generator.unmarshalFunc(name, shadows, jsonRequired, trims, false))
 	if generator.typee.xml {
 		decoders.Line().Line().Add(generator.unmarshalFunc(name, shadows, required, trims, true))
 	}

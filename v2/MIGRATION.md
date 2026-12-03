@@ -477,6 +477,12 @@ behaviour.
 - A nullable enum, with `nullable: true` or `null` among its values,
   accepts JSON `null` and keeps its zero value, as other types do. v1
   turned `null` away for every enum.
+- A required property that is `nullable` accepts JSON `null`; only a
+  missing key is an error. With `x-go-pointer` the field is nil on `null`.
+  Without it the field keeps its zero value, and the zero must pass the
+  rules of the property: a `minLength` still turns `null` away, so use
+  `x-go-pointer` where `null` and the zero differ. v1 answered `null` with
+  "is required".
 - A parameter `in: path` whose `{name}` the path does not have, and a path
   with one `{name}` twice, stop generation. v1 wrote an operation that
   turned every request away as bad, or one that chi refused to mount.

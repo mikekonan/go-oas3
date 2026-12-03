@@ -138,6 +138,17 @@ func Take[T any](v *T, dst *T, missing error) error {
 	return nil
 }
 
+// GivenOrNull gives missing when v is nil and the JSON object data does
+// not have key: a required property that may be null did not come. A nil v
+// with the key came as null.
+func GivenOrNull[T any](v *T, data []byte, key string, missing error) error {
+	if v != nil || hasKey(data, key) {
+		return nil
+	}
+
+	return missing
+}
+
 // Given gives missing when v is nil: a required property that is a
 // pointer did not come, or came as null.
 func Given[T any](v *T, missing error) error {
@@ -563,4 +574,32 @@ func convAll[T any](items []string, conv Conv[T]) ([]T, error) {
 	}
 
 	return out, nil
+}
+
+// hasKey tells whether the JSON object data has key at its top level. The
+// match is exact: encoding/json also takes a key that differs in case, but
+// strict here only turns such a null away as missing.
+func hasKey(data []byte, key string) bool {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return false
+	}
+
+	for dec.More() {
+		t, err := dec.Token()
+		if err != nil {
+			return false
+		}
+
+		if t == key {
+			return true
+		}
+
+		var skip json.RawMessage
+		if err := dec.Decode(&skip); err != nil {
+			return false
+		}
+	}
+
+	return false
 }

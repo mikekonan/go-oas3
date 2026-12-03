@@ -27,7 +27,9 @@ var (
 	errInvalidPostFormatsQueryFormatsItemEnumValue       = errors.New("invalid PostFormatsQueryFormatsItem enum value")
 	errInvalidPostFormatsRequestBodyLayoutEnumEnumValue  = errors.New("invalid PostFormatsRequestBodyLayoutEnum enum value")
 	errInvalidPostFormatsRequestBodySizesItemEnumValue   = errors.New("invalid PostFormatsRequestBodySizesItem enum value")
+	errMarkIsRequired                                    = errors.New("mark is required")
 	errNameIsRequired                                    = errors.New("name is required")
+	errPlaceIsRequired                                   = errors.New("place is required")
 	errTextIsRequired                                    = errors.New("text is required")
 	errYearIsRequired                                    = errors.New("year is required")
 )
@@ -444,6 +446,63 @@ type Seen struct {
 }
 
 func (body Seen) Validate() error {
+	return nil
+}
+
+type Slot struct {
+	Mark  *string `json:"mark" xml:"mark"`
+	Place string  `json:"place" xml:"place"`
+}
+
+func (body *Slot) UnmarshalJSON(data []byte) error {
+	type plain Slot
+	type slot struct {
+		plain
+		Place *string `json:"place" xml:"place"`
+	}
+
+	var value slot
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if err := cmp.Or(
+		oas.GivenOrNull(value.plain.Mark, data, "mark", errMarkIsRequired),
+		oas.Take(value.Place, &value.plain.Place, oas.GivenOrNull(value.Place, data, "place", errPlaceIsRequired)),
+	); err != nil {
+		return err
+	}
+
+	*body = Slot(value.plain)
+
+	return nil
+}
+
+func (body *Slot) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	type plain Slot
+	type slot struct {
+		plain
+		Place *string `json:"place" xml:"place"`
+	}
+
+	var value slot
+	if err := d.DecodeElement(&value, &start); err != nil {
+		return err
+	}
+
+	if err := cmp.Or(
+		oas.Given(value.plain.Mark, errMarkIsRequired),
+		oas.Take(value.Place, &value.plain.Place, errPlaceIsRequired),
+	); err != nil {
+		return err
+	}
+
+	*body = Slot(value.plain)
+
+	return nil
+}
+
+func (body Slot) Validate() error {
 	return nil
 }
 

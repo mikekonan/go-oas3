@@ -3,6 +3,7 @@ package params
 import (
 	"encoding/json"
 	"encoding/xml"
+	"strings"
 	"testing"
 )
 
@@ -64,5 +65,40 @@ func TestLabelXML(t *testing.T) {
 
 	if err := xml.Unmarshal([]byte(`<label></label>`), &l); err == nil {
 		t.Error("a missing code passed")
+	}
+}
+
+// TestSlotNull: a required property that may be null takes null, but its
+// key must come. A pointer keeps null as nil.
+func TestSlotNull(t *testing.T) {
+	tests := []struct {
+		name string
+		body string
+		ok   bool
+	}{
+		{"null", `{"place":null,"mark":null}`, true},
+		{"values", `{"place":"a","mark":"b"}`, true},
+		{"missing", `{"mark":"b"}`, false},
+		{"pointer missing", `{"place":"a"}`, false},
+		{"nested key", `{"x":{"place":"a"},"mark":null}`, false},
+		{"null body", `null`, false},
+	}
+
+	for _, tt := range tests {
+		var s Slot
+		err := json.Unmarshal([]byte(tt.body), &s)
+		if (err == nil) != tt.ok {
+			t.Errorf("%s: got %v", tt.name, err)
+		}
+	}
+
+	var s Slot
+	if err := json.Unmarshal([]byte(`{"place":"a","mark":null}`), &s); err != nil || s.Mark != nil || s.Place != "a" {
+		t.Errorf("got %q, %v, %v", s.Place, s.Mark, err)
+	}
+
+	// The error of a wrong type names the property.
+	if err := json.Unmarshal([]byte(`{"place":5,"mark":null}`), &s); err == nil || !strings.Contains(err.Error(), "place") {
+		t.Errorf("got %v", err)
 	}
 }
