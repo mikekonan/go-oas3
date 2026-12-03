@@ -388,6 +388,9 @@ components:
         lang:
           type: string
           default: en
+        secret:
+          type: string
+          writeOnly: true
         pages:
           type: array
           items:

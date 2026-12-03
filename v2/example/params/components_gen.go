@@ -44,6 +44,7 @@ type Book struct {
 	Editions []Edition          `json:"editions,omitzero" xml:"editions,omitempty"`
 	Lang     string             `json:"lang" xml:"lang"`
 	Pages    []int              `json:"pages,omitzero" xml:"pages,omitempty"`
+	Secret   string             `json:"secret,omitzero" xml:"secret,omitempty"`
 	Sets     [][]Edition        `json:"sets,omitzero" xml:"sets,omitempty"`
 	Shelves  [][]string         `json:"shelves,omitzero" xml:"shelves,omitempty"`
 	Title    Title              `json:"title,omitempty" xml:"title,omitempty"`
@@ -91,6 +92,22 @@ func (body *Book) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 	*body = Book(value.plain)
 
 	return nil
+}
+
+func (body Book) MarshalJSON() ([]byte, error) {
+	type plain Book
+	var zero Book
+	body.Secret = zero.Secret
+
+	return json.Marshal(plain(body))
+}
+
+func (body Book) MarshalXML(e *xml.Encoder, start xml.StartElement) error {
+	type plain Book
+	var zero Book
+	body.Secret = zero.Secret
+
+	return e.EncodeElement(plain(body), start)
 }
 
 func (body Book) Validate() error {

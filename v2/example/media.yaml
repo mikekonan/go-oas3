@@ -145,6 +145,7 @@ components:
         Ref:
           type: string
           maxLength: 4
+        token: {type: string, writeOnly: true}
         id:
           type: integer
           xml: {attribute: true}
@@ -177,3 +178,4 @@ components:
       properties:
         qty: {type: integer, minimum: 1}
         unit: {type: string, enum: [box, bag]}
+        note: {type: string, writeOnly: true, xml: {attribute: true}}

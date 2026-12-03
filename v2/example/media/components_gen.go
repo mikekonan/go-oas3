@@ -20,6 +20,7 @@ var (
 
 type Line struct {
 	XMLName xml.Name     `json:"-" xml:"line"`
+	Note    string       `json:"note,omitzero" xml:"note,attr,omitempty"`
 	Qty     int          `json:"qty" xml:"qty"`
 	Unit    LineUnitEnum `json:"unit,omitzero" xml:"unit,omitempty"`
 }
@@ -68,6 +69,23 @@ func (body *Line) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 	return nil
 }
 
+func (body Line) MarshalJSON() ([]byte, error) {
+	type plain Line
+	var zero Line
+	body.Note = zero.Note
+
+	return json.Marshal(plain(body))
+}
+
+func (body Line) MarshalXML(e *xml.Encoder, start xml.StartElement) error {
+	type plain Line
+	var zero Line
+	body.Note = zero.Note
+	start.Name = xml.Name{Local: "line"}
+
+	return e.EncodeElement(plain(body), start)
+}
+
 func (body Line) Validate() error {
 	return validation.ValidateStruct(&body,
 		validation.Field(&body.Qty, validation.Required, validation.Min(1)))
@@ -81,6 +99,7 @@ type Manifest struct {
 	Mode    ManifestModeEnum `json:"mode,omitzero" xml:"mode,attr,omitempty"`
 	Seals   []Seal           `json:"seals,omitempty" xml:"seal,omitempty"`
 	Stops   []string         `json:"stops,omitempty" xml:"stops>stop,omitempty"`
+	Token   string           `json:"token,omitzero" xml:"token,omitempty"`
 }
 
 func (body *Manifest) UnmarshalJSON(data []byte) error {
@@ -125,6 +144,23 @@ func (body *Manifest) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error
 	*body = Manifest(value.plain)
 
 	return nil
+}
+
+func (body Manifest) MarshalJSON() ([]byte, error) {
+	type plain Manifest
+	var zero Manifest
+	body.Token = zero.Token
+
+	return json.Marshal(plain(body))
+}
+
+func (body Manifest) MarshalXML(e *xml.Encoder, start xml.StartElement) error {
+	type plain Manifest
+	var zero Manifest
+	body.Token = zero.Token
+	start.Name = xml.Name{Local: "manifest"}
+
+	return e.EncodeElement(plain(body), start)
 }
 
 func (body Manifest) Validate() error {

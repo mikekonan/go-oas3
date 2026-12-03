@@ -92,6 +92,13 @@ func (typ *Type) fillTags(into *jen.Statement, schemaRef *openapi3.SchemaRef, na
 	// Check for x-go-omitempty in SchemaRef.Extensions (for $ref with extensions)
 	// or in Schema.Extensions (for inline schemas)
 	switch {
+	case !typ.config.Compat && view(schemaRef.Value).WriteOnly:
+		// A response leaves a writeOnly property out: MarshalJSON and
+		// MarshalXML set it to zero.
+		tags["json"] += ",omitzero"
+		if _, ok := tags["xml"]; ok {
+			tags["xml"] += ",omitempty"
+		}
 	case typ.getXGoOmitemptyFromSchemaRef(schemaRef):
 		for k := range tags {
 			tags[k] += ",omitempty"

@@ -1,6 +1,7 @@
 package generator
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -857,6 +858,7 @@ func (generator *Generator) componentFromSchema(name string, parentSchema *opena
 	// in name order.
 	var fieldValidationRules, shadows, required, jsonRequired, trims []jen.Code
 	var defaults decodeDefaults
+	var writeOnly []string
 	fields := generator.typeProperties(name, parentSchema.Value)
 	if x := parentSchema.Value.XML; generator.typee.xml && x != nil && x.Name != "" {
 		// The root element of the type, and the check of its name. The
@@ -896,6 +898,10 @@ func (generator *Generator) componentFromSchema(name string, parentSchema *opena
 				}
 
 				trims = append(trims, jen.Qual(oasPkg, "Trim").Call(at))
+			}
+
+			if generator.typed() && view(schema.Value).WriteOnly {
+				writeOnly = append(writeOnly, field)
 			}
 
 			if !isRequired {
@@ -942,21 +948,52 @@ func (generator *Generator) componentFromSchema(name string, parentSchema *opena
 		}
 	}
 
-	validateFunc := generator.validationFuncFromRules("body", name, fieldValidationRules, parentSchema.Value)
-	if len(required) == 0 && len(trims) == 0 && len(defaults) == 0 {
-		// Nothing to check, trim or default while decoding: encoding/json
-		// does it all.
-		return jen.Add(componentStruct).Add(jen.Line().Line()).Add(validateFunc)
+	code := jen.Add(componentStruct).Line().Line()
+	// With nothing to check, trim or default while decoding, encoding/json
+	// does it all.
+	if len(required) > 0 || len(trims) > 0 || len(defaults) > 0 {
+		code.Add(generator.unmarshalFunc(name, shadows, defaults, jsonRequired, trims, false)).Line().Line()
+		if generator.typee.xml {
+			code.Add(generator.unmarshalFunc(name, shadows, defaults, required, trims, true)).Line().Line()
+		}
 	}
 
-	decoders := jen.Add(generator.unmarshalFunc(name, shadows, defaults, jsonRequired, trims, false))
-	if generator.typee.xml {
-		decoders.Line().Line().Add(generator.unmarshalFunc(name, shadows, defaults, required, trims, true))
+	if len(writeOnly) > 0 {
+		code.Add(marshalFunc(name, writeOnly, nil)).Line().Line()
+		if generator.typee.xml {
+			code.Add(marshalFunc(name, writeOnly, cmp.Or(parentSchema.Value.XML, &openapi3.XML{}))).Line().Line()
+		}
 	}
 
-	return jen.Add(componentStruct).Line().Line().
-		Add(decoders).Line().Line().
-		Add(validateFunc)
+	return code.Add(generator.validationFuncFromRules("body", name, fieldValidationRules, parentSchema.Value))
+}
+
+// marshalFunc is the MarshalJSON, or with the xml of the schema the
+// MarshalXML, of a schema type with writeOnly properties. The generated
+// code writes responses only, and a response does not send a writeOnly
+// property, so they go out as their zero, which their tags leave off.
+func marshalFunc(name string, writeOnly []string, xml *openapi3.XML) jen.Code {
+	plain := plainName(name)
+	body := []jen.Code{jen.Type().Id(plain).Id(name), jen.Var().Id("zero").Id(name)}
+	for _, field := range writeOnly {
+		body = append(body, jen.Id("body").Dot(field).Op("=").Id("zero").Dot(field))
+	}
+
+	value := jen.Id(plain).Call(jen.Id("body"))
+	if xml != nil {
+		// encoding/xml names the root of a Marshaler after its Go type,
+		// not after the tag of its XMLName.
+		if xml.Name != "" {
+			body = append(body, jen.Id("start").Dot("Name").Op("=").Qual("encoding/xml", "Name").Values(jen.Dict{jen.Id("Local"): jen.Lit(xml.Name)}))
+		}
+
+		return jen.Func().Params(jen.Id("body").Id(name)).Id("MarshalXML").
+			Params(jen.Id("e").Op("*").Qual("encoding/xml", "Encoder"), jen.Id("start").Qual("encoding/xml", "StartElement")).Error().
+			Block(append(body, jen.Line().Return(jen.Id("e").Dot("EncodeElement").Call(value, jen.Id("start"))))...)
+	}
+
+	return jen.Func().Params(jen.Id("body").Id(name)).Id("MarshalJSON").Params().Params(jen.Index().Byte(), jen.Error()).
+		Block(append(body, jen.Line().Return(jen.Qual("encoding/json", "Marshal").Call(value)))...)
 }
 
 // unmarshalFunc is the UnmarshalJSON, or with xml the UnmarshalXML, of a

@@ -202,7 +202,7 @@ func (booksService) GetBooksID(_ context.Context, req GetBooksIDRequest) GetBook
 	case 500:
 		return req.Fail(errors.New("disk is full"))
 	default:
-		return GetBooksID200.Body(Book{Copies: req.Path.ID})
+		return GetBooksID200.Body(Book{Copies: req.Path.ID, Secret: "kept"})
 	}
 }
 

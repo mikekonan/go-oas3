@@ -715,6 +715,13 @@ unless the item says otherwise.
   has it. A value that a client sends still reaches the service: a
   service that must not take it from a client clears it. v1 turned away a
   request without it.
+- A property with `writeOnly: true`, such as a password, never goes out in
+  a response. The type gets a `MarshalJSON`, and a `MarshalXML` with XML
+  bodies, that leave it out. The service still gets it from a request.
+  The generated code writes responses only, so these methods leave it out
+  everywhere: to write it, marshal a conversion to a type of your own,
+  such as `type full Member`. v1 sent it back, so a service that answered
+  with the value it got also sent the password.
 - An `integer` bound that is not whole rounds inward, as the spec means:
   `minimum: 2.5` asks for 3 or more, and `maximum: -2.5` for -3 or less.
   v1 cut the bound toward zero, so it let 2 and -2 in, and an exclusive
