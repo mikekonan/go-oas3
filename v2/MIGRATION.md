@@ -491,6 +491,10 @@ behaviour.
   compiles. v1 put the scheme twice in one map, so the code did not
   compile. With `-compat`, whose guards get no scopes, a scheme with other
   scopes in another branch has none in `Scopes`.
+- With `-compat`, an `application/octet-stream` body whose schema is not a
+  string, such as an object, is `[]byte` in the request and in the
+  response, read and written as it is. v1 gave the body the type of the
+  schema and put bytes in it, so a named type did not compile.
 - A parameter `in: path` whose `{name}` the path does not have, and a path
   with one `{name}` twice, stop generation. v1 wrote an operation that
   turned every request away as bad, or one that chi refused to mount.

@@ -630,6 +630,10 @@ func declaredStatuses(op *openapi3.Operation) []jen.Code {
 }
 
 func (generator *Generator) responseBodyType(o operation, status string, ct string, resp *openapi3.Response) jen.Code {
+	if generator.rawBytes(ct, resp.Content[ct].Schema) {
+		return jen.Index().Byte()
+	}
+
 	if ref := resp.Content[ct].Schema.Ref; ref != "" {
 		return jen.Qual(generator.config.ComponentsPackage, generator.normalizer.extractNameFromRef(ref))
 	}
@@ -689,7 +693,12 @@ func (generator *Generator) request(o operation, v variant) jen.Code {
 
 	fields := []jen.Code{jen.Qual(oasPkg, "Request").Types(jen.Id("op" + o.name))}
 	if v.body != nil {
-		fields = append(fields, jen.Id("Body").Qual(generator.config.ComponentsPackage, generator.requestBodyType(o, v)))
+		body := jen.Qual(generator.config.ComponentsPackage, generator.requestBodyType(o, v))
+		if generator.rawBytes(v.ct, v.body) {
+			body = jen.Index().Byte()
+		}
+
+		fields = append(fields, jen.Id("Body").Add(body))
 	}
 
 	var code []jen.Code
@@ -721,6 +730,16 @@ func (generator *Generator) request(o operation, v variant) jen.Code {
 	)
 
 	return jen.Null().Add(generator.normalizer.doubleLineAfterEachElement(code...)...)
+}
+
+// rawBytes: with -compat an octet-stream body is read and written as bytes,
+// as v1 did. A schema that is not a string, such as an object without
+// properties, gives a Go type that cannot hold them, so the body is []byte.
+// v1 used that type, which compiled only when it was an interface, and
+// wrote only a []byte in it.
+func (generator *Generator) rawBytes(ct string, schema *openapi3.SchemaRef) bool {
+	s := schema.Value
+	return !generator.typed() && ct == octetStream && !isSchemaType(s.Type, "string") && !generator.typee.hasXGoType(s)
 }
 
 func (generator *Generator) requestBodyType(o operation, v variant) string {
