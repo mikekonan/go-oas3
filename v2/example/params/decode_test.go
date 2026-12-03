@@ -121,6 +121,7 @@ func TestPackAllOf(t *testing.T) {
 		{"rule of an item that is a $ref with words", `{"text":"a","count":3,"shorts":["abc","abcd"]}`, false},
 		{"rule of a type under another name", `{"text":"a","count":3,"copy":{}}`, false},
 		{"all rules kept", `{"text":"a","count":3,"short":"abc","shorts":["abc"],"copy":{"text":"b"}}`, true},
+		{"maxProperties of a part", `{"text":"a","count":3,"short":"abc","shorts":["abc"],"copy":{"text":"b"},"more":1}`, false},
 	}
 
 	for _, tt := range tests {

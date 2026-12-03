@@ -270,7 +270,10 @@ func (body *Edition) UnmarshalJSON(data []byte) error {
 		return err
 	}
 
-	if err := oas.Take(value.Year, &value.plain.Year, errYearIsRequired); err != nil {
+	if err := cmp.Or(
+		oas.Keys(data, 0, -1, "year"),
+		oas.Take(value.Year, &value.plain.Year, errYearIsRequired),
+	); err != nil {
 		return err
 	}
 
@@ -496,6 +499,7 @@ func (body *Pack) UnmarshalJSON(data []byte) error {
 	}
 
 	if err := cmp.Or(
+		oas.Keys(data, 0, 5),
 		oas.Take(value.Count, &value.plain.Count, errCountIsRequired),
 		oas.Take(value.Text, &value.plain.Text, errTextIsRequired),
 	); err != nil {
@@ -636,7 +640,10 @@ func (body *Series) UnmarshalJSON(data []byte) error {
 		return err
 	}
 
-	if err := oas.Take(value.Name, &value.plain.Name, errNameIsRequired); err != nil {
+	if err := cmp.Or(
+		oas.Keys(data, 0, 2),
+		oas.Take(value.Name, &value.plain.Name, errNameIsRequired),
+	); err != nil {
 		return err
 	}
 
@@ -833,7 +840,10 @@ func (body *BookAuthor) UnmarshalJSON(data []byte) error {
 		return err
 	}
 
-	if err := oas.Take(value.Name, &value.plain.Name, errNameIsRequired); err != nil {
+	if err := cmp.Or(
+		oas.Keys(data, 0, -1, "born", "name"),
+		oas.Take(value.Name, &value.plain.Name, errNameIsRequired),
+	); err != nil {
 		return err
 	}
 

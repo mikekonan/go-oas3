@@ -740,3 +740,36 @@ func TestOrDefault(t *testing.T) {
 		})
 	}
 }
+
+func TestKeys(t *testing.T) {
+	tests := []struct {
+		name  string
+		data  string
+		least int
+		most  int
+		known []string
+		want  string
+	}{
+		{name: "known keys", data: `{"a":1,"b":{"c":2}}`, most: -1, known: []string{"a", "b"}},
+		{name: "unknown key", data: `{"a":1,"c":2}`, most: -1, known: []string{"a", "b"}, want: `"c" is not a property of the object`},
+		{name: "key of another case", data: `{"A":1}`, most: -1, known: []string{"a"}, want: `"A" is not a property`},
+		{name: "any key when open", data: `{"z":1}`, most: -1},
+		{name: "too few", data: `{"a":1}`, least: 2, most: -1, want: "the object has 1 properties, fewer than 2"},
+		{name: "key twice counts once", data: `{"a":1,"a":2}`, least: 2, most: -1, want: "fewer than 2"},
+		{name: "null value counts", data: `{"a":null,"b":null}`, least: 2, most: 2},
+		{name: "too many", data: `{"a":1,"b":2}`, most: 1, want: "the object has 2 properties, more than 1"},
+		{name: "not an object", data: `null`, least: 1, most: -1},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := oas.Keys([]byte(tt.data), tt.least, tt.most, tt.known...)
+			switch {
+			case tt.want == "" && err != nil:
+				t.Fatalf("got %v", err)
+			case tt.want != "" && (err == nil || !strings.Contains(err.Error(), tt.want)):
+				t.Fatalf("got %v, want %q", err, tt.want)
+			}
+		})
+	}
+}

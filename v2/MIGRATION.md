@@ -776,6 +776,20 @@ unless the item says otherwise.
 - A map, an object with `additionalProperties` and no `properties`,
   checks `minProperties`, `maxProperties` and the rules of its values,
   such as a `maxLength`. v1 checked none of them.
+- An object with `properties` checks the keys of a JSON request.
+  `additionalProperties: false` turns away a key that is not a property;
+  the key must match the case of the property, though encoding/json
+  matches a field in any case. `minProperties` and `maxProperties` count
+  the keys sent; a key with `null` counts. v1 dropped the other keys and
+  did not count them. With `additionalProperties` of a schema, the other
+  keys are still dropped and their values are not checked, as the struct
+  has no field for them.
+- An `allOf` merges `minProperties` and `maxProperties` of its parts, and
+  the merged object allows no other key when a part has
+  `additionalProperties: false`. Such a part sees its own properties only,
+  so when another part adds a property, no object is valid, and generation
+  stops. An XML request body with these keywords stops generation too:
+  encoding/xml drops the elements that the type does not have.
 - `maxItems: 0` and `maxProperties: 0` allow an empty list or map only:
   v1 read 0 as no limit. A list inside a list checks its `minItems` also
   when it is empty: `[[]]` fails `minItems: 1` of the inner list.

@@ -22,6 +22,12 @@ func openMap(s *openapi3.Schema) bool {
 	return s.AdditionalProperties.Schema != nil || (s.AdditionalProperties.Has != nil && *s.AdditionalProperties.Has)
 }
 
+// closedMap: s allows no property but its own, as additionalProperties
+// false says.
+func closedMap(s *openapi3.Schema) bool {
+	return s.AdditionalProperties.Has != nil && !*s.AdditionalProperties.Has
+}
+
 // inlineObject: s is an object with properties that has no Go type of its
 // own: it is not under components, and no extension names a type for it.
 // Without -compat one with additionalProperties too is a struct, as it is

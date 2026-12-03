@@ -118,7 +118,8 @@ func (generator *Generator) xmlRules(ops []operation) []error {
 	}
 
 	var errs []error
-	seen := map[*openapi3.Schema]bool{}
+	// Requests go first, so a schema of both is seen as one of a request.
+	seen, request := map[*openapi3.Schema]bool{}, true
 	var walk func(where string, ref *openapi3.SchemaRef)
 	walk = func(where string, ref *openapi3.SchemaRef) {
 		s := ref.Value
@@ -130,6 +131,11 @@ func (generator *Generator) xmlRules(ops []operation) []error {
 		if err := xmlShape(view(s)); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", where, err))
 			return
+		}
+
+		if request && (closedMap(s) || s.MinProps > 0 || s.MaxProps != nil) {
+			errs = append(errs, fmt.Errorf("%s: additionalProperties, minProperties and maxProperties are checked in JSON only: "+
+				"encoding/xml drops the elements that the type does not have, so drop the keywords or take JSON", where))
 		}
 
 		for _, name := range sortedMapKeys(s.Properties) {
@@ -172,11 +178,14 @@ func (generator *Generator) xmlRules(ops []operation) []error {
 	}
 
 	for _, o := range ops {
-		where := o.method + " " + o.path
 		if b := o.op.RequestBody; b != nil && b.Value != nil {
-			check(where+" request", b.Value.Content)
+			check(o.method+" "+o.path+" request", b.Value.Content)
 		}
+	}
 
+	request = false
+	for _, o := range ops {
+		where := o.method + " " + o.path
 		if o.op.Responses == nil {
 			continue
 		}

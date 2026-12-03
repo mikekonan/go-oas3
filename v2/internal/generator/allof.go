@@ -125,6 +125,14 @@ func (generator *Generator) flatten(s *openapi3.Schema) error {
 	}
 
 	required := slices.Clone(s.Required)
+	// Each part checks the whole object: the merged object has the most
+	// of the least counts and the least of the most, and a part with
+	// additionalProperties false allows its own properties only.
+	least, most, closed := s.MinProps, s.MaxProps, map[string][]string{}
+	if closedMap(s) {
+		closed["the schema beside allOf"] = sortedMapKeys(s.Properties)
+	}
+
 	for i, part := range s.AllOf {
 		if part.Value == nil || part.Ref == "" && describes(part.Value) {
 			continue
@@ -133,6 +141,15 @@ func (generator *Generator) flatten(s *openapi3.Schema) error {
 		o, err := generator.objectPart(part)
 		if err != nil {
 			return fmt.Errorf("allOf[%d]: %w", i, err)
+		}
+
+		least = max(least, o.MinProps)
+		if o.MaxProps != nil && (most == nil || *o.MaxProps < *most) {
+			most = o.MaxProps
+		}
+
+		if closedMap(o) {
+			closed[fmt.Sprintf("allOf[%d]", i)] = sortedMapKeys(o.Properties)
 		}
 
 		for _, name := range sortedMapKeys(o.Properties) {
@@ -153,8 +170,21 @@ func (generator *Generator) flatten(s *openapi3.Schema) error {
 		}
 	}
 
+	for _, where := range sortedMapKeys(closed) {
+		for _, name := range sortedMapKeys(properties) {
+			if generator.typed() && !slices.Contains(closed[where], name) {
+				return fmt.Errorf("%s has additionalProperties: false, which allows its own properties only, so no object with %s is valid: "+
+					"declare %s there too, or drop additionalProperties: false", where, name, name)
+			}
+		}
+	}
+
 	keep(generator, s)
 	s.AllOf, s.Properties, s.Required = nil, properties, required
+	s.MinProps, s.MaxProps = least, most
+	if len(closed) > 0 {
+		s.AdditionalProperties = openapi3.AdditionalProperties{Has: new(false)}
+	}
 	if s.Type == nil {
 		s.Type = &openapi3.Types{openapi3.TypeObject}
 	}

@@ -237,6 +237,45 @@ func GivenOrNull[T any](v *T, data []byte, key string, missing error) error {
 	return missing
 }
 
+// Keys checks the keys of the JSON object data, as the schema of a type
+// with properties says: at least least keys, at most most unless most is
+// below 0, and with known no key but those. A key sent twice counts once.
+// Data that is not an object passes, as its decoder gives the error.
+func Keys(data []byte, least int, most int, known ...string) error {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return nil
+	}
+
+	seen := map[string]bool{}
+	for dec.More() {
+		t, err := dec.Token()
+		if err != nil {
+			return nil
+		}
+
+		key, _ := t.(string)
+		if len(known) > 0 && !slices.Contains(known, key) {
+			return fmt.Errorf("%s is not a property of the object", strconv.Quote(key))
+		}
+
+		seen[key] = true
+		var skip json.RawMessage
+		if err := dec.Decode(&skip); err != nil {
+			return nil
+		}
+	}
+
+	switch {
+	case len(seen) < least:
+		return fmt.Errorf("the object has %d properties, fewer than %d", len(seen), least)
+	case most >= 0 && len(seen) > most:
+		return fmt.Errorf("the object has %d properties, more than %d", len(seen), most)
+	}
+
+	return nil
+}
+
 // Given gives missing when v is nil: a required property that is a
 // pointer did not come, or came as null.
 func Given[T any](v *T, missing error) error {

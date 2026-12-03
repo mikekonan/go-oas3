@@ -1,0 +1,30 @@
+# category: spec-shape
+# want: schema Parcel: allOf\[0\] has additionalProperties: false, which allows its own properties only, so no object with weight is valid
+openapi: 3.0.0
+info:
+  title: t
+  version: 1.0.0
+  x-audience: company-internal
+paths:
+  /parcels:
+    post:
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Parcel'}
+      responses:
+        "204":
+          description: ok
+components:
+  schemas:
+    Box:
+      type: object
+      additionalProperties: false
+      properties:
+        size: {type: integer}
+    Parcel:
+      allOf:
+        - $ref: '#/components/schemas/Box'
+        - type: object
+          properties:
+            weight: {type: integer}

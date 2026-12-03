@@ -414,6 +414,7 @@ components:
         author:
           type: object
           required: [name]
+          additionalProperties: false
           properties:
             name: {type: string, minLength: 2}
             born: {type: integer, minimum: 1000}
@@ -454,6 +455,7 @@ components:
     Series:
       type: object
       required: [name]
+      maxProperties: 2
       properties:
         name: {type: string, minLength: 2}
         next: {$ref: '#/components/schemas/Series'}
@@ -472,6 +474,7 @@ components:
     Edition:
       type: object
       required: [year]
+      additionalProperties: false
       properties:
         year: {type: integer, minimum: 1450}
     Member:
@@ -570,6 +573,7 @@ components:
         - description: a part that only describes
         - type: object
           required: [count]
+          maxProperties: 5
           properties:
             count:
               type: integer

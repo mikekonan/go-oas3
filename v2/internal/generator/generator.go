@@ -1034,10 +1034,15 @@ func (generator *Generator) componentFromSchema(name string, parentSchema *opena
 		}
 	}
 
+	keys := generator.keysCheck(parentSchema.Value)
+	if keys != nil {
+		jsonRequired = append([]jen.Code{keys}, jsonRequired...)
+	}
+
 	code := jen.Add(componentStruct).Line().Line()
 	// With nothing to check, trim or default while decoding, encoding/json
 	// does it all.
-	if len(required) > 0 || len(trims) > 0 || len(defaults) > 0 {
+	if len(required) > 0 || len(trims) > 0 || len(defaults) > 0 || keys != nil {
 		code.Add(generator.unmarshalFunc(name, shadows, defaults, jsonRequired, trims, false)).Line().Line()
 		if generator.typee.xml {
 			code.Add(generator.unmarshalFunc(name, shadows, defaults, required, trims, true)).Line().Line()
@@ -1052,6 +1057,33 @@ func (generator *Generator) componentFromSchema(name string, parentSchema *opena
 	}
 
 	return code.Add(generator.validationFuncFromRules("body", name, fieldValidationRules, parentSchema.Value))
+}
+
+// keysCheck is the check of the keys of a JSON object of s, or nil:
+// additionalProperties false allows no key but the properties, and
+// minProperties and maxProperties count the keys sent. encoding/json
+// decodes a struct by its fields and drops the other keys. v1 did not
+// check them, so -compat does not either.
+func (generator *Generator) keysCheck(s *openapi3.Schema) jen.Code {
+	closed := closedMap(s)
+	if !generator.typed() || !closed && s.MinProps == 0 && s.MaxProps == nil {
+		return nil
+	}
+
+	// No body has 2^31 keys, and the literal fits an int of any platform.
+	most := -1
+	if s.MaxProps != nil {
+		most = int(min(*s.MaxProps, math.MaxInt32))
+	}
+
+	args := []jen.Code{jen.Id("data"), jen.Lit(int(min(s.MinProps, math.MaxInt32))), jen.Lit(most)}
+	if closed {
+		for _, name := range sortedMapKeys(s.Properties) {
+			args = append(args, jen.Lit(name))
+		}
+	}
+
+	return jen.Qual(oasPkg, "Keys").Call(args...)
 }
 
 // marshalFunc is the MarshalJSON, or with the xml of the schema the
@@ -1083,7 +1115,8 @@ func marshalFunc(name string, writeOnly []string, xml *openapi3.XML) jen.Code {
 }
 
 // unmarshalFunc is the UnmarshalJSON, or with xml the UnmarshalXML, of a
-// schema type with required or trimmed properties. One pass decodes all
+// schema type with required or trimmed properties, defaults or a check of
+// its keys. One pass decodes all
 // properties: pointers to the required ones shadow their fields of the
 // embedded plain type, and oas.Take takes each one or gives its error. The
 // first error in the order of required wins, and the body does not change
