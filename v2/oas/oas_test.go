@@ -271,7 +271,7 @@ func TestHandleParseFailures(t *testing.T) {
 	}{
 		{"required header", setHeader("x-id", ""), oas.HeaderParseFailed, "HeaderParseFailed:x-id:x-id is empty"},
 		{"regex", setHeader("x-id", "zz"), oas.HeaderParseFailed, "HeaderParseFailed:x-id:x-id not matched by the '^[0-9a-f]+$' regex"},
-		{"enum", setQuery("status=bad&tag=ab"), oas.QueryParseFailed, `QueryParseFailed:status:invalid status "bad"`},
+		{"enum", setQuery("status=bad&tag=ab"), oas.QueryParseFailed, `QueryParseFailed:status:invalid status "..."`},
 		{"empty optional with regex", setQuery("status=on"), oas.QueryParseFailed, "QueryParseFailed:tag:tag not matched by the '^[0-9a-f]+$' regex"},
 		{"query validation", setQuery("limit=500&tag=ab"), oas.QueryValidationFailed, "QueryValidationFailed:limit: must be no greater than 100"},
 		{"body decode", setBody("{"), oas.BodyUnmarshalFailed, "BodyUnmarshalFailed:unexpected EOF"},
@@ -736,6 +736,53 @@ func TestOrDefault(t *testing.T) {
 			mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/p"+tt.query, nil))
 			if got := fmt.Sprint(n, all, list); w.Code != http.StatusNoContent || got != tt.want {
 				t.Fatalf("got %d %s, want %s", w.Code, got, tt.want)
+			}
+		})
+	}
+}
+
+// TestParseErrorHidesValue: the text of a conversion error, which reaches
+// the log line, does not show the value; the value may be a credential.
+func TestParseErrorHidesValue(t *testing.T) {
+	key := func(raw string) (string, error) {
+		return "", fmt.Errorf("bad key %q, %s", raw, raw)
+	}
+	tests := []struct {
+		query string
+		want  string
+	}{
+		{"?n=s3cret", "strconv.Atoi: invalid syntax"},
+		{"?list=1,s3cret", "strconv.Atoi: invalid syntax"},
+		{"?key=s3cret", `bad key "...", ...`},
+		{"?key=s%22c", `bad key "...", ...`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.query, func(t *testing.T) {
+			var got error
+			mux := http.NewServeMux()
+			m := oas.NewMux(stdRouter{mux}, (*http.Request).PathValue, nil, oas.Observe(oas.ObserverFunc(func(_ context.Context, e oas.Event) {
+				if e.Kind == oas.EventParseFailed {
+					got = e.Result.Err()
+				}
+			})))
+			op := oas.Operation{Name: "P", Method: http.MethodGet, Pattern: "/p"}
+			oas.Handle(m, op, func(_ *putRequest, p *oas.Parser) {
+				var n int
+				var list []int
+				var k string
+				p.Query("n", &n, strconv.Atoi, oas.Optional)
+				p.List(oas.InQuery, "list", &list, strconv.Atoi, oas.Optional)
+				p.Query("key", &k, key, oas.Optional)
+			}, func(context.Context, putRequest) putResponse {
+				return oas.NewResponse[opPut]().Status(204).Build()
+			}).Free()
+			if err := m.Done(); err != nil {
+				t.Fatal(err)
+			}
+
+			mux.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/p"+tt.query, nil))
+			if got == nil || got.Error() != tt.want {
+				t.Fatalf("got %v, want %s", got, tt.want)
 			}
 		})
 	}

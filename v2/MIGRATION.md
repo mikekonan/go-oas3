@@ -422,6 +422,11 @@ The runtime needs no logging or tracing library:
   operation, the status on the wire, the duration, the class and cause of a
   failure, and the marked values. The raw `body` and `headers` go out even
   when the request does not parse.
+- The cause of a parameter that does not convert has no value of the
+  parameter, so a credential or a value that `x-log` masks does not reach
+  the line: `strconv.Atoi: invalid syntax`, or the text of the converter
+  with the value cut out as `...`. `errors.Unwrap` gives the cause as the
+  converter returned it. `-compat` keeps the text of v1.
 - `oas.Trace(tracer)` starts a span per request. `oas.Tracer` and `oas.Span`
   are two small interfaces for an adapter. The span name is the method and
   the pattern, never the values of the path. The span ends with the

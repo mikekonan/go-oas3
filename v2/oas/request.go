@@ -71,8 +71,25 @@ var (
 // defaultText is how OrDefault hands its text to set.
 type defaultText string
 
+// valueError is a parameter that did not convert, with a text that does
+// not show the value. The value may be a credential or a value that x-log
+// masks, and the text reaches the log line of the request. Unwrap gives
+// the cause as the converter returned it.
+type valueError struct {
+	text string
+	err  error
+}
+
 func (d defaultText) Error() string {
 	return "default " + string(d)
+}
+
+func (e *valueError) Error() string {
+	return e.text
+}
+
+func (e *valueError) Unwrap() error {
+	return e.err
 }
 
 // Str is the converter of a string parameter.
@@ -651,7 +668,7 @@ func (p *Parser) set[T any](in In, name string, raw string, dst *T, conv Conv[T]
 
 	v, err := conv(raw)
 	if err != nil {
-		p.fail(Event{Kind: EventParseFailed, In: in, Field: name}, parseFailed(in), err)
+		p.fail(Event{Kind: EventParseFailed, In: in, Field: name}, parseFailed(in), p.hideValue(raw, err))
 
 		return
 	}
@@ -669,7 +686,7 @@ func (p *Parser) value(in In, name string) (string, bool) {
 	raw, escaped := p.raw(in, name)
 	v, err := unescape(raw, escaped)
 	if err != nil {
-		p.fail(Event{Kind: EventParseFailed, In: in, Field: name}, parseFailed(in), err)
+		p.fail(Event{Kind: EventParseFailed, In: in, Field: name}, parseFailed(in), p.hideValue(raw, err))
 
 		return "", false
 	}
@@ -733,12 +750,40 @@ func (p *Parser) fail(e Event, t ResultType, err error) {
 	p.c.emit(e)
 }
 
+// hideValue is hideValue, but -compat keeps the text of v1, which a v1
+// service may send to the client.
+func (p *Parser) hideValue(raw string, err error) error {
+	if p.c.m.laxBody {
+		return err
+	}
+
+	return hideValue(raw, err)
+}
+
+// hideValue takes raw out of the text of err: strconv names the function
+// and the reason, other converters get raw, as written and quoted, cut
+// out. A list item is hidden on its own, as v1 had no list parameters.
+func hideValue(raw string, err error) error {
+	if _, ok := errors.AsType[*valueError](err); ok {
+		return err
+	}
+
+	text := err.Error()
+	if ne, ok := errors.AsType[*strconv.NumError](err); ok {
+		text = "strconv." + ne.Func + ": " + ne.Err.Error()
+	} else if raw != "" {
+		text = strings.ReplaceAll(strings.ReplaceAll(text, strconv.Quote(raw), `"..."`), raw, "...")
+	}
+
+	return &valueError{text: text, err: err}
+}
+
 func convAll[T any](items []string, conv Conv[T]) ([]T, error) {
 	out := make([]T, 0, len(items))
 	for _, item := range items {
 		v, err := conv(item)
 		if err != nil {
-			return nil, err
+			return nil, hideValue(item, err)
 		}
 
 		out = append(out, v)

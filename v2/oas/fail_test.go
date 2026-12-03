@@ -232,12 +232,12 @@ func TestBadRequest(t *testing.T) {
 			t.Fatalf("calls %d, status %d", calls, w.Code)
 		}
 
-		if p := readProblem(t, w); p.Message != `invalid status "bad"` || p.Field != "status" {
+		if p := readProblem(t, w); p.Message != `invalid status "..."` || p.Field != "status" {
 			t.Fatalf("body %+v", p)
 		}
 
 		e, _ := lastEvent(events, oas.EventFailed)
-		if e.Class != oas.Invalid || e.Err.Error() != `invalid status "bad"` {
+		if e.Class != oas.Invalid || e.Err.Error() != `invalid status "..."` {
 			t.Fatalf("event %+v", e)
 		}
 	})
@@ -308,7 +308,7 @@ func TestResponder(t *testing.T) {
 		field     string
 	}{
 		{"external hides", op(oas.ExternalPublic), byAudience, failsOf(400), 400, "Bad Request", ""},
-		{"internal shows", op(oas.CompanyInternal), byAudience, failsOf(400), 400, `invalid status "bad"`, "status"},
+		{"internal shows", op(oas.CompanyInternal), byAudience, failsOf(400), 400, `invalid status "..."`, "status"},
 		{"nothing filled", op(oas.CompanyInternal), with(func(*oas.Failure) {}), failsOf(400), 400, "", "status"},
 		{"another declared status", putOp, with(func(f *oas.Failure) { f.Status = 422 }), failsOf(400, 422), 422, "", "status"},
 		{"status by class", putOp, with(func(f *oas.Failure) { f.Class, f.Status = oas.Conflict, 0 }), failsOf(400, 0), 409, "", "status"},
@@ -322,7 +322,7 @@ func TestResponder(t *testing.T) {
 				t.Fatalf("response %d %+v", w.Code, p)
 			}
 
-			if e, _ := lastEvent(events, oas.EventFailed); e.Status != tt.status || e.Err == nil || e.Err.Error() != `invalid status "bad"` {
+			if e, _ := lastEvent(events, oas.EventFailed); e.Status != tt.status || e.Err == nil || e.Err.Error() != `invalid status "..."` {
 				t.Fatalf("event %+v", e)
 			}
 		})
