@@ -19,6 +19,9 @@ type reply struct {
 	set        bool
 	undeclared bool
 	fails      []Failure
+	// allow are the headers a failure status declares: a finisher may set
+	// them, the mux sends none.
+	allow []string
 	// taken are the statuses that a "default" response does not cover.
 	taken []int
 }

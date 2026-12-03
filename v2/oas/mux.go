@@ -259,9 +259,6 @@ func Handle[Req any, K any, P interface {
 		}
 
 		if len(fs) > 0 {
-			// The guards only checked: the handler does not run, so nothing
-			// of theirs finishes the response.
-			c.finish = nil
 			c.respond(w, failed(fs...))
 
 			return
@@ -527,7 +524,7 @@ func (c *call) failure(fs []Failure) reply {
 	}
 
 	c.emit(Event{Kind: EventFailed, Status: f.Status, Class: f.Class, Err: f.Err})
-	x := reply{status: f.Status, ct: st.ct, set: true}
+	x := reply{status: f.Status, ct: st.ct, set: true, allow: st.headers}
 	if st.body != nil {
 		x.body = st.body(c.ctx, *c.op, f)
 	}

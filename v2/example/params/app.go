@@ -76,9 +76,10 @@ func (t tokens) Check(_ context.Context, in TokenInput, cred oas.Credential) (Re
 	return r, nil
 }
 
-// Finish signs a 200 for the reader. Other statuses do not declare x-sign.
+// Finish signs every response whose status declares x-sign, a failure
+// too.
 func (t tokens) Finish(_ context.Context, r Reader, out *oas.Outgoing) error {
-	if out.Status != http.StatusOK {
+	if !out.Declares("x-sign") {
 		return nil
 	}
 

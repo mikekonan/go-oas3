@@ -109,8 +109,7 @@ bad requests reach the service, and `x-audience` is optional.
 - A request that does not parse still meets its guards, but the handler
   never sees it. So `Respond` can let a bad credential win over a bad
   field, and an outsider learns nothing about the fields. A guard sees the
-  zero value of a field that did not parse. Its `Finish` does not run on
-  such a request.
+  zero value of a field that did not parse.
 - The observer always gets the cause in an `EventFailed` event.
 
 ## Security
@@ -135,8 +134,11 @@ Check(ctx context.Context, in In, cred oas.Credential) (Who, error)
   has the scheme, and `*Who` when only some branches have it.
 - A guard that also implements `oas.Finisher[Who]` sees the response before
   it goes out: the status and the exact body. It may set the headers that
-  the status declares, for example a signature. An error turns the response
-  into a failure.
+  the status declares, for example a signature. This works for a failure
+  too: a header declared on a 400 or a `default` is open to `Set` on that
+  failure. `out.Declares(name)` says whether the status declares the
+  header, so one `Finish` serves all statuses. An error turns the response
+  into a failure without finishers.
 - A request without the credentials of any branch gets 401 before parsing.
 - An empty requirement `{}` is tried last. A caller with valid credentials
   of another branch is known to the handler; a caller without them, or

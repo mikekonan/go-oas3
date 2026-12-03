@@ -195,6 +195,16 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Seen"
+        "400":
+          description: a bad book, signed for the reader
+          headers:
+            x-sign:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
         "401":
           description: who are you
           content:

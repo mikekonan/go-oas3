@@ -69,6 +69,7 @@ type signCase struct {
 	opts      []oas.Option
 	guards    guards
 	responder oas.FailureResponder
+	fails     []oas.FailStatus
 	reply     func(req signRequest) signResponse
 }
 
@@ -197,6 +198,10 @@ func (sc signCase) serve(t *testing.T, r *http.Request) (*httptest.ResponseRecor
 		sc.responder = show{}
 	}
 
+	if sc.fails == nil {
+		sc.fails = signedFails()
+	}
+
 	m := oas.NewMux(stdRouter{mux}, (*http.Request).PathValue, sc.responder, opts...)
 	m.Scheme("Bearer", oas.HTTPAuth("", "Bearer "), nil)
 	m.Scheme("Key", oas.APIKeyHeader("X-Key"), nil)
@@ -205,7 +210,7 @@ func (sc signCase) serve(t *testing.T, r *http.Request) (*httptest.ResponseRecor
 		got = &req
 
 		return sc.reply(req)
-	}, append(failsOf(400, 401, 403), oas.Fails(500))...).
+	}, sc.fails...).
 		SecureOptional("Bearer", sc.guards.bearer, func(r *signRequest) (bearerInput, **caller) { return r, &r.Security.Bearer }).
 		SecureOptional("Key", sc.guards.key, func(r *signRequest) (bearerInput, **caller) { return r, &r.Security.Key }).
 		SecureOptional("Session", sc.guards.session, func(r *signRequest) (bearerInput, **caller) { return r, &r.Security.Session })
@@ -217,6 +222,17 @@ func (sc signCase) serve(t *testing.T, r *http.Request) (*httptest.ResponseRecor
 	mux.ServeHTTP(w, r)
 
 	return w, got, events
+}
+
+// signedFails are the failure statuses of PostSigned. Each one declares
+// X-Signature, so the guard signs failures too.
+func signedFails() []oas.FailStatus {
+	fails := append(failsOf(400, 401, 403), oas.Fails(500))
+	for i := range fails {
+		fails[i] = fails[i].Headers("X-Signature")
+	}
+
+	return fails
 }
 
 // signedRequest carries a Bearer key and an x-id that signs the body with it.
@@ -402,9 +418,45 @@ func TestT13FinisherSignsWireBytes(t *testing.T) {
 		}
 	})
 
+	t.Run("failures are signed", func(t *testing.T) {
+		badQuery := func(r *http.Request) { r.URL.RawQuery = "status=bad" }
+		tests := []struct {
+			name   string
+			reply  func(req signRequest) signResponse
+			r      *http.Request
+			status int
+		}{
+			{"service failure", func(req signRequest) signResponse { return req.Fail(errors.New("disk")) }, signedRequest("k1"), 500},
+			{"bad field, good key", nil, signedRequest("k1", badQuery), 400},
+		}
+
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				w, _, _ := signCase{reply: tt.reply}.serve(t, tt.r)
+				if got := w.Header().Get("X-Signature"); w.Code != tt.status || got != digest("k1", w.Body.Bytes()) {
+					t.Fatalf("status %d, signature %q of %q", w.Code, got, w.Body.String())
+				}
+			})
+		}
+	})
+
+	t.Run("failure without the header", func(t *testing.T) {
+		fail := func(req signRequest) signResponse { return req.Fail(errors.New("disk")) }
+		w, _, events := signCase{reply: fail, fails: append(failsOf(400), oas.Fails(500))}.serve(t, signedRequest("k1"))
+		if w.Code != 500 || w.Header().Get("X-Signature") != "" || w.Body.Len() != 0 {
+			t.Fatalf("response %d %v %q", w.Code, w.Header(), w.Body.String())
+		}
+
+		if !slices.ContainsFunc(events, func(e oas.Event) bool {
+			return e.Kind == oas.EventFailed && e.Err != nil && strings.Contains(e.Err.Error(), "not declared for status 500")
+		}) {
+			t.Fatalf("events %v", kinds(events))
+		}
+	})
+
 	t.Run("undeclared header", func(t *testing.T) {
 		out := &oas.Outgoing{Status: 200}
-		if err := out.Set("X-Other", "1"); err == nil {
+		if err := out.Set("X-Other", "1"); err == nil || out.Declares("X-Other") {
 			t.Fatal("an undeclared header was set")
 		}
 	})

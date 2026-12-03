@@ -97,4 +97,21 @@ func TestT13SignedResponse(t *testing.T) {
 	if resp.StatusCode != 200 || resp.Header.Get("x-sign") != "" {
 		t.Fatalf("status %d, x-sign %q", resp.StatusCode, resp.Header.Get("x-sign"))
 	}
+
+	// The 400 of PUT declares x-sign: a bad book from a good token is
+	// signed too.
+	srv := newServer(t)
+	req, _ := http.NewRequest(http.MethodPut, srv.URL+"/shelves/aa", strings.NewReader(`{"copies":"many"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer t-alice")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("do: %v", err)
+	}
+
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(resp.Body)
+	if got := resp.Header.Get("x-sign"); resp.StatusCode != 400 || got != sign("alice", raw) {
+		t.Fatalf("status %d, x-sign %q for %s", resp.StatusCode, got, raw)
+	}
 }

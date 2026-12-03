@@ -87,9 +87,10 @@ type FailureResponder interface {
 // operation, with the way to build its body. The generator writes one per
 // declared status from 400 up and for "default".
 type FailStatus struct {
-	status int
-	ct     string
-	body   func(ctx context.Context, op Operation, f Failure) any
+	status  int
+	ct      string
+	body    func(ctx context.Context, op Operation, f Failure) any
+	headers []string
 }
 
 // Classify sets the classifier of the errors that services return with
@@ -169,6 +170,14 @@ func (s FailStatus) Body[E comparable, B any](ct string, e E, build func(e E, ct
 
 	s.ct = ct
 	s.body = func(ctx context.Context, op Operation, f Failure) any { return build(e, ctx, op, f) }
+
+	return s
+}
+
+// Headers names the headers the status declares. The mux sends none of
+// them itself; a Finisher may set them, such as a signature.
+func (s FailStatus) Headers(names ...string) FailStatus {
+	s.headers = names
 
 	return s
 }

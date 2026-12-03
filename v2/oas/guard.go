@@ -101,6 +101,13 @@ func (o *Outgoing) Set(name string, value string) error {
 	return nil
 }
 
+// Declares is true when the status declares the header, so Set may set it.
+func (o *Outgoing) Declares(name string) bool {
+	_, ok := o.declared[http.CanonicalHeaderKey(name)]
+
+	return ok
+}
+
 // Get reads a header of the response.
 func (o *Outgoing) Get(name string) string {
 	return o.header.Get(name)
@@ -270,21 +277,30 @@ func (c *call) keep(p pass) {
 	}
 }
 
-// finished runs the finishers on the response about to go out. They see the
-// status and the exact body and may set the declared headers. An error
-// turns the response into a failure, which goes out without finishers.
+// finished runs the finishers on the response about to go out, a failure
+// too. They see the status and the exact body and may set the headers the
+// status declares. An error turns the response into a failure, which goes
+// out without finishers.
 func (c *call) finished(w http.ResponseWriter, x reply, body []byte) bool {
 	if len(c.finish) == 0 {
 		return true
 	}
 
-	out := &Outgoing{Status: x.status, Body: body, header: w.Header(), declared: x.headers}
+	declared := x.headers
+	if len(x.allow) > 0 {
+		declared = make(http.Header, len(x.allow))
+		for _, name := range x.allow {
+			declared[http.CanonicalHeaderKey(name)] = nil
+		}
+	}
+
+	out := &Outgoing{Status: x.status, Body: body, header: w.Header(), declared: declared}
 	finish := c.finish
 	c.finish = nil
 	for _, f := range finish {
 		if err := f(c.ctx, out); err != nil {
 			h := w.Header()
-			for k := range x.headers {
+			for k := range declared {
 				h.Del(k)
 			}
 

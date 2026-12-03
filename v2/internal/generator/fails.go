@@ -9,11 +9,13 @@ import (
 
 // failStatus is a status from 400 up, or "default" (code 0), that a
 // failure of an operation can take. body is the Go type of its body, or ""
-// when the status has none.
+// when the status has none; headers are the headers it declares, which a
+// finisher may set.
 type failStatus struct {
-	code int
-	ct   string
-	body string
+	code    int
+	ct      string
+	body    string
+	headers []string
 }
 
 // failStatuses lists the failure statuses of o in spec order. A status with
@@ -37,6 +39,12 @@ func (generator *Generator) failStatuses(o operation) []failStatus {
 
 		fs := failStatus{code: code}
 		resp := entry.Value.Value
+		for _, name := range sortedMapKeys(resp.Headers) {
+			if l := strings.ToLower(name); l != "set-cookie" && l != "content-encoding" {
+				fs.headers = append(fs.headers, name)
+			}
+		}
+
 		cts := sortedMapKeys(resp.Content)
 		if slices.Contains(cts, "application/json") {
 			cts = []string{"application/json"}
@@ -102,6 +110,15 @@ func (generator *Generator) failArgs(o operation) []jen.Code {
 		arg := jen.Qual(oasPkg, "Fails").Call(jen.Lit(fs.code))
 		if fs.body != "" {
 			arg = arg.Dot("Body").Call(jen.Lit(fs.ct), jen.Id("e"), jen.Id("Failures").Dot(fs.body))
+		}
+
+		if len(fs.headers) > 0 {
+			names := make([]jen.Code, 0, len(fs.headers))
+			for _, name := range fs.headers {
+				names = append(names, jen.Lit(name))
+			}
+
+			arg = arg.Dot("Headers").Call(names...)
 		}
 
 		args = append(args, arg)

@@ -265,7 +265,7 @@ func mountShelves(m *oas.Mux, s ShelvesService, e Failures, g SecuritySchemas) {
 		Scopes:      map[oas.SecurityScheme][]string{SecuritySchemeToken: {"shelves:write"}},
 		Security:    [][]oas.SecurityScheme{{SecuritySchemeToken}, {SecuritySchemeSession}},
 		Tags:        []string{"shelves"},
-	}, (*PutShelvesShelfRequest).parse, s.PutShelvesShelf, oas.Fails(401).Body("application/json", e, Failures.Problem), oas.Fails(403).Body("application/json", e, Failures.Problem)).
+	}, (*PutShelvesShelfRequest).parse, s.PutShelvesShelf, oas.Fails(400).Body("application/json", e, Failures.Problem).Headers("x-sign"), oas.Fails(401).Body("application/json", e, Failures.Problem), oas.Fails(403).Body("application/json", e, Failures.Problem)).
 		SecureOptional(SecuritySchemeSession, g.Session, func(r *PutShelvesShelfRequest) (SessionInput, **string) {
 			return r, &r.Security.Session
 		}).
@@ -546,6 +546,7 @@ type PutShelvesShelfResponse = oas.Response[opPutShelvesShelf]
 
 var (
 	PutShelvesShelf200 = oas.Reply[oas.Headers[PutShelvesShelf200Headers, oas.Content[opPutShelvesShelf, Seen]]](200, "application/json")
+	PutShelvesShelf400 = oas.Reply[oas.Headers[PutShelvesShelf400Headers, oas.Content[opPutShelvesShelf, Problem]]](400, "application/json")
 	PutShelvesShelf401 = oas.Reply[oas.Content[opPutShelvesShelf, Problem]](401, "application/json")
 	PutShelvesShelf403 = oas.Reply[oas.Content[opPutShelvesShelf, Problem]](403, "application/json")
 )
@@ -555,6 +556,14 @@ type PutShelvesShelf200Headers struct {
 }
 
 func (h PutShelvesShelf200Headers) Apply(dst http.Header) {
+	dst.Set("x-sign", cast.ToString(h.XSign))
+}
+
+type PutShelvesShelf400Headers struct {
+	XSign string
+}
+
+func (h PutShelvesShelf400Headers) Apply(dst http.Header) {
 	dst.Set("x-sign", cast.ToString(h.XSign))
 }
 
