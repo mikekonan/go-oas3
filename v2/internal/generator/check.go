@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/getkin/kin-openapi/openapi3"
@@ -36,6 +37,13 @@ func (generator *Generator) Check(swagger *openapi3.T) error {
 			errs = append(errs, fmt.Errorf("%s %s: %w", o.method, o.path, err))
 		}
 
+		errs = append(errs, statusRules(o)...)
+		for _, p := range o.op.Parameters {
+			if p.Value != nil && p.Value.In == openapi3.ParameterInCookie {
+				errs = append(errs, fmt.Errorf("%s %s: parameter %s: in: cookie is not supported, read the cookie from the raw request", o.method, o.path, p.Value.Name))
+			}
+		}
+
 		if !generator.typed() {
 			continue
 		}
@@ -46,6 +54,23 @@ func (generator *Generator) Check(swagger *openapi3.T) error {
 	}
 
 	return errors.Join(errs...)
+}
+
+// statusRules: a response is "default" or one status from 100 to 599, as
+// the generated code names a variable after it.
+func statusRules(o operation) []error {
+	if o.op.Responses == nil {
+		return nil
+	}
+
+	var errs []error
+	for _, code := range sortedMapKeys(o.op.Responses.Map()) {
+		if n, err := strconv.Atoi(code); code != "default" && (err != nil || n < 100 || n > 599) {
+			errs = append(errs, fmt.Errorf("%s %s: response %s: declare each status from 100 to 599, or default", o.method, o.path, code))
+		}
+	}
+
+	return errs
 }
 
 // securityRules: an external operation states its security, even when it is

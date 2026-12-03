@@ -1,0 +1,18 @@
+# category: spec-shape
+# want: GET /things: parameter sid: in: cookie is not supported
+openapi: 3.0.0
+info:
+  title: t
+  version: 1.0.0
+  x-audience: company-internal
+paths:
+  /things:
+    get:
+      parameters:
+        - in: cookie
+          name: sid
+          schema:
+            type: string
+      responses:
+        "204":
+          description: done

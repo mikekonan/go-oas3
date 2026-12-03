@@ -199,7 +199,7 @@ func (generator *Generator) getters(o operation, request string) []jen.Code {
 		for _, p := range list {
 			if prev, ok := seen[p.getter]; ok {
 				if prev != p.key {
-					panic(fmt.Sprintf("operation %s: %s reads both %s and %s", o.name, p.getter, prev, p.key))
+					generator.errs = append(generator.errs, fmt.Errorf("operation %s: %s reads both %s and %s", o.name, p.getter, prev, p.key))
 				}
 
 				continue

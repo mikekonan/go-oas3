@@ -230,7 +230,9 @@ func (generator *Generator) variants(o operation) []variant {
 // the spec that map to one Go name stop generation with both sources named.
 func (generator *Generator) declare(name string, source string) {
 	if prev, ok := generator.declared[name]; ok {
-		panic(fmt.Sprintf("generated name %s is used by both %s and %s", name, prev, source))
+		generator.errs = append(generator.errs, fmt.Errorf("generated name %s is used by both %s and %s", name, prev, source))
+
+		return
 	}
 
 	generator.declared[name] = source

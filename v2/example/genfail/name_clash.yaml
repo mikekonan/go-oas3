@@ -1,0 +1,23 @@
+# category: spec-shape
+# want: generated name Failures is used by both schema Failures and the failure responder
+openapi: 3.0.0
+info:
+  title: t
+  version: 1.0.0
+  x-audience: company-internal
+paths:
+  /things:
+    get:
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failures'
+components:
+  schemas:
+    Failures:
+      type: object
+      properties:
+        a: {type: string}

@@ -2,6 +2,7 @@ package generator
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -30,6 +31,9 @@ type Generator struct {
 	// declared maps each top-level name of routes_gen.go to the part of the
 	// spec it came from, to report collisions.
 	declared map[string]string
+	// errs are the mistakes of the spec that only generation finds, such
+	// as two parts of the spec with one Go name.
+	errs []error
 	// parseHelpers are the go-types packages whose parse helper is used.
 	parseHelpers map[string]bool
 	// inputs are the security schemes in use without -compat, by spec key.
@@ -193,8 +197,8 @@ type sortedKeyValue[K comparable, V any] struct {
 	Value V
 }
 
-// mustParseStatusCode panics on a non-integer status; the spec guarantees
-// "100".."599" here and we'd rather fail loudly than emit 0.
+// mustParseStatusCode reads a status that Check passed: "100".."599". It
+// panics on anything else, as that is a bug of the generator.
 func mustParseStatusCode(s string) int {
 	n, err := strconv.Atoi(s)
 	if err != nil {
@@ -226,7 +230,11 @@ func (generator *Generator) file(from jen.Code, importPath, packageName string) 
 	return file
 }
 
-func (generator *Generator) Generate(swagger *openapi3.T) *Result {
+// Generate writes the code of a spec that Check passed. An error means a
+// mistake of the spec that only generation finds; the result is not usable
+// then.
+func (generator *Generator) Generate(swagger *openapi3.T) (*Result, error) {
+	generator.errs = nil
 	componentsAdditionalVars, parametersAdditionalVars := generator.additionalConstants(swagger)
 
 	// Generate the body first so errVar registrations are complete before
@@ -252,7 +260,7 @@ func (generator *Generator) Generate(swagger *openapi3.T) *Result {
 		ComponentsCode: generator.file(componentsCode, generator.config.ComponentsPackage, componentsPkgName),
 		RouterCode:     generator.file(routerCode, generator.config.Package, routerPkgName),
 		SpecCode:       generator.file(generator.specCode(swagger), generator.config.Package, routerPkgName),
-	}
+	}, errors.Join(generator.errs...)
 }
 
 func (generator *Generator) components(swagger *openapi3.T) jen.Code {
