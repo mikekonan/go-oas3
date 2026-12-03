@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -71,6 +72,9 @@ type signCase struct {
 	responder oas.FailureResponder
 	fails     []oas.FailStatus
 	reply     func(req signRequest) signResponse
+	// more are served after the request on the same mux; serve returns the
+	// last response.
+	more []*http.Request
 }
 
 type guards struct {
@@ -220,6 +224,10 @@ func (sc signCase) serve(t *testing.T, r *http.Request) (*httptest.ResponseRecor
 
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, r)
+	for _, r := range sc.more {
+		w = httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+	}
 
 	return w, got, events
 }
@@ -482,3 +490,41 @@ func (f fakeInput) Operation() oas.Operation { return oas.Operation{} }
 func (f fakeInput) Raw() *http.Request       { return nil }
 func (f fakeInput) RawBody() []byte          { return f.body }
 func (f fakeInput) GetID() string            { return f.id }
+
+// TestOperationNotShared: a guard and an observer that change the
+// operation, the scopes and the body they got change nothing for the
+// handler and for the next request.
+func TestOperationNotShared(t *testing.T) {
+	op := signOp
+	op.Tags = []string{"things"}
+	op.Extensions = map[string]json.RawMessage{"x-rate": json.RawMessage(`1`)}
+	spoil := func(op *oas.Operation) {
+		op.Name = "spoilt"
+		op.Tags[0] = "spoilt"
+		op.Security[0][0] = "spoilt"
+		op.Scopes["Bearer"][0] = "spoilt"
+		op.Extensions["x-rate"][0] = '9'
+	}
+	sig := defaultGuards().bearer
+	g := defaultGuards()
+	g.bearer = oas.GuardFunc[bearerInput, caller](func(ctx context.Context, in bearerInput, cred oas.Credential) (caller, error) {
+		who, err := sig.Check(ctx, in, cred)
+		o := in.Operation()
+		spoil(&o)
+		cred.Scopes[0] = "spoilt"
+		in.RawBody()[0] = '['
+
+		return who, err
+	})
+	observe := oas.Observe(oas.ObserverFunc(func(_ context.Context, e oas.Event) { spoil(e.Op) }))
+	sc := signCase{op: op, guards: g, opts: []oas.Option{observe}, more: []*http.Request{signedRequest("k1")}}
+	w, got, _ := sc.serve(t, signedRequest("k1"))
+	if w.Code != 200 || got == nil {
+		t.Fatalf("status %d %s", w.Code, w.Body.String())
+	}
+
+	if o := got.Operation(); o.Name != "PostSigned" || o.Tags[0] != "things" || string(o.Extensions["x-rate"]) != "1" ||
+		o.Security[0][0] != "Bearer" || o.Scopes["Bearer"][0] != "things:write" || string(got.RawBody()) != `{"title":"t"}` {
+		t.Fatalf("handler got %+v %q", o, got.RawBody())
+	}
+}

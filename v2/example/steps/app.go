@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -74,6 +75,9 @@ type (
 		mu   sync.Mutex
 		held map[string]bool
 	}
+	// note writes down the shelf that Hold took. It sorts the labels it
+	// got, which changes nothing for the handler.
+	note struct{}
 	// cache answers a book it has seen without the guard and the handler: it
 	// runs before security.
 	cache struct {
@@ -149,6 +153,13 @@ func (h *hold) Finish(_ context.Context, id string, out *oas.Outgoing) error {
 	}
 
 	return nil
+}
+
+func (note) Before(_ context.Context, in NoteStepInput, _ []string) (string, error) {
+	labels := in.GetLabels()
+	slices.Sort(labels)
+
+	return fmt.Sprintf("held %s, labels %s", in.StepHold(), strings.Join(labels, ",")), nil
 }
 
 // Before answers from the cache, or gives the handler the key.
@@ -250,7 +261,12 @@ func (shelvesService) PutShelvesShelf(_ context.Context, req PutShelvesShelfRequ
 		panic("the shelf fell")
 	}
 
-	return PutShelvesShelf200.Body(Seen{Op: "put " + req.Security.Token.Name, Hold: req.Steps.Hold})
+	op := "put " + req.Security.Token.Name
+	if len(req.Query.Labels) > 0 {
+		op += " " + strings.Join(req.Query.Labels, ",")
+	}
+
+	return PutShelvesShelf200.Body(Seen{Op: op, Hold: req.Steps.Hold, Key: req.Steps.Note})
 }
 
 // Respond shows the cause.

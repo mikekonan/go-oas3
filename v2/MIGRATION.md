@@ -204,6 +204,11 @@ Before(ctx context.Context, in In, args []string) (R, error)
   operations have. A step at `beforeSecurity` runs on the parsed request
   before the guards, so it has no such getters. A step that needs what one
   of its operations lacks does not compile.
+- The input of a step also has `Step<Other>() R` for each step with a
+  result that runs before it on every operation it is on. The steps at
+  `beforeSecurity` run first, then the others, each in the order of the
+  list. A step that reads a step which runs later on one of its
+  operations does not compile.
 - Steps run in the order of the list: the steps of the spec root, then the
   steps of the operation. `Before` ends in one of three ways:
   - `return r, nil`: the request goes on.
@@ -368,6 +373,13 @@ These are fixes. Each case either did not compile or did not work in v1.
   compile. A query list reads repeated keys (`ids=1&ids=2`), or one
   comma-separated value with `explode: false`; a header list reads one
   comma-separated value.
+- Service code gets copies of what other code also reads: `Operation()`,
+  `Event.Op`, the operation of `Wrap`, `RouteBy` and the failure strategy,
+  `Credential.Scopes`, `RawBody()`, and the getters of the inputs that
+  return a slice or a map. A change to a copy changes nothing for the
+  route, the handler or the next request. `Who` and the results of steps
+  are copied as values; the slices and maps inside them stay shared.
+  `Raw()` is the request itself.
 
 ## Stricter checks
 

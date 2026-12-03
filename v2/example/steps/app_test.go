@@ -56,7 +56,7 @@ func newFixture(t *testing.T) *fixture {
 	router := chi.NewRouter()
 	err := Mount(router, Services{
 		SecuritySchemas: SecuritySchemas{Token: tokens},
-		Steps:           Steps{Trail: trail{j: f.j}, Hold: f.hold, Cache: c, Loans: loans(f.store)},
+		Steps:           Steps{Trail: trail{j: f.j}, Hold: f.hold, Note: note{}, Cache: c, Loans: loans(f.store)},
 		Books:           booksService{calls: f.calls},
 		Loans:           loansService{calls: f.lent},
 		Health:          healthService{},
@@ -105,7 +105,10 @@ func (o *observed) stepFailed() string {
 func TestStepsAroundHandler(t *testing.T) {
 	for _, sc := range []stepCase{
 		{
-			"passes", http.MethodPut, "/shelves/aa", "t-alice", 200, `{"hold":"shelves/aa","key":"","op":"put alice"}`,
+			// Note reads the result of Hold and sorts its copy of the labels:
+			// the handler gets them as they came.
+			"passes", http.MethodPut, "/shelves/aa?labels=b&labels=a", "t-alice", 200,
+			`{"hold":"shelves/aa","key":"held shelves/aa, labels a,b","op":"put alice b,a"}`,
 			[]string{"trail PutShelvesShelf", "hold shelves/aa by alice", "release shelves/aa at 200", "trail done 200"}, "",
 		},
 		{

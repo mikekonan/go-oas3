@@ -180,7 +180,8 @@ func (generator *Generator) securityField(o operation) jen.Code {
 }
 
 // getters let the request implement the input of each of its schemes and
-// steps.
+// steps. A slice or a map is a copy, so a guard or a step that changes it
+// changes nothing for the handler.
 func (generator *Generator) getters(o operation, request string) []jen.Code {
 	var lists [][]sharedParam
 	for _, key := range o.schemes() {
@@ -188,7 +189,8 @@ func (generator *Generator) getters(o operation, request string) []jen.Code {
 	}
 
 	for _, u := range o.steps {
-		lists = append(lists, generator.steps[u.name].shared)
+		d := generator.steps[u.name]
+		lists = append(lists, d.shared, generator.stepResults(d.earlier))
 	}
 
 	seen := map[string]string{}
@@ -205,7 +207,7 @@ func (generator *Generator) getters(o operation, request string) []jen.Code {
 
 			seen[p.getter] = p.key
 			code = append(code, jen.Func().Params(jen.Id("r").Op("*").Id(request)).Id(p.getter).Params().Add(p.typ).
-				Block(jen.Return(jen.Id("r").Dot(p.group).Dot(p.field))))
+				Block(jen.Return(copied(p.typ, jen.Id("r").Dot(p.group).Dot(p.field)))))
 		}
 	}
 
@@ -283,4 +285,17 @@ func qualified(goType string) *jen.Statement {
 	}
 
 	return jen.Qual(goType[:i], goType[i+1:])
+}
+
+// copied is v, or a copy of it when typ is a slice or a map. A value of a
+// named type keeps its slices and maps shared.
+func copied(typ *jen.Statement, v *jen.Statement) *jen.Statement {
+	switch t := fmt.Sprintf("%#v", typ); {
+	case strings.HasPrefix(t, "[]"):
+		return jen.Qual("slices", "Clone").Call(v)
+	case strings.HasPrefix(t, "map["):
+		return jen.Qual("maps", "Clone").Call(v)
+	}
+
+	return v
 }

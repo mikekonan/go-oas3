@@ -389,7 +389,7 @@ func (c *call) end() {
 
 	c.emit(e)
 	if c.span != nil {
-		e.Op, e.Request = c.op, c.r
+		e.Op, e.Request = c.op.clone(), c.r
 		c.span.End(e)
 	}
 

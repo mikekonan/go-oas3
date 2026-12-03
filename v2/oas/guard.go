@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 )
 
 // Credential is what a request carries for one security scheme of an
@@ -269,7 +270,7 @@ func (m *Mux) credential(c *call, name SecurityScheme) (Credential, bool) {
 
 	field, value, ok := s.extract(c.r)
 
-	return Credential{Scheme: name, Name: field, Value: value, Scopes: c.op.Scopes[name]}, ok
+	return Credential{Scheme: name, Name: field, Value: value, Scopes: slices.Clone(c.op.Scopes[name])}, ok
 }
 
 // keep stores the result of a guard or a step that passed and remembers its

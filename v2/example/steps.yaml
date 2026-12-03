@@ -46,6 +46,7 @@ paths:
         - Token: []
       x-go-steps:
         - Hold: [shelves]
+        - Note
       parameters:
         - in: path
           name: shelf
@@ -53,6 +54,12 @@ paths:
           schema:
             type: string
             minLength: 2
+        - in: query
+          name: labels
+          schema:
+            type: array
+            items:
+              type: string
       responses:
         "200":
           description: stored
@@ -158,6 +165,9 @@ components:
   x-go-steps:
     Trail: {}
     Hold:
+      x-go-type: string
+    # Note reads the result of Hold, which runs before it.
+    Note:
       x-go-type: string
     Cache:
       at: beforeSecurity

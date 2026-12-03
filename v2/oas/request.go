@@ -1,6 +1,7 @@
 package oas
 
 import (
+	"bytes"
 	"encoding/json"
 	"encoding/xml"
 	"errors"
@@ -151,13 +152,13 @@ func (m RequestMeta) GetSecurityCheckResults() map[SecurityScheme]string {
 	return m.SecurityCheckResults
 }
 
-// Operation describes the operation of the request.
+// Operation describes the operation of the request. It is a copy.
 func (m RequestMeta) Operation() Operation {
 	if m.op == nil {
 		return Operation{}
 	}
 
-	return *m.op
+	return *m.op.clone()
 }
 
 // Raw is the incoming request.
@@ -165,10 +166,11 @@ func (m RequestMeta) Raw() *http.Request {
 	return m.raw
 }
 
-// RawBody is the request body as read before parsing, or nil when the
-// operation declares no request body.
+// RawBody is a copy of the request body as read before parsing, or nil
+// when the operation declares no request body. A guard or a step that
+// changes it changes nothing for the handler.
 func (m RequestMeta) RawBody() []byte {
-	return m.body
+	return bytes.Clone(m.body)
 }
 
 // Fail ends the request with err. The classifier of Mount gives its class,

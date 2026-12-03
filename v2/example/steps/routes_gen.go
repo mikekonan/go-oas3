@@ -9,6 +9,7 @@ import (
 	oas "github.com/mikekonan/go-oas3/v2/oas"
 	cast "github.com/spf13/cast"
 	"net/http"
+	"slices"
 )
 
 // Services are the implementations Mount serves.
@@ -52,6 +53,7 @@ type Steps struct {
 	Cache oas.Step[CacheStepInput, string]
 	Hold  oas.Step[HoldStepInput, string]
 	Loans oas.Idempotency[LoansStepInput]
+	Note  oas.Step[NoteStepInput, string]
 	Trail oas.Step[TrailStepInput, struct{}]
 }
 
@@ -68,6 +70,7 @@ type CacheStepInput interface {
 // A step that needs more does not compile.
 type HoldStepInput interface {
 	oas.Input
+	GetLabels() []string
 	GetShelf() string
 	SecurityToken() (Reader, bool)
 }
@@ -79,6 +82,17 @@ type LoansStepInput interface {
 	oas.Input
 	GetIdempotencyKey() string
 	SecurityToken() (Reader, bool)
+}
+
+// NoteStepInput is what every operation with the step Note gives it:
+// the parameters they all have, the results of the steps before it and what their guards learned.
+// A step that needs more does not compile.
+type NoteStepInput interface {
+	oas.Input
+	GetLabels() []string
+	GetShelf() string
+	SecurityToken() (Reader, bool)
+	StepHold() string
 }
 
 // TrailStepInput is what every operation with the step Trail gives it:
@@ -93,6 +107,7 @@ func requireSteps(m *oas.Mux, s Steps) {
 	m.Require("Steps.Hold", s.Hold != nil)
 	m.Require("Steps.Loans.Key", s.Loans.Key != nil)
 	m.Require("Steps.Loans.Store", s.Loans.Store != nil)
+	m.Require("Steps.Note", s.Note != nil)
 	m.Require("Steps.Trail", s.Trail != nil)
 }
 
@@ -305,6 +320,9 @@ func mountShelves(m *oas.Mux, s ShelvesService, e Failures, g SecuritySchemas, s
 		Step("Hold", oas.AfterSecurity, []string{"shelves"}, st.Hold, func(r *PutShelvesShelfRequest) (HoldStepInput, *string) {
 			return r, &r.Steps.Hold
 		}).
+		Step("Note", oas.AfterSecurity, nil, st.Note, func(r *PutShelvesShelfRequest) (NoteStepInput, *string) {
+			return r, &r.Steps.Note
+		}).
 		Answers(oas.Status(200, "application/json"), oas.Status(409, "application/json"), oas.Status(0, "application/json"))
 }
 
@@ -482,8 +500,16 @@ var (
 	PutShelvesShelfDefault = oas.Default[oas.AnyStatus[oas.Content[opPutShelvesShelf, Problem]]]("application/json", 200, 409)
 )
 
+func (r *PutShelvesShelfRequest) GetLabels() []string {
+	return slices.Clone(r.Query.Labels)
+}
+
 func (r *PutShelvesShelfRequest) GetShelf() string {
 	return r.Path.Shelf
+}
+
+func (r *PutShelvesShelfRequest) StepHold() string {
+	return r.Steps.Hold
 }
 
 func (r *PutShelvesShelfRequest) SecurityToken() (Reader, bool) {
@@ -503,6 +529,18 @@ func (path PutShelvesShelfRequestPath) Validate() error {
 		validation.Field(&path.Shelf, validation.Required, validation.RuneLength(2, 0)))
 }
 
+type PutShelvesShelfRequestQuery struct {
+	Labels []string
+}
+
+func (query PutShelvesShelfRequestQuery) GetLabels() []string {
+	return query.Labels
+}
+
+func (query PutShelvesShelfRequestQuery) Validate() error {
+	return nil
+}
+
 type PutShelvesShelfRequest struct {
 	oas.Request[opPutShelvesShelf]
 	Security struct {
@@ -510,11 +548,15 @@ type PutShelvesShelfRequest struct {
 	}
 	Steps struct {
 		Hold string
+		Note string
 	}
-	Path PutShelvesShelfRequestPath
+	Path  PutShelvesShelfRequestPath
+	Query PutShelvesShelfRequestQuery
 }
 
 func (r *PutShelvesShelfRequest) parse(p *oas.Parser) {
 	p.Path("shelf", &r.Path.Shelf, oas.Str, oas.Required)
 	p.Validate(oas.InPath, r.Path.Validate)
+	p.QueryAll("labels", &r.Query.Labels, oas.Str, oas.Optional)
+	p.Validate(oas.InQuery, r.Query.Validate)
 }

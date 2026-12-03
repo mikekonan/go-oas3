@@ -30,6 +30,9 @@ type stepDecl struct {
 	// schemes are the security schemes that every operation under an
 	// afterSecurity step has; the step reads what their guards learned.
 	schemes []string
+	// earlier are the steps with a result that run before this one on every
+	// operation that lists it; the step reads their results.
+	earlier []string
 	// idem is true for a group of x-go-idempotency.
 	idem bool
 }
@@ -285,6 +288,7 @@ func (generator *Generator) usedSteps(swagger *openapi3.T, ops []operation) map[
 		}
 
 		d.shared = generator.sharedParams(list)
+		d.earlier = earlierSteps(name, list, decls)
 		if d.at == afterSecurity {
 			d.schemes = list[0].schemes()
 			for _, o := range list[1:] {
@@ -340,12 +344,20 @@ func (generator *Generator) stepInput(name string, d *stepDecl) jen.Code {
 		methods = append(methods, jen.Id("Security"+strings.Title(key)).Params().Params(generator.inputs[key].who, jen.Bool()))
 	}
 
+	for _, p := range generator.stepResults(d.earlier) {
+		methods = append(methods, jen.Id(p.getter).Params().Add(p.typ))
+	}
+
 	kind := "the step "
 	if d.idem {
 		kind = "the idempotency group "
 	}
 
 	what := "the parameters they all have"
+	if len(d.earlier) > 0 {
+		what += ", the results of the steps before it"
+	}
+
 	if d.at == afterSecurity {
 		what += " and what their guards learned"
 	}
@@ -354,6 +366,17 @@ func (generator *Generator) stepInput(name string, d *stepDecl) jen.Code {
 		Comment(what + ".").Line().
 		Comment("A step that needs more does not compile.").Line().
 		Type().Id(name).Interface(methods...)
+}
+
+// stepResults are getters of the results of the steps, for the input of a
+// step that runs after them.
+func (generator *Generator) stepResults(names []string) []sharedParam {
+	out := make([]sharedParam, 0, len(names))
+	for _, name := range names {
+		out = append(out, sharedParam{getter: "Step" + name, group: "Steps", field: name, typ: generator.steps[name].result, key: "step " + name})
+	}
+
+	return out
 }
 
 func (d *stepDecl) resultType() *jen.Statement {
@@ -517,4 +540,51 @@ func declaredHeaders(resp *openapi3.Response) []string {
 // stepped is true when an operation of the tag has steps.
 func stepped(ops []operation) bool {
 	return slices.ContainsFunc(ops, func(o operation) bool { return len(o.steps) > 0 })
+}
+
+// earlierSteps are the steps with a result that run before the step on
+// every operation that lists it, so its input may read their results.
+func earlierSteps(name string, ops []operation, decls map[string]*stepDecl) []string {
+	var out []string
+	for i, o := range ops {
+		var before []string
+		for _, u := range runOrder(o, decls) {
+			if u.name == name {
+				break
+			}
+
+			if d := decls[u.name]; d != nil && d.result != nil {
+				before = append(before, u.name)
+			}
+		}
+
+		if i == 0 {
+			out = before
+
+			continue
+		}
+
+		out = slices.DeleteFunc(out, func(n string) bool { return !slices.Contains(before, n) })
+	}
+
+	slices.Sort(out)
+
+	return out
+}
+
+// runOrder is the order in which the steps of an operation run: the steps
+// at beforeSecurity, then the others, each in the order of the list.
+func runOrder(o operation, decls map[string]*stepDecl) []stepUse {
+	rank := func(u stepUse) int {
+		if d := decls[u.name]; d != nil && d.at == beforeSecurity {
+			return 0
+		}
+
+		return 1
+	}
+
+	out := slices.Clone(o.steps)
+	slices.SortStableFunc(out, func(a, b stepUse) int { return rank(a) - rank(b) })
+
+	return out
 }

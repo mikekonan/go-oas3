@@ -347,7 +347,7 @@ func (m *Mux) resolve(rt *route) {
 
 func (m *Mux) pick(op Operation) Router {
 	if m.routeBy != nil {
-		if r := m.routeBy(op); r != nil {
+		if r := m.routeBy(*op.clone()); r != nil {
 			return r
 		}
 	}
@@ -360,7 +360,7 @@ func (m *Mux) wrap(rt *route) http.Handler {
 		rt.serve(w, r, rt)
 	})
 	for i := len(m.wraps) - 1; i >= 0; i-- {
-		h = m.wraps[i](rt.op, h)
+		h = m.wraps[i](*rt.op.clone(), h)
 	}
 
 	return h
@@ -403,7 +403,7 @@ func (m *Mux) classify(err error) Class {
 }
 
 func (c *call) emit(e Event) {
-	e.Op, e.Request = c.op, c.r
+	e.Op, e.Request = c.op.clone(), c.r
 	for _, o := range c.m.observers {
 		o.Observe(c.ctx, e)
 	}
@@ -521,7 +521,7 @@ func (c *call) failure(fs []Failure) reply {
 
 	f := fs[0]
 	if c.m.failures != nil {
-		f = c.settle(c.m.failures.Respond(c.ctx, *c.op, fs))
+		f = c.settle(c.m.failures.Respond(c.ctx, *c.op.clone(), fs))
 	}
 
 	c.failed(f.Class, f.Err)
@@ -536,7 +536,7 @@ func (c *call) failure(fs []Failure) reply {
 	c.emit(Event{Kind: EventFailed, Status: f.Status, Class: f.Class, Err: f.Err})
 	x := reply{status: f.Status, ct: st.ct, set: true, allow: st.headers}
 	if st.body != nil {
-		x.body = st.body(c.ctx, *c.op, f)
+		x.body = st.body(c.ctx, *c.op.clone(), f)
 	}
 
 	return x
@@ -636,4 +636,31 @@ type errReader struct{ err error }
 
 func (e errReader) Read([]byte) (int, error) {
 	return 0, e.err
+}
+
+// clone copies the operation with its slices and maps. Every request
+// shares the operation of its route, so service code gets a copy: a change
+// to it changes nothing for the route or for other requests.
+func (o *Operation) clone() *Operation {
+	out := *o
+	out.Tags = slices.Clone(o.Tags)
+	out.Security = slices.Clone(o.Security)
+	for i := range out.Security {
+		out.Security[i] = slices.Clone(out.Security[i])
+	}
+
+	out.Scopes = cloneValues(o.Scopes)
+	out.Extensions = cloneValues(o.Extensions)
+
+	return &out
+}
+
+// cloneValues copies a map and each slice in it.
+func cloneValues[M ~map[K]S, K comparable, S ~[]E, E any](m M) M {
+	out := maps.Clone(m)
+	for k, v := range out {
+		out[k] = slices.Clone(v)
+	}
+
+	return out
 }
