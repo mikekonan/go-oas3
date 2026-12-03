@@ -27,6 +27,7 @@ paths:
           name: ids
           schema:
             type: array
+            uniqueItems: true
             items:
               type: integer
               minimum: 1
@@ -400,6 +401,7 @@ components:
           type: array
           items:
             type: array
+            uniqueItems: true
             items:
               type: string
               minLength: 1
@@ -411,6 +413,7 @@ components:
             born: {type: integer, minimum: 1000}
         editions:
           type: array
+          uniqueItems: true
           items: {$ref: '#/components/schemas/Edition'}
         byLang:
           type: object
@@ -428,6 +431,7 @@ components:
         copies: {type: integer, minimum: 1}
         marks:
           type: array
+          uniqueItems: true
           items: {type: string}
           default: [new]
     Edition:

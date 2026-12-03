@@ -728,6 +728,11 @@ unless the item says otherwise.
   shape reach the service. Give such a schema an `x-go-type` of your own
   type that checks the value while it is read, for example in its
   `UnmarshalJSON`. A response may keep them, and its field stays `any`.
+- A list with `uniqueItems: true` turns away a request that has the same
+  item twice, also in a parameter or in a list inside a list. Items are
+  compared by their JSON form, so two objects with the same fields are
+  the same item. A list with `x-go-type` is the service's own type and is
+  not checked. v1 let the repeated item in.
 - An `integer` bound that is not whole rounds inward, as the spec means:
   `minimum: 2.5` asks for 3 or more, and `maximum: -2.5` for -3 or less.
   v1 cut the bound toward zero, so it let 2 and -2 in, and an exclusive

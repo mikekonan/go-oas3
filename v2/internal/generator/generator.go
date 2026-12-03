@@ -737,7 +737,8 @@ func (generator *Generator) bound(v *openapi3.Schema, name string, limit *float6
 // but a present empty one still respects minItems.
 func (generator *Generator) arrayRules(field *jen.Statement, v *openapi3.Schema, required bool) []jen.Code {
 	each := generator.eachRule(v.Items)
-	if v.MinItems == 0 && v.MaxItems == nil && each == nil {
+	unique := generator.uniqueRule(v)
+	if v.MinItems == 0 && v.MaxItems == nil && each == nil && unique == nil {
 		return nil
 	}
 
@@ -759,11 +760,26 @@ func (generator *Generator) arrayRules(field *jen.Statement, v *openapi3.Schema,
 		rules = append(rules, jen.Qual(ozzoPkg, "Length").Call(jen.Lit(int(v.MinItems)), jen.Lit(int(maxItems))))
 	}
 
+	if unique != nil {
+		rules = append(rules, unique)
+	}
+
 	if each != nil {
 		rules = append(rules, each)
 	}
 
 	return rules
+}
+
+// uniqueRule checks uniqueItems. v1 did not check it, so -compat leaves
+// the rule out. A type from x-go-type is the service's own and keeps its
+// own rules.
+func (generator *Generator) uniqueRule(v *openapi3.Schema) jen.Code {
+	if !generator.typed() || !v.UniqueItems || generator.typee.hasXGoType(v) {
+		return nil
+	}
+
+	return jen.Qual(ozzoPkg, "By").Call(jen.Qual(oasPkg, "Unique"))
 }
 
 // eachRule checks every item of a list against the item schema. v1 did not
@@ -805,6 +821,10 @@ func (generator *Generator) itemRules(v *openapi3.Schema) []jen.Code {
 			}
 
 			rules = append(rules, jen.Qual(ozzo, "Length").Call(jen.Lit(int(v.MinItems)), jen.Lit(int(maxItems))))
+		}
+
+		if unique := generator.uniqueRule(v); unique != nil {
+			rules = append(rules, unique)
 		}
 
 		if each := generator.eachRule(v.Items); each != nil {

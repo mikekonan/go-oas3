@@ -102,6 +102,34 @@ func OneOf[E comparable](v E, err error, values ...E) error {
 	return err
 }
 
+// Unique is the check of uniqueItems: no two items of the list are the
+// same. It compares the items by their JSON form, as JSON Schema does, so
+// it takes a list of any type without reflect. A MarshalJSON that leaves a
+// field out, such as the one of a type with a writeOnly property, leaves
+// it out of the comparison too.
+func Unique(list any) error {
+	data, err := json.Marshal(list)
+	if err != nil {
+		return err
+	}
+
+	var items []json.RawMessage
+	if err := json.Unmarshal(data, &items); err != nil {
+		return err
+	}
+
+	seen := make(map[string]bool, len(items))
+	for i, item := range items {
+		if seen[string(item)] {
+			return fmt.Errorf("item %d repeats an earlier item", i)
+		}
+
+		seen[string(item)] = true
+	}
+
+	return nil
+}
+
 // DecodeEnum is the UnmarshalJSON of an enum: a JSON string that passes
 // Check. e does not change on an error.
 func DecodeEnum[E interface {

@@ -355,7 +355,7 @@ func (query GetBooksRequestQuery) GetSince() string {
 
 func (query GetBooksRequestQuery) Validate() error {
 	return validation.ValidateStruct(&query,
-		validation.Field(&query.Ids, validation.Each(validation.Required, validation.Min(1))),
+		validation.Field(&query.Ids, validation.By(oas.Unique), validation.Each(validation.Required, validation.Min(1))),
 		validation.Field(&query.Names, validation.Each(validation.Required, validation.RuneLength(2, 0))),
 		validation.Field(&query.Page, validation.Required, validation.Min(1)),
 		validation.Field(&query.Ratio, validation.Min(0.5)))

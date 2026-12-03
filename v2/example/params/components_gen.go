@@ -114,10 +114,10 @@ func (body Book) Validate() error {
 	return validation.ValidateStruct(&body,
 		validation.Field(&body.Author, validation.Skip.When(reflect.ValueOf(body.Author).IsZero())),
 		validation.Field(&body.ByLang),
-		validation.Field(&body.Editions),
+		validation.Field(&body.Editions, validation.By(oas.Unique)),
 		validation.Field(&body.Pages, validation.Each(validation.Required, validation.Min(1))),
 		validation.Field(&body.Sets, validation.Each()),
-		validation.Field(&body.Shelves, validation.Each(validation.Each(validation.Required, validation.RuneLength(1, 0)))),
+		validation.Field(&body.Shelves, validation.Each(validation.By(oas.Unique), validation.Each(validation.Required, validation.RuneLength(1, 0)))),
 		validation.Field(&body.Title, validation.Skip.When(body.Title == ""), validation.RuneLength(2, 0), validation.Match(oas.Regexp("^[A-Z]"))),
 		validation.Field(&body.Copies, validation.Required, validation.Min(1)))
 }
@@ -231,6 +231,7 @@ func (body *Copy) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 
 func (body Copy) Validate() error {
 	return validation.ValidateStruct(&body,
+		validation.Field(&body.Marks, validation.By(oas.Unique)),
 		validation.Field(&body.Copies, validation.Required, validation.Min(1)))
 }
 
