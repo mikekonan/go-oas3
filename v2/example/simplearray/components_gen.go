@@ -2,10 +2,34 @@
 
 package simplearray
 
-import validation "github.com/go-ozzo/ozzo-validation/v4"
+import (
+	"encoding/json"
+	validation "github.com/go-ozzo/ozzo-validation/v4"
+	oas "github.com/mikekonan/go-oas3/v2/oas"
+)
 
 type SimpleArrayTest struct {
 	OptionalArray []string `json:"optionalArray,omitzero"`
+}
+
+func (body *SimpleArrayTest) UnmarshalJSON(data []byte) error {
+	type plain SimpleArrayTest
+	type simpleArrayTest struct {
+		plain
+	}
+
+	var value simpleArrayTest
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if err := oas.Keys(data, 0, -1, false, "optionalArray"); err != nil {
+		return err
+	}
+
+	*body = SimpleArrayTest(value.plain)
+
+	return nil
 }
 
 func (body SimpleArrayTest) Validate() error {

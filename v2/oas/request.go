@@ -255,10 +255,13 @@ func GivenOrNull[T any](v *T, data []byte, key string, missing error) error {
 }
 
 // Keys checks the keys of the JSON object data, as the schema of a type
-// with properties says: at least least keys, at most most unless most is
-// below 0, and with known no key but those. A key sent twice counts once.
+// with the properties names says: at least least keys, at most most unless
+// most is below 0, and when closed no key but names. A key that names a
+// property in another case, such as "TITLE" for "title", fails too:
+// encoding/json fills the property with it, and a reader that matches the
+// case, such as a proxy, does not see it. A key sent twice counts once.
 // Data that is not an object passes, as its decoder gives the error.
-func Keys(data []byte, least int, most int, known ...string) error {
+func Keys(data []byte, least int, most int, closed bool, names ...string) error {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
 		return nil
@@ -272,7 +275,7 @@ func Keys(data []byte, least int, most int, known ...string) error {
 		}
 
 		key, _ := t.(string)
-		if len(known) > 0 && !slices.Contains(known, key) {
+		if !slices.Contains(names, key) && (closed || slices.ContainsFunc(names, func(name string) bool { return strings.EqualFold(name, key) })) {
 			return fmt.Errorf("%s is not a property of the object", strconv.Quote(key))
 		}
 

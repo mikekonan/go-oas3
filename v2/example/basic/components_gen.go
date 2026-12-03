@@ -3,6 +3,7 @@
 package basic
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	validation "github.com/go-ozzo/ozzo-validation/v4"
@@ -50,7 +51,10 @@ func (body *CreateTransactionRequest) UnmarshalJSON(data []byte) error {
 		return err
 	}
 
-	if err := oas.Take(value.Description, &value.plain.Description, errDescriptionIsRequired); err != nil {
+	if err := cmp.Or(
+		oas.Keys(data, 0, -1, false, "Amount", "AmountCents", "CallbackURL", "Country", "Currency", "Description", "Details", "Email", "RegexParam", "Title", "TransactionID"),
+		oas.Take(value.Description, &value.plain.Description, errDescriptionIsRequired),
+	); err != nil {
 		return err
 	}
 
@@ -78,6 +82,26 @@ type Email = email.Email
 
 type GenericResponse struct {
 	Result GenericResponseResultEnum `json:"result,omitzero"`
+}
+
+func (body *GenericResponse) UnmarshalJSON(data []byte) error {
+	type plain GenericResponse
+	type genericResponse struct {
+		plain
+	}
+
+	var value genericResponse
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if err := oas.Keys(data, 0, -1, false, "result"); err != nil {
+		return err
+	}
+
+	*body = GenericResponse(value.plain)
+
+	return nil
 }
 
 func (body GenericResponse) Validate() error {
@@ -110,7 +134,10 @@ func (body *UpdateTransactionRequest) UnmarshalJSON(data []byte) error {
 		return err
 	}
 
-	if err := oas.Take(value.Description, &value.plain.Description, errDescriptionIsRequired); err != nil {
+	if err := cmp.Or(
+		oas.Keys(data, 0, -1, false, "Description", "Details", "Title"),
+		oas.Take(value.Description, &value.plain.Description, errDescriptionIsRequired),
+	); err != nil {
 		return err
 	}
 
@@ -125,6 +152,26 @@ type GetSecureEndpoint200ApplicationJson struct {
 	Message string `json:"message"`
 }
 
+func (body *GetSecureEndpoint200ApplicationJson) UnmarshalJSON(data []byte) error {
+	type plain GetSecureEndpoint200ApplicationJson
+	type getSecureEndpoint200ApplicationJson struct {
+		plain
+	}
+
+	var value getSecureEndpoint200ApplicationJson
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if err := oas.Keys(data, 0, -1, false, "message"); err != nil {
+		return err
+	}
+
+	*body = GetSecureEndpoint200ApplicationJson(value.plain)
+
+	return nil
+}
+
 func (body GetSecureEndpoint200ApplicationJson) Validate() error {
 	return nil
 }
@@ -134,12 +181,52 @@ type GetSemiSecureEndpoint200ApplicationJson struct {
 	Message string `json:"message"`
 }
 
+func (body *GetSemiSecureEndpoint200ApplicationJson) UnmarshalJSON(data []byte) error {
+	type plain GetSemiSecureEndpoint200ApplicationJson
+	type getSemiSecureEndpoint200ApplicationJson struct {
+		plain
+	}
+
+	var value getSemiSecureEndpoint200ApplicationJson
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if err := oas.Keys(data, 0, -1, false, "apiKey", "message"); err != nil {
+		return err
+	}
+
+	*body = GetSemiSecureEndpoint200ApplicationJson(value.plain)
+
+	return nil
+}
+
 func (body GetSemiSecureEndpoint200ApplicationJson) Validate() error {
 	return nil
 }
 
 type PostBearerEndpoint200ApplicationJson struct {
 	Message string `json:"message"`
+}
+
+func (body *PostBearerEndpoint200ApplicationJson) UnmarshalJSON(data []byte) error {
+	type plain PostBearerEndpoint200ApplicationJson
+	type postBearerEndpoint200ApplicationJson struct {
+		plain
+	}
+
+	var value postBearerEndpoint200ApplicationJson
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if err := oas.Keys(data, 0, -1, false, "message"); err != nil {
+		return err
+	}
+
+	*body = PostBearerEndpoint200ApplicationJson(value.plain)
+
+	return nil
 }
 
 func (body PostBearerEndpoint200ApplicationJson) Validate() error {

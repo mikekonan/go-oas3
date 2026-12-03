@@ -39,6 +39,7 @@ func (body *ArrayTestRequest) UnmarshalJSON(data []byte) error {
 	}
 
 	if err := cmp.Or(
+		oas.Keys(data, 0, -1, false, "emptyAllowedArray", "objectArray", "optionalMinArray", "optionalStringArray", "requiredIntArray", "requiredStringArray"),
 		oas.Take(value.RequiredIntArray, &value.plain.RequiredIntArray, errRequiredIntArrayIsRequired),
 		oas.Take(value.RequiredStringArray, &value.plain.RequiredStringArray, errRequiredStringArrayIsRequired),
 	); err != nil {
@@ -77,7 +78,10 @@ func (body *NestedObject) UnmarshalJSON(data []byte) error {
 		return err
 	}
 
-	if err := oas.Take(value.ID, &value.plain.ID, errIDIsRequired); err != nil {
+	if err := cmp.Or(
+		oas.Keys(data, 0, -1, false, "id", "name"),
+		oas.Take(value.ID, &value.plain.ID, errIDIsRequired),
+	); err != nil {
 		return err
 	}
 

@@ -30,6 +30,26 @@ type Echo struct {
 	Seen  string `json:"seen" xml:"seen"`
 }
 
+func (body *Echo) UnmarshalJSON(data []byte) error {
+	type plain Echo
+	type echo struct {
+		plain
+	}
+
+	var value echo
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if err := oas.Keys(data, 0, -1, false, "error", "kind", "seen"); err != nil {
+		return err
+	}
+
+	*body = Echo(value.plain)
+
+	return nil
+}
+
 func (body Echo) Validate() error {
 	return nil
 }
@@ -64,6 +84,7 @@ func (body *NewItem) UnmarshalJSON(data []byte) error {
 	}
 
 	if err := cmp.Or(
+		oas.Keys(data, 0, -1, false, "attrs", "code", "count", "id", "kind", "note", "price", "size", "tags", "title", "when"),
 		oas.Take(value.Kind, &value.plain.Kind, errKindIsRequired),
 		oas.Take(value.Title, &value.plain.Title, errTitleIsRequired),
 	); err != nil {
@@ -143,7 +164,10 @@ func (body *Patch) UnmarshalJSON(data []byte) error {
 		return err
 	}
 
-	if err := oas.Take(value.Title, &value.plain.Title, errTitleIsRequired); err != nil {
+	if err := cmp.Or(
+		oas.Keys(data, 0, -1, false, "title"),
+		oas.Take(value.Title, &value.plain.Title, errTitleIsRequired),
+	); err != nil {
 		return err
 	}
 
@@ -190,7 +214,10 @@ func (body *Shelf) UnmarshalJSON(data []byte) error {
 		return err
 	}
 
-	if err := oas.Take(value.ID, &value.plain.ID, errIDIsRequired); err != nil {
+	if err := cmp.Or(
+		oas.Keys(data, 0, -1, false, "id", "name"),
+		oas.Take(value.ID, &value.plain.ID, errIDIsRequired),
+	); err != nil {
 		return err
 	}
 
@@ -241,7 +268,10 @@ func (body *Size) UnmarshalJSON(data []byte) error {
 		return err
 	}
 
-	if err := oas.Take(value.W, &value.plain.W, errWIsRequired); err != nil {
+	if err := cmp.Or(
+		oas.Keys(data, 0, -1, false, "h", "w"),
+		oas.Take(value.W, &value.plain.W, errWIsRequired),
+	); err != nil {
 		return err
 	}
 

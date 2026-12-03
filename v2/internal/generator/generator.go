@@ -1060,9 +1060,10 @@ func (generator *Generator) componentFromSchema(name string, parentSchema *opena
 	// does it all.
 	if len(required) > 0 || len(trims) > 0 || len(defaults) > 0 || keys != nil {
 		code.Add(generator.unmarshalFunc(name, shadows, defaults, jsonRequired, trims, false)).Line().Line()
-		if generator.typee.xml {
-			code.Add(generator.unmarshalFunc(name, shadows, defaults, required, trims, true)).Line().Line()
-		}
+	}
+
+	if generator.typee.xml && (len(required) > 0 || len(trims) > 0 || len(defaults) > 0) {
+		code.Add(generator.unmarshalFunc(name, shadows, defaults, required, trims, true)).Line().Line()
 	}
 
 	if len(writeOnly) > 0 {
@@ -1079,11 +1080,12 @@ func (generator *Generator) componentFromSchema(name string, parentSchema *opena
 // keysCheck is the check of the keys of a JSON object of s, or nil:
 // additionalProperties false allows no key but the properties, and
 // minProperties and maxProperties count the keys sent. encoding/json
-// decodes a struct by its fields and drops the other keys. v1 did not
-// check them, so -compat does not either.
+// decodes a struct by its fields and drops the other keys, and it takes a
+// key in any case for a property, so a key such as "TITLE" fails. v1 did
+// not check them, so -compat does not either.
 func (generator *Generator) keysCheck(s *openapi3.Schema) jen.Code {
 	closed := closedMap(s)
-	if !generator.typed() || !closed && s.MinProps == 0 && s.MaxProps == nil {
+	if !generator.typed() || !closed && len(s.Properties) == 0 && s.MinProps == 0 && s.MaxProps == nil {
 		return nil
 	}
 
@@ -1093,11 +1095,9 @@ func (generator *Generator) keysCheck(s *openapi3.Schema) jen.Code {
 		most = int(min(*s.MaxProps, math.MaxInt32))
 	}
 
-	args := []jen.Code{jen.Id("data"), jen.Lit(int(min(s.MinProps, math.MaxInt32))), jen.Lit(most)}
-	if closed {
-		for _, name := range sortedMapKeys(s.Properties) {
-			args = append(args, jen.Lit(name))
-		}
+	args := []jen.Code{jen.Id("data"), jen.Lit(int(min(s.MinProps, math.MaxInt32))), jen.Lit(most), jen.Lit(closed)}
+	for _, name := range sortedMapKeys(s.Properties) {
+		args = append(args, jen.Lit(name))
 	}
 
 	return jen.Qual(oasPkg, "Keys").Call(args...)

@@ -3,6 +3,7 @@
 package media
 
 import (
+	"cmp"
 	"encoding/json"
 	"encoding/xml"
 	"errors"
@@ -40,7 +41,10 @@ func (body *Line) UnmarshalJSON(data []byte) error {
 		return err
 	}
 
-	if err := oas.Take(value.Qty, &value.plain.Qty, errQtyIsRequired); err != nil {
+	if err := cmp.Or(
+		oas.Keys(data, 0, -1, false, "note", "qty", "unit"),
+		oas.Take(value.Qty, &value.plain.Qty, errQtyIsRequired),
+	); err != nil {
 		return err
 	}
 
@@ -118,7 +122,10 @@ func (body *Manifest) UnmarshalJSON(data []byte) error {
 		return err
 	}
 
-	if err := oas.Take(value.Ref, &value.plain.Ref, errRefIsRequired); err != nil {
+	if err := cmp.Or(
+		oas.Keys(data, 0, -1, false, "Ref", "carrier", "id", "lines", "mode", "seals", "stops", "token"),
+		oas.Take(value.Ref, &value.plain.Ref, errRefIsRequired),
+	); err != nil {
 		return err
 	}
 
@@ -247,7 +254,10 @@ func (body *ManifestCarrier) UnmarshalJSON(data []byte) error {
 		return err
 	}
 
-	if err := oas.Take(value.Name, &value.plain.Name, errNameIsRequired); err != nil {
+	if err := cmp.Or(
+		oas.Keys(data, 0, -1, false, "name"),
+		oas.Take(value.Name, &value.plain.Name, errNameIsRequired),
+	); err != nil {
 		return err
 	}
 

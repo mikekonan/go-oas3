@@ -831,11 +831,15 @@ unless the item says otherwise.
   checks `minProperties`, `maxProperties` and the rules of its values,
   such as a `maxLength`. v1 checked none of them.
 - An object with `properties` checks the keys of a JSON request.
-  `additionalProperties: false` turns away a key that is not a property;
-  the key must match the case of the property, though encoding/json
-  matches a field in any case. `minProperties` and `maxProperties` count
-  the keys sent; a key with `null` counts. v1 dropped the other keys and
-  did not count them. With `additionalProperties` of a schema, the other
+  A key that names a property in another case, such as `TITLE` for
+  `title`, fails as a bad request. v1 took it for the property, as
+  encoding/json matches a field in any case, while a proxy or a client
+  that reads the spec does not see it. With `-compat` such a key still
+  fills the property.
+  `additionalProperties: false` turns away a key that is not a property.
+  `minProperties` and `maxProperties` count the keys sent; a key with
+  `null` counts. v1 dropped the other keys and did not count them. With
+  `additionalProperties` of a schema, the other
   keys are still dropped and their values are not checked, as the struct
   has no field for them.
 - An `allOf` merges `minProperties` and `maxProperties` of its parts, and

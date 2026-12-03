@@ -837,17 +837,22 @@ func TestParseErrorHidesValue(t *testing.T) {
 
 func TestKeys(t *testing.T) {
 	tests := []struct {
-		name  string
-		data  string
-		least int
-		most  int
-		known []string
-		want  string
+		name   string
+		data   string
+		least  int
+		most   int
+		closed bool
+		known  []string
+		want   string
 	}{
-		{name: "known keys", data: `{"a":1,"b":{"c":2}}`, most: -1, known: []string{"a", "b"}},
-		{name: "unknown key", data: `{"a":1,"c":2}`, most: -1, known: []string{"a", "b"}, want: `"c" is not a property of the object`},
-		{name: "key of another case", data: `{"A":1}`, most: -1, known: []string{"a"}, want: `"A" is not a property`},
-		{name: "any key when open", data: `{"z":1}`, most: -1},
+		{name: "known keys", data: `{"a":1,"b":{"c":2}}`, most: -1, closed: true, known: []string{"a", "b"}},
+		{name: "unknown key", data: `{"a":1,"c":2}`, most: -1, closed: true, known: []string{"a", "b"}, want: `"c" is not a property of the object`},
+		{name: "key of another case", data: `{"A":1}`, most: -1, closed: true, known: []string{"a"}, want: `"A" is not a property`},
+		{name: "no key when closed and empty", data: `{"z":1}`, most: -1, closed: true, want: `"z" is not a property`},
+		{name: "any key when open", data: `{"z":1}`, most: -1, known: []string{"a"}},
+		{name: "key of another case when open", data: `{"Title":1}`, most: -1, known: []string{"title"}, want: `"Title" is not a property`},
+		{name: "key of another case, unicode fold", data: `{"\u212a":1}`, most: -1, known: []string{"k"}, want: `is not a property`},
+		{name: "two properties in two cases", data: `{"id":1,"ID":2}`, most: -1, known: []string{"ID", "id"}},
 		{name: "too few", data: `{"a":1}`, least: 2, most: -1, want: "the object has 1 properties, fewer than 2"},
 		{name: "key twice counts once", data: `{"a":1,"a":2}`, least: 2, most: -1, want: "fewer than 2"},
 		{name: "null value counts", data: `{"a":null,"b":null}`, least: 2, most: 2},
@@ -857,7 +862,7 @@ func TestKeys(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := oas.Keys([]byte(tt.data), tt.least, tt.most, tt.known...)
+			err := oas.Keys([]byte(tt.data), tt.least, tt.most, tt.closed, tt.known...)
 			switch {
 			case tt.want == "" && err != nil:
 				t.Fatalf("got %v", err)

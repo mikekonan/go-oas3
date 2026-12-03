@@ -127,6 +127,8 @@ func TestMedia(t *testing.T) {
 		{"no schema", "POST", "/scans", "application/octet-stream", "raw", 200, "application/octet-stream", "raw"},
 		{"range", "GET", "/routes", "", "", 200, "application/json", `{"Ref":"r1"}`},
 		{"range body json", "POST", "/routes", "application/json", `{"Ref":"r1"}`, 204, "", ""},
+		{"key in another case", "POST", "/routes", "application/json", `{"REF":"r1"}`, 400, "", ""},
+		{"key in another case beside the key", "POST", "/routes", "application/json", `{"Ref":"r1","ref":"r2"}`, 400, "", ""},
 		{"range body form", "POST", "/routes", "application/x-www-form-urlencoded", `{"Ref":"r1"}`, 400, "", ""},
 		{"range body text", "POST", "/routes", "text/plain", `{"Ref":"r1"}`, 400, "", ""},
 		{"range body without type", "POST", "/routes", "", `{"Ref":"r1"}`, 400, "", ""},

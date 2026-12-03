@@ -36,7 +36,10 @@ func (body *CreateWidgetRequest) UnmarshalJSON(data []byte) error {
 		return err
 	}
 
-	if err := oas.Take(value.Name, &value.plain.Name, errNameIsRequired); err != nil {
+	if err := cmp.Or(
+		oas.Keys(data, 0, -1, false, "name"),
+		oas.Take(value.Name, &value.plain.Name, errNameIsRequired),
+	); err != nil {
 		return err
 	}
 
@@ -90,6 +93,7 @@ func (body *ErrorBody) UnmarshalJSON(data []byte) error {
 	}
 
 	if err := cmp.Or(
+		oas.Keys(data, 0, -1, false, "code", "message"),
 		oas.Take(value.Code, &value.plain.Code, errCodeIsRequired),
 		oas.Take(value.Message, &value.plain.Message, errMessageIsRequired),
 	); err != nil {
@@ -146,7 +150,10 @@ func (body *GetWidgetsListResponse) UnmarshalJSON(data []byte) error {
 		return err
 	}
 
-	if err := oas.Take(value.Items, &value.plain.Items, errItemsIsRequired); err != nil {
+	if err := cmp.Or(
+		oas.Keys(data, 0, -1, false, "items"),
+		oas.Take(value.Items, &value.plain.Items, errItemsIsRequired),
+	); err != nil {
 		return err
 	}
 
@@ -200,6 +207,7 @@ func (body *Widget) UnmarshalJSON(data []byte) error {
 	}
 
 	if err := cmp.Or(
+		oas.Keys(data, 0, -1, false, "id", "name"),
 		oas.Take(value.ID, &value.plain.ID, errIDIsRequired),
 		oas.Take(value.Name, &value.plain.Name, errNameIsRequired),
 	); err != nil {

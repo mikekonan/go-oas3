@@ -72,7 +72,10 @@ func (body *Book) UnmarshalJSON(data []byte) error {
 		return err
 	}
 
-	if err := oas.Take(value.Copies, &value.plain.Copies, errCopiesIsRequired); err != nil {
+	if err := cmp.Or(
+		oas.Keys(data, 0, -1, false, "attrs", "author", "byLang", "codes", "copies", "editions", "isbn", "labels", "lang", "none", "pages", "related", "secret", "series", "sets", "shelves", "stock", "title", "weight"),
+		oas.Take(value.Copies, &value.plain.Copies, errCopiesIsRequired),
+	); err != nil {
 		return err
 	}
 
@@ -179,7 +182,10 @@ func (body *Card) UnmarshalJSON(data []byte) error {
 		return err
 	}
 
-	if err := oas.Take(value.Title, &value.plain.Title, errTitleIsRequired); err != nil {
+	if err := cmp.Or(
+		oas.Keys(data, 0, -1, false, "id", "title"),
+		oas.Take(value.Title, &value.plain.Title, errTitleIsRequired),
+	); err != nil {
 		return err
 	}
 
@@ -234,7 +240,10 @@ func (body *Copy) UnmarshalJSON(data []byte) error {
 		return err
 	}
 
-	if err := oas.Take(value.Copies, &value.plain.Copies, errCopiesIsRequired); err != nil {
+	if err := cmp.Or(
+		oas.Keys(data, 0, -1, false, "copies", "marks"),
+		oas.Take(value.Copies, &value.plain.Copies, errCopiesIsRequired),
+	); err != nil {
 		return err
 	}
 
@@ -294,7 +303,7 @@ func (body *Edition) UnmarshalJSON(data []byte) error {
 	}
 
 	if err := cmp.Or(
-		oas.Keys(data, 0, -1, "year"),
+		oas.Keys(data, 0, -1, true, "year"),
 		oas.Take(value.Year, &value.plain.Year, errYearIsRequired),
 	); err != nil {
 		return err
@@ -355,7 +364,10 @@ func (body *Label) UnmarshalJSON(data []byte) error {
 		return err
 	}
 
-	if err := oas.Given(value.plain.Code, errCodeIsRequired); err != nil {
+	if err := cmp.Or(
+		oas.Keys(data, 0, -1, false, "code", "fit", "id", "mails", "none", "note", "shade", "stamp", "tag", "weight"),
+		oas.Given(value.plain.Code, errCodeIsRequired),
+	); err != nil {
 		return err
 	}
 
@@ -418,6 +430,7 @@ func (body *Member) UnmarshalJSON(data []byte) error {
 	}
 
 	if err := cmp.Or(
+		oas.Keys(data, 0, -1, false, "email", "name", "notes", "password"),
 		oas.Take(value.Email, &value.plain.Email, errEmailIsRequired),
 		oas.Take(value.Name, &value.plain.Name, errNameIsRequired),
 	); err != nil {
@@ -473,6 +486,10 @@ func (body *Note) UnmarshalJSON(data []byte) error {
 		return err
 	}
 
+	if err := oas.Keys(data, 0, -1, false, "text"); err != nil {
+		return err
+	}
+
 	*body = Note(value.plain)
 	oas.Trim(&body.Text)
 
@@ -522,7 +539,7 @@ func (body *Pack) UnmarshalJSON(data []byte) error {
 	}
 
 	if err := cmp.Or(
-		oas.Keys(data, 0, 5),
+		oas.Keys(data, 0, 5, false, "copy", "count", "short", "shorts", "text"),
 		oas.Take(value.Count, &value.plain.Count, errCountIsRequired),
 		oas.Take(value.Text, &value.plain.Text, errTextIsRequired),
 	); err != nil {
@@ -583,7 +600,10 @@ func (body *Plain) UnmarshalJSON(data []byte) error {
 		return err
 	}
 
-	if err := oas.Take(value.Text, &value.plainFields.Text, errTextIsRequired); err != nil {
+	if err := cmp.Or(
+		oas.Keys(data, 0, -1, false, "text"),
+		oas.Take(value.Text, &value.plainFields.Text, errTextIsRequired),
+	); err != nil {
 		return err
 	}
 
@@ -623,6 +643,26 @@ type Problem struct {
 	Error string `json:"error" xml:"error"`
 }
 
+func (body *Problem) UnmarshalJSON(data []byte) error {
+	type plain Problem
+	type problem struct {
+		plain
+	}
+
+	var value problem
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if err := oas.Keys(data, 0, -1, false, "error"); err != nil {
+		return err
+	}
+
+	*body = Problem(value.plain)
+
+	return nil
+}
+
 func (body Problem) Validate() error {
 	return nil
 }
@@ -639,6 +679,26 @@ type Seen struct {
 	Since string   `json:"since" xml:"since"`
 	Tags  []string `json:"tags,omitzero" xml:"tags,omitempty"`
 	Title string   `json:"title,omitempty" xml:"title,omitempty"`
+}
+
+func (body *Seen) UnmarshalJSON(data []byte) error {
+	type plain Seen
+	type seen struct {
+		plain
+	}
+
+	var value seen
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if err := oas.Keys(data, 0, -1, false, "flag", "ids", "kind", "names", "note", "op", "page", "ratio", "since", "tags", "title"); err != nil {
+		return err
+	}
+
+	*body = Seen(value.plain)
+
+	return nil
 }
 
 func (body Seen) Validate() error {
@@ -664,7 +724,7 @@ func (body *Series) UnmarshalJSON(data []byte) error {
 	}
 
 	if err := cmp.Or(
-		oas.Keys(data, 0, 2),
+		oas.Keys(data, 0, 2, false, "first", "name", "next"),
 		oas.Take(value.Name, &value.plain.Name, errNameIsRequired),
 	); err != nil {
 		return err
@@ -725,6 +785,7 @@ func (body *Slot) UnmarshalJSON(data []byte) error {
 	}
 
 	if err := cmp.Or(
+		oas.Keys(data, 0, -1, false, "mark", "place"),
 		oas.GivenOrNull(value.plain.Mark, data, "mark", errMarkIsRequired),
 		oas.Take(value.Place, &value.plain.Place, oas.GivenOrNull(value.Place, data, "place", errPlaceIsRequired)),
 	); err != nil {
@@ -772,6 +833,26 @@ type PostFormatsRequestBody struct {
 	Sizes      []PostFormatsRequestBodySizesItem      `json:"sizes,omitzero" xml:"sizes,omitempty"`
 }
 
+func (body *PostFormatsRequestBody) UnmarshalJSON(data []byte) error {
+	type plain PostFormatsRequestBody
+	type postFormatsRequestBody struct {
+		plain
+	}
+
+	var value postFormatsRequestBody
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if err := oas.Keys(data, 0, -1, false, "currencies", "layout", "sizes"); err != nil {
+		return err
+	}
+
+	*body = PostFormatsRequestBody(value.plain)
+
+	return nil
+}
+
 func (body PostFormatsRequestBody) Validate() error {
 	return validation.ValidateStruct(&body,
 		validation.Field(&body.Currencies, validation.Each(validation.In("USD", "EUR"))))
@@ -813,7 +894,10 @@ func (body *BookAttrs) UnmarshalJSON(data []byte) error {
 		return err
 	}
 
-	if err := oas.Take(value.Color, &value.plain.Color, errColorIsRequired); err != nil {
+	if err := cmp.Or(
+		oas.Keys(data, 0, -1, false, "color", "size"),
+		oas.Take(value.Color, &value.plain.Color, errColorIsRequired),
+	); err != nil {
 		return err
 	}
 
@@ -866,7 +950,7 @@ func (body *BookAuthor) UnmarshalJSON(data []byte) error {
 	}
 
 	if err := cmp.Or(
-		oas.Keys(data, 0, -1, "born", "name"),
+		oas.Keys(data, 0, -1, true, "born", "name"),
 		oas.Take(value.Name, &value.plain.Name, errNameIsRequired),
 	); err != nil {
 		return err

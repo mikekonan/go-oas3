@@ -3,6 +3,7 @@
 package steps
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	validation "github.com/go-ozzo/ozzo-validation/v4"
@@ -30,7 +31,10 @@ func (body *Loan) UnmarshalJSON(data []byte) error {
 		return err
 	}
 
-	if err := oas.Take(value.Book, &value.plain.Book, errBookIsRequired); err != nil {
+	if err := cmp.Or(
+		oas.Keys(data, 0, -1, false, "book", "id"),
+		oas.Take(value.Book, &value.plain.Book, errBookIsRequired),
+	); err != nil {
 		return err
 	}
 
@@ -48,6 +52,26 @@ type Problem struct {
 	Error string `json:"error"`
 }
 
+func (body *Problem) UnmarshalJSON(data []byte) error {
+	type plain Problem
+	type problem struct {
+		plain
+	}
+
+	var value problem
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if err := oas.Keys(data, 0, -1, false, "error"); err != nil {
+		return err
+	}
+
+	*body = Problem(value.plain)
+
+	return nil
+}
+
 func (body Problem) Validate() error {
 	return nil
 }
@@ -56,6 +80,26 @@ type Seen struct {
 	Hold string `json:"hold"`
 	Key  string `json:"key"`
 	Op   string `json:"op"`
+}
+
+func (body *Seen) UnmarshalJSON(data []byte) error {
+	type plain Seen
+	type seen struct {
+		plain
+	}
+
+	var value seen
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if err := oas.Keys(data, 0, -1, false, "hold", "key", "op"); err != nil {
+		return err
+	}
+
+	*body = Seen(value.plain)
+
+	return nil
 }
 
 func (body Seen) Validate() error {

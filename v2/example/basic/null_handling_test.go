@@ -17,84 +17,84 @@ func TestNullHandling(t *testing.T) {
 	}{
 		{
 			name:        "required field null",
-			json:        `{"description": null, "title": "test title", "regexParam": "123"}`,
+			json:        `{"Description": null, "Title": "test title", "RegexParam": "123"}`,
 			expectError: true,
 			errorMsg:    "Description is required",
 			description: "Required field set to null should produce descriptive error",
 		},
 		{
 			name:        "required field missing",
-			json:        `{"title": "test title", "regexParam": "123"}`,
+			json:        `{"Title": "test title", "RegexParam": "123"}`,
 			expectError: true,
 			errorMsg:    "Description is required",
 			description: "Missing required field should produce descriptive error",
 		},
 		{
 			name:        "optional field null",
-			json:        `{"description": "test description", "regexParam": "123"}`,
+			json:        `{"Description": "test description", "RegexParam": "123"}`,
 			expectError: false,
 			expectValid: true,
 			description: "Optional field null should be handled gracefully",
 		},
 		{
 			name:        "optional field missing",
-			json:        `{"description": "test description", "regexParam": "123"}`,
+			json:        `{"Description": "test description", "RegexParam": "123"}`,
 			expectError: false,
 			expectValid: true,
 			description: "Missing optional field should be handled gracefully",
 		},
 		{
 			name:        "required field with valid value",
-			json:        `{"description": "test description", "regexParam": "123"}`,
+			json:        `{"Description": "test description", "RegexParam": "123"}`,
 			expectError: false,
 			expectValid: true,
 			description: "Required field with valid value should work",
 		},
 		{
 			name:        "required field with empty string (should fail validation)",
-			json:        `{"description": "short", "regexParam": "123"}`,
+			json:        `{"Description": "short", "RegexParam": "123"}`,
 			expectError: false, // UnmarshalJSON should succeed
 			expectValid: false, // but Validate() should fail due to minLength: 8
 			description: "Required field with empty/short string should pass UnmarshalJSON but fail validation",
 		},
 		{
 			name:        "optional pointer field null",
-			json:        `{"description": "test description", "details": null, "regexParam": "123"}`,
+			json:        `{"Description": "test description", "Details": null, "RegexParam": "123"}`,
 			expectError: false,
 			expectValid: true,
 			description: "Optional pointer field set to null should be handled gracefully",
 		},
 		{
 			name:        "optional pointer field missing",
-			json:        `{"description": "test description", "regexParam": "123"}`,
+			json:        `{"Description": "test description", "RegexParam": "123"}`,
 			expectError: false,
 			expectValid: true,
 			description: "Missing optional pointer field should be handled gracefully",
 		},
 		{
 			name:        "optional pointer field with value",
-			json:        `{"description": "test description", "details": "some details", "regexParam": "123"}`,
+			json:        `{"Description": "test description", "Details": "some details", "RegexParam": "123"}`,
 			expectError: false,
 			expectValid: true,
 			description: "Optional pointer field with value should work correctly",
 		},
 		{
 			name:        "regex field validation failure",
-			json:        `{"description": "test description", "regexParam": "invalid"}`,
+			json:        `{"Description": "test description", "RegexParam": "invalid"}`,
 			expectError: false, // UnmarshalJSON should succeed
 			expectValid: false, // but Validate() should fail
 			description: "Field not matching regex should pass UnmarshalJSON but fail validation",
 		},
 		{
 			name:        "regex field validation success",
-			json:        `{"description": "test description", "regexParam": "123"}`,
+			json:        `{"Description": "test description", "RegexParam": "123"}`,
 			expectError: false,
 			expectValid: true,
 			description: "Field matching regex should work correctly",
 		},
 		{
 			name:        "malformed json",
-			json:        `{"description": "test", invalid}`,
+			json:        `{"Description": "test", invalid}`,
 			expectError: true,
 			description: "Malformed JSON should produce parsing error",
 		},
@@ -140,27 +140,27 @@ func TestUpdateTransactionNullHandling(t *testing.T) {
 	}{
 		{
 			name:        "required description field null",
-			json:        `{"description": null, "title": "test title"}`,
+			json:        `{"Description": null, "Title": "test title"}`,
 			expectError: true,
 			errorMsg:    "Description is required",
 			description: "Required field set to null should produce descriptive error",
 		},
 		{
 			name:        "required description field missing",
-			json:        `{"title": "test title"}`,
+			json:        `{"Title": "test title"}`,
 			expectError: true,
 			errorMsg:    "Description is required",
 			description: "Missing required field should produce descriptive error",
 		},
 		{
 			name:        "valid update request",
-			json:        `{"description": "updated description", "title": "updated title"}`,
+			json:        `{"Description": "updated description", "Title": "updated title"}`,
 			expectError: false,
 			description: "Valid update request should work",
 		},
 		{
 			name:        "optional details field null",
-			json:        `{"description": "updated description", "details": null}`,
+			json:        `{"Description": "updated description", "Details": null}`,
 			expectError: false,
 			description: "Optional pointer field null should work",
 		},
@@ -194,22 +194,22 @@ func TestNullSemanticsCorrectness(t *testing.T) {
 		}{
 			{
 				name:     "field missing",
-				json:     `{"description": "test desc", "regexParam": "123"}`,
+				json:     `{"Description": "test desc", "RegexParam": "123"}`,
 				expected: "missing",
 			},
 			{
 				name:     "field null",
-				json:     `{"description": "test desc", "details": null, "regexParam": "123"}`,
+				json:     `{"Description": "test desc", "Details": null, "RegexParam": "123"}`,
 				expected: "null",
 			},
 			{
 				name:     "field empty string",
-				json:     `{"description": "test desc", "details": "", "regexParam": "123"}`,
+				json:     `{"Description": "test desc", "Details": "", "RegexParam": "123"}`,
 				expected: "empty",
 			},
 			{
 				name:     "field with value",
-				json:     `{"description": "test desc", "details": "some value", "regexParam": "123"}`,
+				json:     `{"Description": "test desc", "Details": "some value", "RegexParam": "123"}`,
 				expected: "value",
 			},
 		}
@@ -246,7 +246,7 @@ func TestNullSemanticsCorrectness(t *testing.T) {
 }
 
 func BenchmarkUnmarshalJSON(b *testing.B) {
-	data := []byte(`{"description":"test description","title":"test title","amount":100.0,"amountCents":50,"email":"test@example.com","transactionID":"550e8400-e29b-41d4-a716-446655440000","regexParam":"123"}`)
+	data := []byte(`{"Description":"test description","Title":"test title","Amount":100.0,"AmountCents":50,"Email":"test@example.com","TransactionID":"550e8400-e29b-41d4-a716-446655440000","RegexParam":"123"}`)
 
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
