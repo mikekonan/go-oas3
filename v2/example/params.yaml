@@ -83,6 +83,14 @@ paths:
           schema:
             type: string
             pattern: '^[0-9]{10}$'
+        - in: query
+          name: count
+          schema:
+            $ref: '#/components/schemas/Count'
+        - in: query
+          name: shelved
+          schema:
+            $ref: '#/components/schemas/Shelved'
       responses:
         '200':
           description: what the service got
@@ -377,6 +385,12 @@ components:
     Kind:
       type: string
       enum: [paper, audio]
+    Count:
+      type: integer
+      minimum: 1
+    Shelved:
+      type: boolean
+      x-go-pointer: true
     Title:
       type: string
       minLength: 2

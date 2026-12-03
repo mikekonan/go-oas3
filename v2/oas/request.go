@@ -317,15 +317,31 @@ func Lax[T any](f func(v any) T) Conv[T] {
 	}
 }
 
+// Int is the converter of an integer parameter, also of a type of the
+// spec such as Count.
+func Int[I ~int](raw string) (I, error) {
+	n, err := strconv.Atoi(raw)
+
+	return I(n), err
+}
+
 // Float is the converter of a number parameter. NaN and infinity are not
 // numbers of JSON, and NaN passes every bound.
-func Float(raw string) (float64, error) {
+func Float[F ~float64](raw string) (F, error) {
 	f, err := strconv.ParseFloat(raw, 64)
 	if err == nil && (math.IsNaN(f) || math.IsInf(f, 0)) {
 		err = fmt.Errorf("%q is not a finite number", raw)
 	}
 
-	return f, err
+	return F(f), err
+}
+
+// Bool is the converter of a boolean parameter, as strconv.ParseBool
+// reads it.
+func Bool[B ~bool](raw string) (B, error) {
+	b, err := strconv.ParseBool(raw)
+
+	return B(b), err
 }
 
 // Regexp is the compiled regular expression of the spec. The generator

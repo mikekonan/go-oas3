@@ -984,7 +984,7 @@ func (generator *Generator) valueConv(name string, ref *openapi3.SchemaRef) (jen
 			// The parse function may take any instead of string, as
 			// cast.ToTimeE does, so it is called the way v1 called it.
 			fieldType := jen.Null()
-			generator.typee.fillGoType(fieldType, "", generator.normalizer.normalize(name), ref, false, false)
+			generator.typee.fillValueType(fieldType, "", generator.normalizer.normalize(name), ref, false)
 
 			return jen.Func().Params(jen.Id("raw").String()).Params(fieldType, jen.Error()).
 				Block(jen.Return(jen.Qual(pkg, fn).Call(jen.Id("raw")))), true
@@ -1003,18 +1003,27 @@ func (generator *Generator) valueConv(name string, ref *openapi3.SchemaRef) (jen
 		// Other formats are plain strings. v1 dropped their value.
 	}
 
+	// The converters are generic, so a type of the spec such as Count, a
+	// $ref to an integer, takes them too.
 	switch {
 	case len(schema.Enum) > 0:
 		return jen.Qual(oasPkg, "Enum"), true
 	case isSchemaType(schema.Type, "integer") && generator.typed():
-		return jen.Qual("strconv", "Atoi"), true
+		return jen.Qual(oasPkg, "Int"), true
+	case isSchemaType(schema.Type, "integer") && ref.Ref != "":
+		// v1 did not compile: cast.ToInt into the type of the spec.
+		typ := jen.Null()
+		generator.typee.fillValueType(typ, "", generator.normalizer.normalize(name), ref, false)
+		lax := jen.Func().Params(jen.Id("v").Any()).Add(typ).Block(jen.Return(typ.Clone().Call(jen.Qual(castPkg, "ToInt").Call(jen.Id("v")))))
+
+		return jen.Qual(oasPkg, "Lax").Call(lax), false
 	case isSchemaType(schema.Type, "integer"):
 		// v1 read a value that is not a number as 0.
 		return jen.Qual(oasPkg, "Lax").Call(jen.Qual(castPkg, "ToInt")), false
 	case isSchemaType(schema.Type, "number"):
 		return jen.Qual(oasPkg, "Float"), true
 	case isSchemaType(schema.Type, "boolean"):
-		return jen.Qual("strconv", "ParseBool"), true
+		return jen.Qual(oasPkg, "Bool"), true
 	}
 
 	return jen.Qual(oasPkg, "Str"), false
@@ -1024,7 +1033,7 @@ func (generator *Generator) valueConv(name string, ref *openapi3.SchemaRef) (jen
 // that is not a number fails instead of becoming zero.
 func (generator *Generator) itemConv(name string, items *openapi3.SchemaRef) jen.Code {
 	if isSchemaType(items.Value.Type, "integer") && len(items.Value.Enum) == 0 && !generator.typee.isCustomType(items.Value) {
-		return jen.Qual("strconv", "Atoi")
+		return jen.Qual(oasPkg, "Int")
 	}
 
 	conv, _ := generator.valueConv(name, items)

@@ -909,13 +909,16 @@ func (generator *Generator) itemRules(v *openapi3.Schema) []jen.Code {
 	return rules
 }
 
+// componentFromSchema declares the type of a schema of components. The
+// type is the value: x-go-pointer on the schema makes the fields that use
+// it pointers, not the type itself (type Flag *bool made them **bool).
 func (generator *Generator) componentFromSchema(name string, parentSchema *openapi3.SchemaRef) jen.Code {
 	name = generator.normalizer.normalize(name)
 
 	typeDeclaration := jen.Type().Id(name)
 
 	if generator.config.PrioritizeXGoType && generator.typee.hasXGoType(parentSchema.Value) {
-		generator.typee.fillGoType(typeDeclaration, "", name, parentSchema, false, true)
+		generator.typee.fillValueType(typeDeclaration, "", name, parentSchema, true)
 
 		return typeDeclaration
 	}
@@ -926,7 +929,7 @@ func (generator *Generator) componentFromSchema(name string, parentSchema *opena
 		// and the JSON decoder among them. v1 declared a new type without
 		// them, so its values were not checked.
 		if generator.typed() && !generator.typee.hasXGoType(parentSchema.Value) && generator.wrapper(parentSchema.Value) != nil {
-			generator.typee.fillGoType(typeDeclaration.Op("="), "", name, parentSchema, false, false)
+			generator.typee.fillValueType(typeDeclaration.Op("="), "", name, parentSchema, false)
 
 			return typeDeclaration
 		}
@@ -937,12 +940,12 @@ func (generator *Generator) componentFromSchema(name string, parentSchema *opena
 		}
 
 		if len(parentSchema.Value.Enum) > 0 {
-			generator.typee.fillGoType(typeDeclaration, "", name+"Enum", parentSchema, false, false)
+			generator.typee.fillValueType(typeDeclaration, "", name+"Enum", parentSchema, false)
 			return typeDeclaration
 		}
 
 		//validateFunc := generator.validationFuncFromRules("body", name, nil)
-		generator.typee.fillGoType(typeDeclaration, "", name, parentSchema, false, true)
+		generator.typee.fillValueType(typeDeclaration, "", name, parentSchema, true)
 
 		//return typeDeclaration.Add(jen.Line(), validateFunc)
 		return typeDeclaration

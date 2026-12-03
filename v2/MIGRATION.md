@@ -585,6 +585,11 @@ behaviour.
   comma-separated values. The lines of a header are one list, as RFC 9110
   says, and so are the repeats of a query key with `explode: false`; an
   empty one adds no item.
+- A parameter that `$ref`s a schema of type `integer`, `number` or
+  `boolean`, such as `count: {$ref: Count}`, compiles and keeps the type of
+  the schema. `x-go-pointer` on such a schema makes the fields that use it
+  pointers, `Shelved *Shelved`; the type itself stays `type Shelved bool`.
+  v1 wrote `type Shelved *bool`, which no field could use.
 - Service code gets copies of what other code also reads: `Operation()`,
   `Event.Op`, the operation of `Wrap`, `RouteBy` and the failure strategy,
   `Credential.Scopes`, `RawBody()`, and the getters of the inputs that

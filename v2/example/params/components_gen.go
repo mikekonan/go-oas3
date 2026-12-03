@@ -258,6 +258,8 @@ func (body Copy) Validate() error {
 		validation.Field(&body.Copies, validation.Required, validation.Min(1)))
 }
 
+type Count int
+
 type Edition struct {
 	Year int `json:"year" xml:"year"`
 }
@@ -683,6 +685,8 @@ func (body Series) Validate() error {
 		validation.Field(&body.Next),
 		validation.Field(&body.Name, validation.Required, validation.RuneLength(2, 0)))
 }
+
+type Shelved bool
 
 type Short = string
 

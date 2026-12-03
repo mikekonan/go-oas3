@@ -14,7 +14,6 @@ import (
 	"log/slog"
 	"net/http"
 	"reflect"
-	"strconv"
 )
 
 // Services are the implementations Mount serves.
@@ -311,15 +310,21 @@ func (header GetBooksRequestHeader) Validate() error {
 }
 
 type GetBooksRequestQuery struct {
-	Flag  bool
-	Ids   []int
-	Isbn  string
-	Kind  Kind
-	Names []string
-	Note  *string
-	Page  int
-	Ratio float64
-	Since string
+	Count   Count
+	Flag    bool
+	Ids     []int
+	Isbn    string
+	Kind    Kind
+	Names   []string
+	Note    *string
+	Page    int
+	Ratio   float64
+	Shelved *Shelved
+	Since   string
+}
+
+func (query GetBooksRequestQuery) GetCount() Count {
+	return query.Count
 }
 
 func (query GetBooksRequestQuery) GetFlag() bool {
@@ -354,12 +359,17 @@ func (query GetBooksRequestQuery) GetRatio() float64 {
 	return query.Ratio
 }
 
+func (query GetBooksRequestQuery) GetShelved() *Shelved {
+	return query.Shelved
+}
+
 func (query GetBooksRequestQuery) GetSince() string {
 	return query.Since
 }
 
 func (query GetBooksRequestQuery) Validate() error {
 	return validation.ValidateStruct(&query,
+		validation.Field(&query.Count, validation.Min(1)),
 		validation.Field(&query.Ids, validation.By(oas.Unique), validation.Each(validation.Required, validation.Min(1))),
 		validation.Field(&query.Isbn, validation.Skip.When(query.Isbn == ""), validation.Match(oas.Regexp("^[0-9]{10}$"))),
 		validation.Field(&query.Names, validation.Each(validation.Required, validation.RuneLength(2, 0))),
@@ -376,15 +386,17 @@ type GetBooksRequest struct {
 func (r *GetBooksRequest) parse(p *oas.Parser) {
 	p.List(oas.InHeader, "x-tags", &r.Header.XTags, oas.Str, oas.Optional)
 	p.Validate(oas.InHeader, r.Header.Validate)
-	p.QueryAll("ids", &r.Query.Ids, strconv.Atoi, oas.OrDefault("7,8"))
+	p.QueryAll("ids", &r.Query.Ids, oas.Int, oas.OrDefault("7,8"))
 	p.List(oas.InQuery, "names", &r.Query.Names, oas.Str, oas.Required)
-	p.Query("flag", &r.Query.Flag, strconv.ParseBool, oas.Optional)
+	p.Query("flag", &r.Query.Flag, oas.Bool, oas.Optional)
 	p.Query("ratio", &r.Query.Ratio, oas.Float, oas.OrDefault("1"))
 	p.Query("since", &r.Query.Since, oas.Str)
 	p.Ptr(oas.InQuery, "note", &r.Query.Note, oas.Str, oas.Optional)
 	p.Query("kind", &r.Query.Kind, oas.Enum, oas.Optional)
-	p.Query("page", &r.Query.Page, strconv.Atoi)
+	p.Query("page", &r.Query.Page, oas.Int)
 	p.Query("isbn", &r.Query.Isbn, oas.Str, oas.Optional, oas.Match(oas.Regexp("^[0-9]{10}$")))
+	p.Query("count", &r.Query.Count, oas.Int, oas.Optional)
+	p.Ptr(oas.InQuery, "shelved", &r.Query.Shelved, oas.Bool, oas.Optional)
 	p.Validate(oas.InQuery, r.Query.Validate)
 }
 
@@ -445,7 +457,7 @@ type GetBooksIDRequest struct {
 }
 
 func (r *GetBooksIDRequest) parse(p *oas.Parser) {
-	p.Path("id", &r.Path.ID, strconv.Atoi)
+	p.Path("id", &r.Path.ID, oas.Int)
 	p.Validate(oas.InPath, r.Path.Validate)
 }
 

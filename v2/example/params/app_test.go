@@ -99,6 +99,10 @@ func TestParams(t *testing.T) {
 		{"page zero", "names=ab&page=0", nil, 400, `Page: cannot be blank`},
 		{"isbn off pattern", base + "&isbn=12", nil, 400, `isbn not matched`},
 		{"isbn matches", base + "&isbn=0123456789", nil, 200, `"op":"get"`},
+		{"count of a named type", base + "&count=3&shelved=false", nil, 200, `"op":"get"`},
+		{"count of a named type below minimum", base + "&count=-1", nil, 400, `Count: must be no less than 1`},
+		{"count of a named type not a number", base + "&count=x", nil, 400, `strconv.Atoi`},
+		{"shelved of a named type not a boolean", base + "&shelved=x", nil, 400, `strconv.ParseBool`},
 	}
 
 	for _, tc := range cases {
