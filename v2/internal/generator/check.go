@@ -27,6 +27,7 @@ func (generator *Generator) Check(swagger *openapi3.T) error {
 		swagger.Components = &openapi3.Components{}
 	}
 
+	pathParams(swagger)
 	ops := generator.operations(swagger)
 	errs := flattenParamAllOf(ops)
 	errs = append(errs, fieldMarksRules(swagger, ops)...)
@@ -54,6 +55,24 @@ func (generator *Generator) Check(swagger *openapi3.T) error {
 	}
 
 	return errors.Join(errs...)
+}
+
+// pathParams moves the parameters of a path into each of its operations,
+// so the rest of the generator and the served spec read one list. A
+// parameter of the operation with the same name and location wins, as
+// OpenAPI defines.
+func pathParams(swagger *openapi3.T) {
+	for _, item := range swagger.Paths.Map() {
+		for _, op := range item.Operations() {
+			for _, p := range item.Parameters {
+				if p.Value != nil && op.Parameters.GetByInAndName(p.Value.In, p.Value.Name) == nil {
+					op.Parameters = append(op.Parameters, p)
+				}
+			}
+		}
+
+		item.Parameters = nil
+	}
 }
 
 // statusRules: a response is "default" or one status from 100 to 599, as

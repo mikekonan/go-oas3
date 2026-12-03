@@ -138,17 +138,18 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
   /shelves/{shelf}:
+    # A parameter of the path: both operations get it.
+    parameters:
+      - in: path
+        name: shelf
+        required: true
+        schema:
+          type: string
+          minLength: 2
     get:
       tags: [shelves]
       security:
         - Token: []
-      parameters:
-        - in: path
-          name: shelf
-          required: true
-          schema:
-            type: string
-            minLength: 2
       responses:
         "200":
           description: the shelf
@@ -181,13 +182,6 @@ paths:
       security:
         - Token: [shelves:write]
         - Session: []
-      parameters:
-        - in: path
-          name: shelf
-          required: true
-          schema:
-            type: string
-            minLength: 2
       requestBody:
         required: true
         content:
