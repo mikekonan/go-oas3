@@ -117,6 +117,12 @@ paths:
             items:
               type: string
               enum: [paper, audio]
+        - in: query
+          name: currency
+          schema:
+            type: string
+            format: iso4217-currency-code
+            enum: [USD, EUR]
       requestBody:
         required: true
         content:
@@ -127,6 +133,12 @@ paths:
                 layout:
                   type: string
                   enum: [grid, list]
+                currencies:
+                  type: array
+                  items:
+                    type: string
+                    format: iso4217-currency-code
+                    enum: [USD, EUR]
                 sizes:
                   type: array
                   items:

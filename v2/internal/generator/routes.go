@@ -121,20 +121,13 @@ func (generator *Generator) routes(swagger *openapi3.T) jen.Code {
 		}
 	}
 
+	// Qual, not text: the file imports the package only for a name it uses.
 	if generator.parseHelpers[currencyPkg] {
-		code = append(code, jen.Op(`func parseCurrencyCode(raw string) (currency.Code, error) {
-	c, err := currency.ByCodeStrErr(raw)
-
-	return c.Code(), err
-}`))
+		code = append(code, parseHelper("parseCurrencyCode", currencyPkg, "Code", "ByCodeStrErr"))
 	}
 
 	if generator.parseHelpers[countryPkg] {
-		code = append(code, jen.Op(`func parseAlpha2Code(raw string) (countries.Alpha2Code, error) {
-	c, err := countries.ByAlpha2CodeStrErr(raw)
-
-	return c.Alpha2Code(), err
-}`))
+		code = append(code, parseHelper("parseAlpha2Code", countryPkg, "Alpha2Code", "ByAlpha2CodeStrErr"))
 	}
 
 	return jen.Null().Add(generator.normalizer.doubleLineAfterEachElement(code...)...)
@@ -1061,4 +1054,14 @@ func operationExtensions(op *openapi3.Operation) jen.Code {
 	}
 
 	return jen.Map(jen.String()).Qual("encoding/json", "RawMessage").Values(values...)
+}
+
+// parseHelper is a parser of a go-types code: by finds the entry of the
+// raw text, and the entry gives its code of type name.
+func parseHelper(fn string, pkg string, name string, by string) jen.Code {
+	return jen.Func().Id(fn).Params(jen.Id("raw").String()).Params(jen.Qual(pkg, name), jen.Error()).Block(
+		jen.List(jen.Id("c"), jen.Err()).Op(":=").Qual(pkg, by).Call(jen.Id("raw")),
+		jen.Line(),
+		jen.Return(jen.Id("c").Dot(name).Call(), jen.Err()),
+	)
 }

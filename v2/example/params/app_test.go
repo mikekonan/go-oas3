@@ -180,6 +180,9 @@ func TestEnums(t *testing.T) {
 		{"query item off enum", "?formats=video", `{}`, 400, [4]string{"-", "-", "-", "-"}, ""},
 		{"body property off enum", "", `{"layout":"table"}`, 400, [4]string{"-", "-", "-", "-"}, ""},
 		{"body item off enum", "", `{"sizes":["s","xl"]}`, 400, [4]string{"-", "-", "-", "-"}, ""},
+		{"currency", "?currency=EUR", `{"currencies":["USD"]}`, 200, [4]string{"paper", "-", "-", "-"}, `"paper"`},
+		{"currency off enum", "?currency=GBP", `{}`, 400, [4]string{"-", "-", "-", "-"}, ""},
+		{"currency item off enum", "", `{"currencies":["USD","GBP"]}`, 400, [4]string{"-", "-", "-", "-"}, ""},
 	}
 
 	for _, tc := range cases {

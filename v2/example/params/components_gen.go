@@ -10,6 +10,7 @@ import (
 	validation "github.com/go-ozzo/ozzo-validation/v4"
 	uuid "github.com/google/uuid"
 	oas "github.com/mikekonan/go-oas3/v2/oas"
+	currency "github.com/mikekonan/go-types/v2/currency"
 	"reflect"
 )
 
@@ -449,12 +450,14 @@ func (body Seen) Validate() error {
 type Title = string
 
 type PostFormatsRequestBody struct {
-	Layout PostFormatsRequestBodyLayoutEnum  `json:"layout,omitzero" xml:"layout,omitempty"`
-	Sizes  []PostFormatsRequestBodySizesItem `json:"sizes,omitzero" xml:"sizes,omitempty"`
+	Currencies []PostFormatsRequestBodyCurrenciesItem `json:"currencies,omitzero" xml:"currencies,omitempty"`
+	Layout     PostFormatsRequestBodyLayoutEnum       `json:"layout,omitzero" xml:"layout,omitempty"`
+	Sizes      []PostFormatsRequestBodySizesItem      `json:"sizes,omitzero" xml:"sizes,omitempty"`
 }
 
 func (body PostFormatsRequestBody) Validate() error {
-	return nil
+	return validation.ValidateStruct(&body,
+		validation.Field(&body.Currencies, validation.Each(validation.In("USD", "EUR"))))
 }
 
 type PostFormats200ApplicationJson string
@@ -528,6 +531,8 @@ func (body BookAuthor) Validate() error {
 		validation.Field(&body.Born, validation.Min(1000)),
 		validation.Field(&body.Name, validation.Required, validation.RuneLength(2, 0)))
 }
+
+type PostFormatsRequestBodyCurrenciesItem = currency.Code
 
 type PostFormatsRequestBodySizesItem string
 
@@ -605,6 +610,7 @@ func (enum *PostFormats200HeadersXFormatsItem) UnmarshalText(text []byte) error 
 	return oas.TextEnum(text, enum)
 }
 
+type PostFormatsQueryCurrencyEnum = currency.Code
 type PostFormatsRequestBodyLayoutEnum string
 
 var (

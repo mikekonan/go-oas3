@@ -472,6 +472,8 @@ behaviour.
   of its own: `by-air` and `by_air` both give `ByAir`. Other values stop
   generation; v1 stopped with a panic, or wrote code that did not compile.
   A `null` value is allowed and gets no constant.
+- A parameter with an enum of `format: iso4217-currency-code` or
+  `iso3166-alpha-2` compiles. v1 named a type that it did not declare.
 - A nullable enum, with `nullable: true` or `null` among its values,
   accepts JSON `null` and keeps its zero value, as other types do. v1
   turned `null` away for every enum.
@@ -635,6 +637,10 @@ unless the item says otherwise.
 - An enum value is checked in an XML element, an XML attribute, an item of
   an XML list and a text body, as it is in JSON. v1 checked it only in
   JSON, so `<kind>other</kind>` reached the service.
+- An enum of `format: iso4217-currency-code`, `iso3166-alpha-2` or
+  `iso3166-alpha-3` allows only its values. Its type is the type of
+  go-types, which checks only that the code exists, so v1 let every
+  currency or country through.
 - A required number fails at `0` when its bounds do not allow zero. v1 let it
   through, because the validator treats zero as "not set". An optional
   number without `x-go-pointer` still passes at `0`: zero and "not set" look

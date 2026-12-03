@@ -550,7 +550,8 @@ func (generator *Generator) stringRules(field *jen.Statement, v *openapi3.Schema
 	}
 
 	regex := generator.regex(v)
-	if v.MaxLength == nil && v.MinLength == 0 && regex == nil {
+	enum := generator.formatEnum(v)
+	if v.MaxLength == nil && v.MinLength == 0 && regex == nil && enum == nil {
 		return nil
 	}
 
@@ -590,7 +591,30 @@ func (generator *Generator) stringRules(field *jen.Statement, v *openapi3.Schema
 		rules = append(rules, jen.Qual(ozzoPkg, "Match").Call(regex))
 	}
 
+	if enum != nil {
+		rules = append(rules, enum)
+	}
+
 	return rules
+}
+
+// formatEnum is the In rule of an enum whose format gives it a type of
+// go-types: its type is an alias of that type, which keeps no list of
+// values. v1 let every code through.
+func (generator *Generator) formatEnum(v *openapi3.Schema) jen.Code {
+	if !generator.typed() || len(v.Enum) == 0 || generator.typee.hasXGoType(v) || !generator.shouldUseExternalTypeAlias(v) {
+		return nil
+	}
+
+	var values []jen.Code
+	for _, raw := range v.Enum {
+		if value, ok := raw.(string); ok {
+			values = append(values, jen.Lit(value))
+		}
+	}
+
+	// ozzo compares the text that the Value of a go-types code gives.
+	return jen.Qual(ozzoPkg, "In").Call(values...)
 }
 
 // base64Bounds turn the bounds of a padded base64 text into the bounds of
@@ -719,7 +743,7 @@ func (generator *Generator) itemRules(v *openapi3.Schema) []jen.Code {
 
 	var rules []jen.Code
 	switch {
-	case isSchemaType(v.Type, "string") && len(v.Enum) == 0:
+	case isSchemaType(v.Type, "string") && (len(v.Enum) == 0 || generator.formatEnum(v) != nil):
 		rules = generator.stringRules(nil, v, true)
 	case isSchemaType(v.Type, "integer") || isSchemaType(v.Type, "number"):
 		bound := func(name string, limit float64, exclusive bool) jen.Code {

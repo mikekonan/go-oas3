@@ -8,6 +8,7 @@ import (
 	chi "github.com/go-chi/chi/v5"
 	validation "github.com/go-ozzo/ozzo-validation/v4"
 	oas "github.com/mikekonan/go-oas3/v2/oas"
+	currency "github.com/mikekonan/go-types/v2/currency"
 	cast "github.com/spf13/cast"
 	"log/slog"
 	"net/http"
@@ -480,7 +481,12 @@ func (h PostFormats200Headers) Apply(dst http.Header) {
 }
 
 type PostFormatsRequestQuery struct {
-	Formats []PostFormatsQueryFormatsItem
+	Currency PostFormatsQueryCurrencyEnum
+	Formats  []PostFormatsQueryFormatsItem
+}
+
+func (query PostFormatsRequestQuery) GetCurrency() PostFormatsQueryCurrencyEnum {
+	return query.Currency
 }
 
 func (query PostFormatsRequestQuery) GetFormats() []PostFormatsQueryFormatsItem {
@@ -488,7 +494,8 @@ func (query PostFormatsRequestQuery) GetFormats() []PostFormatsQueryFormatsItem 
 }
 
 func (query PostFormatsRequestQuery) Validate() error {
-	return nil
+	return validation.ValidateStruct(&query,
+		validation.Field(&query.Currency, validation.Skip.When(query.Currency == ""), validation.In("USD", "EUR")))
 }
 
 type PostFormatsRequest struct {
@@ -499,6 +506,7 @@ type PostFormatsRequest struct {
 
 func (r *PostFormatsRequest) parse(p *oas.Parser) {
 	p.QueryAll("formats", &r.Query.Formats, oas.Enum, oas.Optional)
+	p.Query("currency", &r.Query.Currency, parseCurrencyCode, oas.Optional)
 	p.Validate(oas.InQuery, r.Query.Validate)
 	p.Body(&r.Body, oas.JSON)
 	p.Validate(oas.InBody, r.Body.Validate)
@@ -681,4 +689,10 @@ func (r *PutShelvesShelfRequest) parse(p *oas.Parser) {
 	p.Validate(oas.InPath, r.Path.Validate)
 	p.Body(&r.Body, oas.JSON)
 	p.Validate(oas.InBody, r.Body.Validate)
+}
+
+func parseCurrencyCode(raw string) (currency.Code, error) {
+	c, err := currency.ByCodeStrErr(raw)
+
+	return c.Code(), err
 }
