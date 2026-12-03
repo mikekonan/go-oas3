@@ -204,7 +204,8 @@ func (m RequestMeta) Operation() Operation {
 	return *m.op.clone()
 }
 
-// Raw is the incoming request.
+// Raw is the incoming request itself, not a copy: the guards, the steps and
+// the handler share it.
 func (m RequestMeta) Raw() *http.Request {
 	return m.raw
 }

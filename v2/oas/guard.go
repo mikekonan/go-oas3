@@ -33,8 +33,9 @@ type Input interface {
 // as an ordinary type. In is what all the operations under the scheme
 // share, so a guard that needs a field one of them lacks does not compile.
 // Who is what the check learns about the caller; the handler gets it in
-// req.Security. An error rejects the requirement branch: the classifier of
-// Mount gives its class, Unauthorized when it gives none.
+// req.Security. The handler and the finisher get the same value, so a slice
+// or a map in it is shared. An error rejects the requirement branch: the
+// classifier of Mount gives its class, Unauthorized when it gives none.
 type Guard[In any, Who any] interface {
 	Check(ctx context.Context, in In, cred Credential) (Who, error)
 }

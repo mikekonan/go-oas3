@@ -39,7 +39,8 @@ const (
 // A step that also implements Finisher[R] sees the response before it goes
 // out, failures too, with the r of its Before. Its Finish runs once for
 // every Before that passed, the last step first, even when the response
-// turned into a 500.
+// turned into a 500. The handler, later steps and Finish get the same r, so
+// a slice or a map in it is shared.
 type Step[In any, R any] interface {
 	Before(ctx context.Context, in In, args []string) (R, error)
 }
