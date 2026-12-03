@@ -317,6 +317,7 @@ type GetBooksRequestQuery struct {
 	Isbn    string
 	Isbns   Isbns
 	Kind    Kind
+	Kinds   []Kind
 	Names   []string
 	Note    *string
 	Page    int
@@ -348,6 +349,10 @@ func (query GetBooksRequestQuery) GetIsbns() Isbns {
 
 func (query GetBooksRequestQuery) GetKind() Kind {
 	return query.Kind
+}
+
+func (query GetBooksRequestQuery) GetKinds() []Kind {
+	return query.Kinds
 }
 
 func (query GetBooksRequestQuery) GetNames() []string {
@@ -412,6 +417,7 @@ func (r *GetBooksRequest) parse(p *oas.Parser) {
 	p.Ptr(oas.InQuery, "shelved", &r.Query.Shelved, oas.Bool, oas.Optional)
 	p.Query("wait", &r.Query.Wait, oas.Int, oas.Optional)
 	p.QueryAll("isbns", &r.Query.Isbns, oas.Str, oas.Optional)
+	p.QueryAll("kinds", &r.Query.Kinds, oas.Enum, oas.Optional)
 	p.Validate(oas.InQuery, r.Query.Validate)
 }
 
@@ -488,7 +494,7 @@ var (
 type PostFormats200Headers struct {
 	XCount   int
 	XFormat  PostFormats200HeadersXFormat
-	XFormats []PostFormats200HeadersXFormatsItem
+	XFormats []Kind
 	XLayout  *string
 }
 

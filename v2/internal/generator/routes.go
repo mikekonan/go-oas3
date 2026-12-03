@@ -182,39 +182,82 @@ func (generator *Generator) responseName(op string) string {
 
 // flattenParamAllOf replaces a parameter schema that is an allOf of one $ref
 // and words by the referenced schema, as v1 did before generating anything
-// for it. Any other allOf stops generation: v1 took the first $ref and lost
-// the rules of the other parts. x-log and x-trace of the replaced schema
-// would be lost, so they are an error: they belong on the parameter.
+// for it, and so the items of a list. Without -compat a response header
+// gets the same. Any other allOf stops generation: v1 took the first $ref
+// and lost the rules of the other parts.
 func (generator *Generator) flattenParamAllOf(ops []operation) []error {
 	var errs []error
 	for _, o := range ops {
 		for _, p := range o.op.Parameters {
-			s := p.Value.Schema.Value
-			if len(s.AllOf) == 0 {
-				continue
-			}
-
-			ref := generator.wrapper(s)
-			if ref == nil {
-				errs = append(errs, fmt.Errorf("%s %s: parameter %s: only an allOf of one $ref and words is supported: write its rules in one schema", o.method, o.path, p.Value.Name))
-				continue
-			}
-
-			for _, ext := range extensions {
-				if _, ok := s.Extensions[ext]; ok {
-					errs = append(errs, fmt.Errorf("%s %s: parameter %s has %s on its allOf schema: put it on the parameter", o.method, o.path, p.Value.Name, ext))
-				}
-			}
-
-			keep(generator, &p.Value.Schema)
-			if generator.typed() {
-				// The rules of the $ref, and the marks of the words.
-				p.Value.Schema = &openapi3.SchemaRef{Ref: ref.Ref, Value: view(s)}
-				continue
-			}
-
-			p.Value.Schema = &openapi3.SchemaRef{Ref: ref.Ref, Value: ref.Value}
+			errs = append(errs, generator.flattenValue(fmt.Sprintf("%s %s: parameter %s", o.method, o.path, p.Value.Name), &p.Value.Schema)...)
 		}
+
+		if !generator.typed() || o.op.Responses == nil {
+			// -compat writes a response header as v1 did.
+			continue
+		}
+
+		for _, status := range sortedMapKeys(o.op.Responses.Map()) {
+			resp := o.op.Responses.Value(status)
+			if resp == nil || resp.Value == nil {
+				continue
+			}
+
+			for _, name := range sortedMapKeys(resp.Value.Headers) {
+				h := resp.Value.Headers[name]
+				if h == nil || h.Value == nil || h.Value.Schema == nil || h.Value.Schema.Value == nil {
+					continue
+				}
+
+				errs = append(errs, generator.flattenValue(fmt.Sprintf("%s %s: response %s: header %s", o.method, o.path, status, name), &h.Value.Schema)...)
+			}
+		}
+	}
+
+	return errs
+}
+
+// flattenValue flattens the allOf at *ref, and at the items of a list
+// written in place. The items of a list of components are flattenAllOf's.
+func (generator *Generator) flattenValue(where string, ref **openapi3.SchemaRef) []error {
+	if errs := generator.flattenWrapper(where, ref); len(errs) > 0 {
+		return errs
+	}
+
+	if s := (*ref).Value; (*ref).Ref == "" && s.Items != nil && s.Items.Value != nil {
+		return generator.flattenWrapper(where+": items", &s.Items)
+	}
+
+	return nil
+}
+
+// flattenWrapper puts the schema of the $ref in place of an allOf of one
+// $ref and words at *ref. x-log and x-trace of the replaced schema would
+// be lost, so they are an error: they belong on the parameter.
+func (generator *Generator) flattenWrapper(where string, ref **openapi3.SchemaRef) []error {
+	s := (*ref).Value
+	if len(s.AllOf) == 0 {
+		return nil
+	}
+
+	inner := generator.wrapper(s)
+	if inner == nil {
+		return []error{fmt.Errorf("%s: only an allOf of one $ref and words is supported: write its rules in one schema", where)}
+	}
+
+	var errs []error
+	for _, ext := range extensions {
+		if _, ok := s.Extensions[ext]; ok {
+			errs = append(errs, fmt.Errorf("%s has %s on its allOf schema: put it on the parameter", where, ext))
+		}
+	}
+
+	keep(generator, ref)
+	if generator.typed() {
+		// The rules of the $ref, and the marks of the words.
+		*ref = &openapi3.SchemaRef{Ref: inner.Ref, Value: view(s)}
+	} else {
+		*ref = &openapi3.SchemaRef{Ref: inner.Ref, Value: inner.Value}
 	}
 
 	return errs

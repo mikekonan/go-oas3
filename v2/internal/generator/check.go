@@ -117,9 +117,7 @@ func pathParams(swagger *openapi3.T) {
 
 // paramRules: a parameter and a response header have a schema. The
 // generated code cannot read or write one by its content, such as JSON in
-// a query parameter. Without -compat a response header is a value that
-// cast.ToString can write, or a list of them; v1 sent an empty value for
-// anything else.
+// a query parameter.
 func (generator *Generator) paramRules(ops []operation) []error {
 	var errs []error
 	for _, o := range ops {
@@ -145,8 +143,6 @@ func (generator *Generator) paramRules(ops []operation) []error {
 				case h == nil || h.Value == nil, strings.EqualFold(name, "set-cookie"), strings.EqualFold(name, "content-encoding"):
 				case h.Value.Schema == nil || h.Value.Schema.Value == nil:
 					errs = append(errs, fmt.Errorf("%s %s: response %s: header %s: describe it with schema, content is not supported", o.method, o.path, status, name))
-				case generator.typed() && !generator.headerValue(h.Value.Schema.Value, true):
-					errs = append(errs, fmt.Errorf("%s %s: response %s: header %s: a header is a string, a number, a boolean or a list of them", o.method, o.path, status, name))
 				}
 			}
 		}
@@ -196,13 +192,36 @@ func (generator *Generator) pathRules(ops []operation) []error {
 }
 
 // paramValueRules: the generated code reads each parameter as the spec says,
-// once flattenParamAllOf has put the schema of the $ref in place.
+// once flattenParamAllOf has put the schema of the $ref in place. Without
+// -compat a response header is a value that cast.ToString can write, or a
+// list of them; v1 sent an empty value for anything else.
 func (generator *Generator) paramValueRules(ops []operation) []error {
 	var errs []error
 	for _, o := range ops {
 		for _, p := range o.op.Parameters {
 			if err := generator.paramRule(p.Value); err != nil {
 				errs = append(errs, fmt.Errorf("%s %s: parameter %s: %w", o.method, o.path, p.Value.Name, err))
+			}
+		}
+
+		if !generator.typed() || o.op.Responses == nil {
+			continue
+		}
+
+		for _, status := range sortedMapKeys(o.op.Responses.Map()) {
+			resp := o.op.Responses.Value(status)
+			if resp == nil || resp.Value == nil {
+				continue
+			}
+
+			for _, name := range sortedMapKeys(resp.Value.Headers) {
+				h := resp.Value.Headers[name]
+				switch {
+				case h == nil || h.Value == nil || h.Value.Schema == nil || h.Value.Schema.Value == nil:
+				case strings.EqualFold(name, "set-cookie"), strings.EqualFold(name, "content-encoding"):
+				case !generator.headerValue(h.Value.Schema.Value, true):
+					errs = append(errs, fmt.Errorf("%s %s: response %s: header %s: a header is a string, a number, a boolean or a list of them", o.method, o.path, status, name))
+				}
 			}
 		}
 	}

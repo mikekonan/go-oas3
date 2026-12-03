@@ -16,26 +16,25 @@ import (
 )
 
 var (
-	errCodeIsRequired                                    = errors.New("code is required")
-	errColorIsRequired                                   = errors.New("color is required")
-	errCopiesIsRequired                                  = errors.New("copies is required")
-	errCountIsRequired                                   = errors.New("count is required")
-	errEmailIsRequired                                   = errors.New("email is required")
-	errInvalidKindEnumValue                              = errors.New("invalid Kind enum value")
-	errInvalidLabelFitEnumEnumValue                      = errors.New("invalid LabelFitEnum enum value")
-	errInvalidLabelShadeEnumEnumValue                    = errors.New("invalid LabelShadeEnum enum value")
-	errInvalidPostFormats200ApplicationJsonEnumValue     = errors.New("invalid PostFormats200ApplicationJson enum value")
-	errInvalidPostFormats200HeadersXFormatEnumValue      = errors.New("invalid PostFormats200HeadersXFormat enum value")
-	errInvalidPostFormats200HeadersXFormatsItemEnumValue = errors.New("invalid PostFormats200HeadersXFormatsItem enum value")
-	errInvalidPostFormatsQueryFormatsItemEnumValue       = errors.New("invalid PostFormatsQueryFormatsItem enum value")
-	errInvalidPostFormatsRequestBodyLayoutEnumEnumValue  = errors.New("invalid PostFormatsRequestBodyLayoutEnum enum value")
-	errInvalidPostFormatsRequestBodySizesItemEnumValue   = errors.New("invalid PostFormatsRequestBodySizesItem enum value")
-	errMarkIsRequired                                    = errors.New("mark is required")
-	errNameIsRequired                                    = errors.New("name is required")
-	errPlaceIsRequired                                   = errors.New("place is required")
-	errTextIsRequired                                    = errors.New("text is required")
-	errTitleIsRequired                                   = errors.New("title is required")
-	errYearIsRequired                                    = errors.New("year is required")
+	errCodeIsRequired                                   = errors.New("code is required")
+	errColorIsRequired                                  = errors.New("color is required")
+	errCopiesIsRequired                                 = errors.New("copies is required")
+	errCountIsRequired                                  = errors.New("count is required")
+	errEmailIsRequired                                  = errors.New("email is required")
+	errInvalidKindEnumValue                             = errors.New("invalid Kind enum value")
+	errInvalidLabelFitEnumEnumValue                     = errors.New("invalid LabelFitEnum enum value")
+	errInvalidLabelShadeEnumEnumValue                   = errors.New("invalid LabelShadeEnum enum value")
+	errInvalidPostFormats200ApplicationJsonEnumValue    = errors.New("invalid PostFormats200ApplicationJson enum value")
+	errInvalidPostFormats200HeadersXFormatEnumValue     = errors.New("invalid PostFormats200HeadersXFormat enum value")
+	errInvalidPostFormatsQueryFormatsItemEnumValue      = errors.New("invalid PostFormatsQueryFormatsItem enum value")
+	errInvalidPostFormatsRequestBodyLayoutEnumEnumValue = errors.New("invalid PostFormatsRequestBodyLayoutEnum enum value")
+	errInvalidPostFormatsRequestBodySizesItemEnumValue  = errors.New("invalid PostFormatsRequestBodySizesItem enum value")
+	errMarkIsRequired                                   = errors.New("mark is required")
+	errNameIsRequired                                   = errors.New("name is required")
+	errPlaceIsRequired                                  = errors.New("place is required")
+	errTextIsRequired                                   = errors.New("text is required")
+	errTitleIsRequired                                  = errors.New("title is required")
+	errYearIsRequired                                   = errors.New("year is required")
 )
 
 type Book struct {
@@ -943,25 +942,6 @@ func (enum *PostFormats200HeadersXFormat) UnmarshalJSON(data []byte) error {
 }
 
 func (enum *PostFormats200HeadersXFormat) UnmarshalText(text []byte) error {
-	return oas.TextEnum(text, enum)
-}
-
-type PostFormats200HeadersXFormatsItem string
-
-var (
-	PostFormats200HeadersXFormatsItemPaper PostFormats200HeadersXFormatsItem = "paper"
-	PostFormats200HeadersXFormatsItemAudio PostFormats200HeadersXFormatsItem = "audio"
-)
-
-func (enum PostFormats200HeadersXFormatsItem) Check() error {
-	return oas.OneOf(enum, errInvalidPostFormats200HeadersXFormatsItemEnumValue, PostFormats200HeadersXFormatsItemPaper, PostFormats200HeadersXFormatsItemAudio)
-}
-
-func (enum *PostFormats200HeadersXFormatsItem) UnmarshalJSON(data []byte) error {
-	return oas.DecodeEnum(data, enum)
-}
-
-func (enum *PostFormats200HeadersXFormatsItem) UnmarshalText(text []byte) error {
 	return oas.TextEnum(text, enum)
 }
 

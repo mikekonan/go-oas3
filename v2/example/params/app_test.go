@@ -109,6 +109,8 @@ func TestParams(t *testing.T) {
 		{"wait of an integer x-go-type not a number", base + "&wait=x", nil, 400, `strconv.Atoi`},
 		{"isbns of a list x-go-type", base + "&isbns=9780000000001&isbns=9780000000002", nil, 200, `"op":"get"`},
 		{"isbns item its type turns away", base + "&isbns=9780000000001&isbns=12", nil, 400, `must be 13 digits`},
+		{"kinds items of an allOf of a $ref", base + "&kinds=audio&kinds=paper", nil, 200, `"op":"get"`},
+		{"kinds item off the enum of the $ref", base + "&kinds=audio&kinds=video", nil, 400, `invalid Kind enum value`},
 	}
 
 	for _, tc := range cases {

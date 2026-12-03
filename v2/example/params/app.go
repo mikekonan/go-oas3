@@ -196,7 +196,7 @@ func (booksService) PostFormats(_ context.Context, req PostFormatsRequest) PostF
 
 	headers := PostFormats200Headers{XFormat: PostFormats200HeadersXFormat(format), XCount: len(req.Query.Formats)}
 	for _, f := range req.Query.Formats {
-		headers.XFormats = append(headers.XFormats, PostFormats200HeadersXFormatsItem(f))
+		headers.XFormats = append(headers.XFormats, Kind(f))
 	}
 
 	if req.Body.Layout != "" {

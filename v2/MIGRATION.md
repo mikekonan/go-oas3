@@ -408,8 +408,9 @@ x-log:                        # the whole spec
   values finds a password or a short code; a transform can use a keyed
   hash instead. Two response bodies may use one key: a response has one body.
 - A parameter schema that is an `allOf` of one `$ref` and words becomes the
-  referenced schema, as in v1. Its own `x-log` and `x-trace` would be lost,
-  so generation stops: put them on the parameter.
+  referenced schema, as in v1. So do the items of a list parameter, and,
+  without `-compat`, a response header and its items. Its own `x-log` and
+  `x-trace` would be lost, so generation stops: put them on the parameter.
 - A transform is a method of the generated `Transforms` interface. The
   service sets `Services.Transforms`, so a missing transform does not
   compile. `<Tag>Handler` takes it as its last argument.
