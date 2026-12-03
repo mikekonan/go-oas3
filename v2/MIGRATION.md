@@ -631,8 +631,9 @@ unless the item says otherwise.
     the name of the root element; a type without it writes its Go name and
     reads any root. A required element is checked, as a required JSON key
     is. An XML body with a string schema goes as it is. Elements go out in
-    the order of the property names. v1 used the Go field names and did
-    not check required elements.
+    the order of the property names, see below for the ones that may be
+    left out. v1 used the Go field names and did not check required
+    elements.
   - An XML body that encoding/xml cannot read back stops generation: a list
     at the root, a map, a list of lists, a value of any type, `oneOf`,
     `anyOf`, and `xml.namespace` or `xml.prefix`.
@@ -691,6 +692,11 @@ unless the item says otherwise.
   `omitempty` in its XML tag. v1 sent these values, and a client that
   checks the spec rejects them. Other zeros, such as `""` for a plain
   string or `0` for a plain number, are values and still go out.
+  encoding/xml writes an object and the wrapper element of a list despite
+  `omitempty`, so the generated `MarshalXML` leaves them out as the JSON
+  does: a zero object, a nil list, and with `x-go-omitempty` an empty
+  list. Such an element goes after the other elements. v1 wrote an empty
+  element, such as `<author><name></name></author>` for an absent author.
 
 - A response header is a string, a number, a boolean or a list of them;
   another schema, such as an object, stops generation. v1 sent an empty

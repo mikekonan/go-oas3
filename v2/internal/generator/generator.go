@@ -956,6 +956,7 @@ func (generator *Generator) componentFromSchema(name string, parentSchema *opena
 	var fieldValidationRules, shadows, required, jsonRequired, trims []jen.Code
 	var defaults decodeDefaults
 	var writeOnly []string
+	var empty []zeroField
 	fields := generator.typeProperties(name, parentSchema.Value)
 	if x := parentSchema.Value.XML; generator.typee.xml && x != nil && x.Name != "" {
 		// The root element of the type, and the check of its name. The
@@ -999,6 +1000,10 @@ func (generator *Generator) componentFromSchema(name string, parentSchema *opena
 
 			if generator.typed() && view(schema.Value).WriteOnly {
 				writeOnly = append(writeOnly, field)
+			}
+
+			if omit := generator.typee.xmlOmit(schema, !isRequired); omit != "" {
+				empty = append(empty, zeroField{field: field, typ: generator.propertyValueType(name, property, schema), tag: xmlTag(schema.Value, property) + ",omitempty", empty: omit == "empty"})
 			}
 
 			if !isRequired {
@@ -1061,10 +1066,11 @@ func (generator *Generator) componentFromSchema(name string, parentSchema *opena
 	}
 
 	if len(writeOnly) > 0 {
-		code.Add(marshalFunc(name, writeOnly, nil)).Line().Line()
-		if generator.typee.xml {
-			code.Add(marshalFunc(name, writeOnly, cmp.Or(parentSchema.Value.XML, &openapi3.XML{}))).Line().Line()
-		}
+		code.Add(marshalFunc(name, writeOnly, nil, nil)).Line().Line()
+	}
+
+	if generator.typee.xml && len(writeOnly)+len(empty) > 0 {
+		code.Add(marshalFunc(name, writeOnly, empty, cmp.Or(parentSchema.Value.XML, &openapi3.XML{}))).Line().Line()
 	}
 
 	return code.Add(generator.validationFuncFromRules("body", name, fieldValidationRules, parentSchema.Value))
@@ -1097,18 +1103,53 @@ func (generator *Generator) keysCheck(s *openapi3.Schema) jen.Code {
 	return jen.Qual(oasPkg, "Keys").Call(args...)
 }
 
+// zeroField is a field whose xml tag says omitempty, but whose zero value
+// encoding/xml writes even then, see xmlOmit. empty leaves out an empty
+// list, else a zero value is left out.
+type zeroField struct {
+	field string
+	typ   jen.Code
+	tag   string
+	empty bool
+}
+
 // marshalFunc is the MarshalJSON, or with the xml of the schema the
 // MarshalXML, of a schema type with writeOnly properties. The generated
 // code writes responses only, and a response does not send a writeOnly
-// property, so they go out as their zero, which their tags leave off.
-func marshalFunc(name string, writeOnly []string, xml *openapi3.XML) jen.Code {
+// property, so they go out as their zero, which their tags leave off. In
+// XML, a zero field of empty is not written: a pointer that stays nil
+// shadows it.
+func marshalFunc(name string, writeOnly []string, empty []zeroField, xml *openapi3.XML) jen.Code {
 	plain := plainName(name)
-	body := []jen.Code{jen.Type().Id(plain).Id(name), jen.Var().Id("zero").Id(name)}
+	body := []jen.Code{jen.Type().Id(plain).Id(name)}
+	if len(writeOnly) > 0 {
+		body = append(body, jen.Var().Id("zero").Id(name))
+	}
+
 	for _, field := range writeOnly {
 		body = append(body, jen.Id("body").Dot(field).Op("=").Id("zero").Dot(field))
 	}
 
 	value := jen.Id(plain).Call(jen.Id("body"))
+	if len(empty) > 0 {
+		fields := []jen.Code{jen.Id(plain)}
+		for _, f := range empty {
+			fields = append(fields, jen.Id(f.field).Op("*").Add(f.typ).Tag(map[string]string{"xml": f.tag}))
+		}
+
+		body = append(body, jen.Type().Id("written").Struct(fields...), jen.Id("value").Op(":=").Id("written").Values(jen.Dict{jen.Id(plain): value}))
+		for _, f := range empty {
+			set := jen.Op("!").Qual("reflect", "ValueOf").Call(jen.Id("body").Dot(f.field)).Dot("IsZero").Call()
+			if f.empty {
+				set = jen.Len(jen.Id("body").Dot(f.field)).Op(">").Lit(0)
+			}
+
+			body = append(body, jen.If(set).Block(jen.Id("value").Dot(f.field).Op("=").Op("&").Id("body").Dot(f.field)), jen.Line())
+		}
+
+		value = jen.Id("value")
+	}
+
 	if xml != nil {
 		// encoding/xml names the root of a Marshaler after its Go type,
 		// not after the tag of its XMLName.

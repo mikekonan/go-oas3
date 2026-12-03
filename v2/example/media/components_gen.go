@@ -8,12 +8,14 @@ import (
 	"errors"
 	validation "github.com/go-ozzo/ozzo-validation/v4"
 	oas "github.com/mikekonan/go-oas3/v2/oas"
+	"reflect"
 )
 
 var (
 	errInvalidLineUnitEnumEnumValue          = errors.New("invalid LineUnitEnum enum value")
 	errInvalidManifestModeEnumEnumValue      = errors.New("invalid ManifestModeEnum enum value")
 	errInvalidPostGradesRequestBodyEnumValue = errors.New("invalid PostGradesRequestBody enum value")
+	errNameIsRequired                        = errors.New("name is required")
 	errQtyIsRequired                         = errors.New("qty is required")
 	errRefIsRequired                         = errors.New("Ref is required")
 )
@@ -94,6 +96,7 @@ func (body Line) Validate() error {
 type Manifest struct {
 	XMLName xml.Name         `json:"-" xml:"manifest"`
 	Ref     string           `json:"Ref" xml:"Ref"`
+	Carrier ManifestCarrier  `json:"carrier,omitzero" xml:"carrier,omitempty"`
 	ID      int              `json:"id,omitempty" xml:"id,attr,omitempty"`
 	Lines   []Line           `json:"lines,omitempty" xml:"line,omitempty"`
 	Mode    ManifestModeEnum `json:"mode,omitzero" xml:"mode,attr,omitempty"`
@@ -158,13 +161,28 @@ func (body Manifest) MarshalXML(e *xml.Encoder, start xml.StartElement) error {
 	type plain Manifest
 	var zero Manifest
 	body.Token = zero.Token
+	type written struct {
+		plain
+		Carrier *ManifestCarrier `xml:"carrier,omitempty"`
+		Stops   *[]string        `xml:"stops>stop,omitempty"`
+	}
+	value := written{plain: plain(body)}
+	if !reflect.ValueOf(body.Carrier).IsZero() {
+		value.Carrier = &body.Carrier
+	}
+
+	if len(body.Stops) > 0 {
+		value.Stops = &body.Stops
+	}
+
 	start.Name = xml.Name{Local: "manifest"}
 
-	return e.EncodeElement(plain(body), start)
+	return e.EncodeElement(value, start)
 }
 
 func (body Manifest) Validate() error {
 	return validation.ValidateStruct(&body,
+		validation.Field(&body.Carrier, validation.Skip.When(reflect.ValueOf(body.Carrier).IsZero())),
 		validation.Field(&body.Lines),
 		validation.Field(&body.Seals, validation.Each(validation.RuneLength(0, 8))),
 		validation.Field(&body.Ref, validation.RuneLength(0, 4)))
@@ -212,6 +230,57 @@ type PostNotes200TextPlain = string
 type PostScans200ApplicationOctetStream = []byte
 
 type PutLabels200ImagePng = []byte
+
+type ManifestCarrier struct {
+	Name string `json:"name" xml:"name"`
+}
+
+func (body *ManifestCarrier) UnmarshalJSON(data []byte) error {
+	type plain ManifestCarrier
+	type manifestCarrier struct {
+		plain
+		Name *string `json:"name" xml:"name"`
+	}
+
+	var value manifestCarrier
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if err := oas.Take(value.Name, &value.plain.Name, errNameIsRequired); err != nil {
+		return err
+	}
+
+	*body = ManifestCarrier(value.plain)
+
+	return nil
+}
+
+func (body *ManifestCarrier) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	type plain ManifestCarrier
+	type manifestCarrier struct {
+		plain
+		Name *string `json:"name" xml:"name"`
+	}
+
+	var value manifestCarrier
+	if err := d.DecodeElement(&value, &start); err != nil {
+		return err
+	}
+
+	if err := oas.Take(value.Name, &value.plain.Name, errNameIsRequired); err != nil {
+		return err
+	}
+
+	*body = ManifestCarrier(value.plain)
+
+	return nil
+}
+
+func (body ManifestCarrier) Validate() error {
+	return validation.ValidateStruct(&body,
+		validation.Field(&body.Name, validation.Required, validation.RuneLength(1, 0)))
+}
 
 type LineUnitEnum string
 

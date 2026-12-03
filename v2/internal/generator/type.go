@@ -113,6 +113,35 @@ func (typ *Type) fillTags(into *jen.Statement, schemaRef *openapi3.SchemaRef, na
 	into.Tag(tags)
 }
 
+// xmlOmit is how MarshalXML leaves out a property whose zero value
+// encoding/xml writes despite omitempty, a struct or the wrapper element
+// of a list, so the XML leaves out what the JSON does: "zero" a zero value,
+// as omitzero does, and "empty" an empty list, as omitempty does. ""
+// keeps what encoding/xml writes; -compat keeps v1.
+func (typ *Type) xmlOmit(schemaRef *openapi3.SchemaRef, optional bool) string {
+	s := view(schemaRef.Value)
+	wrapped := isSchemaType(s.Type, "array") && s.XML != nil && s.XML.Wrapped
+	switch {
+	case !typ.xml || typ.config.Compat || typ.hasXGoType(s) || typ.getXGoPointer(s):
+		return ""
+	case !wrapped && (!isSchemaType(s.Type, "object") || len(s.Properties) == 0):
+		// A map stays a map: encoding/xml leaves out an empty one, and
+		// cannot write any other.
+		return ""
+	case s.WriteOnly:
+		return "zero"
+	case typ.getXGoOmitemptyFromSchemaRef(schemaRef) && wrapped:
+		return "empty"
+	case typ.getXGoOmitemptyFromSchemaRef(schemaRef):
+		// encoding/json writes a struct despite omitempty.
+		return ""
+	case optional && typ.omitZero(schemaRef.Value):
+		return "zero"
+	default:
+		return ""
+	}
+}
+
 // omitZero: the zero value of an optional property is never a value the
 // service means to send, so it stays off the wire. Its Go type goes out as
 // null, which only a nullable schema allows, or the schema rejects zero,

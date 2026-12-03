@@ -119,8 +119,26 @@ func (body Book) MarshalXML(e *xml.Encoder, start xml.StartElement) error {
 	type plain Book
 	var zero Book
 	body.Secret = zero.Secret
+	type written struct {
+		plain
+		Attrs  *BookAttrs  `xml:"attrs,omitempty"`
+		Author *BookAuthor `xml:"author,omitempty"`
+		Series *Series     `xml:"series,omitempty"`
+	}
+	value := written{plain: plain(body)}
+	if !reflect.ValueOf(body.Attrs).IsZero() {
+		value.Attrs = &body.Attrs
+	}
 
-	return e.EncodeElement(plain(body), start)
+	if !reflect.ValueOf(body.Author).IsZero() {
+		value.Author = &body.Author
+	}
+
+	if !reflect.ValueOf(body.Series).IsZero() {
+		value.Series = &body.Series
+	}
+
+	return e.EncodeElement(value, start)
 }
 
 func (body Book) Validate() error {

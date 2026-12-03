@@ -191,6 +191,11 @@ components:
               - $ref: "#/components/schemas/Seal"
               - xml: {name: seal}
           x-go-omitempty: true
+        carrier:
+          type: object
+          required: [name]
+          properties:
+            name: {type: string, minLength: 1}
     Seal: {type: string, maxLength: 8}
     Line:
       type: object

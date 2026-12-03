@@ -102,6 +102,20 @@ func (body *NewItem) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error 
 	return nil
 }
 
+func (body NewItem) MarshalXML(e *xml.Encoder, start xml.StartElement) error {
+	type plain NewItem
+	type written struct {
+		plain
+		Size *Size `xml:"size,omitempty"`
+	}
+	value := written{plain: plain(body)}
+	if !reflect.ValueOf(body.Size).IsZero() {
+		value.Size = &body.Size
+	}
+
+	return e.EncodeElement(value, start)
+}
+
 func (body NewItem) Validate() error {
 	return validation.ValidateStruct(&body,
 		validation.Field(&body.Code, validation.Skip.When(body.Code == ""), validation.Match(oas.Regexp("^[A-Z]{3}$"))),
