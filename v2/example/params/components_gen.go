@@ -42,12 +42,16 @@ type Book struct {
 	ByLang   map[string]Edition `json:"byLang,omitzero" xml:"byLang,omitempty"`
 	Copies   int                `json:"copies" xml:"copies"`
 	Editions []Edition          `json:"editions,omitzero" xml:"editions,omitempty"`
+	Labels   map[string]string  `json:"labels,omitzero" xml:"labels,omitempty"`
 	Lang     string             `json:"lang" xml:"lang"`
+	None     []string           `json:"none,omitzero" xml:"none,omitempty"`
 	Pages    []int              `json:"pages,omitzero" xml:"pages,omitempty"`
 	Secret   string             `json:"secret,omitzero" xml:"secret,omitempty"`
 	Sets     [][]Edition        `json:"sets,omitzero" xml:"sets,omitempty"`
 	Shelves  [][]string         `json:"shelves,omitzero" xml:"shelves,omitempty"`
+	Stock    int                `json:"stock" xml:"stock"`
 	Title    Title              `json:"title,omitempty" xml:"title,omitempty"`
+	Weight   float64            `json:"weight" xml:"weight"`
 }
 
 func (body *Book) UnmarshalJSON(data []byte) error {
@@ -115,10 +119,14 @@ func (body Book) Validate() error {
 		validation.Field(&body.Author, validation.Skip.When(reflect.ValueOf(body.Author).IsZero())),
 		validation.Field(&body.ByLang),
 		validation.Field(&body.Editions, validation.By(oas.Unique)),
+		validation.Field(&body.Labels, validation.Skip.When(body.Labels == nil), validation.Required, validation.Length(1, 2), validation.Each(validation.RuneLength(0, 3))),
+		validation.Field(&body.None, validation.Empty),
 		validation.Field(&body.Pages, validation.Each(validation.Required, validation.Min(1))),
 		validation.Field(&body.Sets, validation.Each()),
-		validation.Field(&body.Shelves, validation.Each(validation.By(oas.Unique), validation.Each(validation.Required, validation.RuneLength(1, 0)))),
+		validation.Field(&body.Shelves, validation.Each(validation.Required, validation.Length(1, 0), validation.By(oas.Unique), validation.Each(validation.Required, validation.RuneLength(1, 0)))),
+		validation.Field(&body.Stock, validation.By(oas.MultipleOf[int]("5"))),
 		validation.Field(&body.Title, validation.Skip.When(body.Title == ""), validation.RuneLength(2, 0), validation.Match(oas.Regexp("^[A-Z]"))),
+		validation.Field(&body.Weight, validation.By(oas.MultipleOf[float64]("0.1"))),
 		validation.Field(&body.Copies, validation.Required, validation.Min(1)))
 }
 

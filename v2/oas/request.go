@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"math/big"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -128,6 +129,41 @@ func Unique(list any) error {
 	}
 
 	return nil
+}
+
+// MultipleOf is the check of multipleOf: the value divided by base is a
+// whole number. Both are compared as the decimals they are written as, so
+// 0.3 is a multiple of 0.1, which float64 division gets wrong. N is the Go
+// type of the value: int for an integer, float64 for a number. The value
+// may also come as a pointer, which passes when nil.
+func MultipleOf[N int | float64](base string) func(value any) error {
+	return func(value any) error {
+		n, ok := value.(N)
+		if p, isPointer := value.(*N); isPointer {
+			if p == nil {
+				return nil
+			}
+
+			n, ok = *p, true
+		}
+
+		if !ok {
+			return fmt.Errorf("multipleOf cannot check a %T", value)
+		}
+
+		text := fmt.Sprint(n)
+		b, okBase := new(big.Rat).SetString(base)
+		r, okValue := new(big.Rat).SetString(text)
+		if !okBase || !okValue || b.Sign() <= 0 {
+			return fmt.Errorf("multipleOf cannot divide %s by %s", text, base)
+		}
+
+		if !r.Quo(r, b).IsInt() {
+			return fmt.Errorf("must be a multiple of %s", base)
+		}
+
+		return nil
+	}
 }
 
 // DecodeEnum is the UnmarshalJSON of an enum: a JSON string that passes

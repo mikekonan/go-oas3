@@ -402,6 +402,7 @@ components:
           items:
             type: array
             uniqueItems: true
+            minItems: 1
             items:
               type: string
               minLength: 1
@@ -423,6 +424,17 @@ components:
           items:
             type: array
             items: {$ref: '#/components/schemas/Edition'}
+        labels:
+          type: object
+          minProperties: 1
+          maxProperties: 2
+          additionalProperties: {type: string, maxLength: 3}
+        weight: {type: number, multipleOf: 0.1}
+        stock: {type: integer, multipleOf: 5}
+        none:
+          type: array
+          maxItems: 0
+          items: {type: string}
     Copy:
       type: object
       required: [copies]

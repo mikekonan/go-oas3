@@ -522,6 +522,8 @@ func (generator *Generator) valueRules(field *jen.Statement, schema *openapi3.Sc
 		rules = generator.numberRules(v, required)
 	case isSchemaType(v.Type, "array"):
 		rules = generator.arrayRules(field, v, required)
+	case isSchemaType(v.Type, "object"):
+		rules = generator.mapRules(field, v, required)
 	}
 
 	// The structs inside the value check themselves when ozzo reaches them.
@@ -653,7 +655,7 @@ func (generator *Generator) notEmpty(required bool) jen.Code {
 }
 
 func (generator *Generator) numberRules(v *openapi3.Schema, required bool) []jen.Code {
-	rules := generator.bounds(v)
+	rules := append(generator.bounds(v), generator.multipleRule(v)...)
 
 	// ozzo skips zero in Min and Max. A required value is always set, so
 	// Required makes a zero that the bounds exclude fail. An optional
@@ -664,6 +666,23 @@ func (generator *Generator) numberRules(v *openapi3.Schema, required bool) []jen
 	}
 
 	return rules
+}
+
+// multipleRule checks multipleOf. v1 did not check it, so -compat leaves
+// the rule out. A type from x-go-type keeps its own rules. Zero is a
+// multiple of any base, so an optional value that is not set passes.
+func (generator *Generator) multipleRule(v *openapi3.Schema) []jen.Code {
+	if !generator.typed() || v.MultipleOf == nil || generator.typee.hasXGoType(v) {
+		return nil
+	}
+
+	base := strconv.FormatFloat(*v.MultipleOf, 'g', -1, 64)
+	goType := jen.Float64()
+	if isSchemaType(v.Type, "integer") {
+		goType = jen.Int()
+	}
+
+	return []jen.Code{jen.Qual(ozzoPkg, "By").Call(jen.Qual(oasPkg, "MultipleOf").Types(goType).Call(jen.Lit(base)))}
 }
 
 // bounds are the Min and Max rules of a number. The Go type of an int32 is
@@ -742,29 +761,59 @@ func (generator *Generator) arrayRules(field *jen.Statement, v *openapi3.Schema,
 		return nil
 	}
 
-	var rules []jen.Code
-	if v.MinItems > 0 && required {
-		rules = append(rules, jen.Qual(ozzoPkg, "Required"))
-	} else if v.MinItems > 0 {
-		rules = append(rules,
-			jen.Qual(ozzoPkg, "Skip").Dot("When").Call(field.Clone().Op("==").Nil()),
-			jen.Qual(ozzoPkg, "Required"))
-	}
-
-	if v.MinItems > 0 || v.MaxItems != nil {
-		var maxItems uint64
-		if v.MaxItems != nil {
-			maxItems = *v.MaxItems
-		}
-
-		rules = append(rules, jen.Qual(ozzoPkg, "Length").Call(jen.Lit(int(v.MinItems)), jen.Lit(int(maxItems))))
-	}
-
+	rules := generator.countRules(field, v.MinItems, v.MaxItems, required)
 	if unique != nil {
 		rules = append(rules, unique)
 	}
 
 	if each != nil {
+		rules = append(rules, each)
+	}
+
+	return rules
+}
+
+// countRules are the rules of minItems and maxItems of a list, and of
+// minProperties and maxProperties of a map. ozzo's Length takes 0 as no
+// limit, so without -compat a limit of 0 is Empty; v1 had no limit there.
+func (generator *Generator) countRules(field *jen.Statement, low uint64, high *uint64, required bool) []jen.Code {
+	if generator.typed() && high != nil && *high == 0 {
+		return []jen.Code{jen.Qual(ozzoPkg, "Empty")}
+	}
+
+	var rules []jen.Code
+	if low > 0 && required {
+		rules = append(rules, jen.Qual(ozzoPkg, "Required"))
+	} else if low > 0 {
+		rules = append(rules,
+			jen.Qual(ozzoPkg, "Skip").Dot("When").Call(field.Clone().Op("==").Nil()),
+			jen.Qual(ozzoPkg, "Required"))
+	}
+
+	if low > 0 || high != nil {
+		var most uint64
+		if high != nil {
+			most = *high
+		}
+
+		rules = append(rules, jen.Qual(ozzoPkg, "Length").Call(jen.Lit(int(low)), jen.Lit(int(most))))
+	}
+
+	return rules
+}
+
+// mapRules are the rules of minProperties and maxProperties of a map, and
+// the rules of its values. v1 did not check them, so -compat leaves them
+// out. Only a schema without
+// properties is a map in every place; a type from x-go-type keeps its own
+// rules.
+func (generator *Generator) mapRules(field *jen.Statement, v *openapi3.Schema, required bool) []jen.Code {
+	if !generator.typed() || !openMap(v) || len(v.Properties) > 0 || generator.typee.hasXGoType(v) {
+		return nil
+	}
+
+	rules := generator.countRules(field, v.MinProps, v.MaxProps, required)
+	if each := generator.eachRule(v.AdditionalProperties.Schema); each != nil {
 		rules = append(rules, each)
 	}
 
@@ -813,16 +862,9 @@ func (generator *Generator) itemRules(v *openapi3.Schema) []jen.Code {
 		}
 
 		rules = append(rules, generator.bounds(v)...)
+		rules = append(rules, generator.multipleRule(v)...)
 	case isSchemaType(v.Type, "array"):
-		if v.MinItems > 0 || v.MaxItems != nil {
-			var maxItems uint64
-			if v.MaxItems != nil {
-				maxItems = *v.MaxItems
-			}
-
-			rules = append(rules, jen.Qual(ozzo, "Length").Call(jen.Lit(int(v.MinItems)), jen.Lit(int(maxItems))))
-		}
-
+		rules = generator.countRules(nil, v.MinItems, v.MaxItems, true)
 		if unique := generator.uniqueRule(v); unique != nil {
 			rules = append(rules, unique)
 		}

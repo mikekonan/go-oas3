@@ -3,6 +3,7 @@ package generator
 import (
 	"errors"
 	"fmt"
+	"math"
 	"regexp"
 	"slices"
 	"strconv"
@@ -353,7 +354,8 @@ func (generator *Generator) enumRules(swagger *openapi3.T, ops []operation) []er
 // the value is a string, not a type that checks the text while decoding;
 // v1 wrote code that did not compile for the others. A
 // value of format byte holds the decoded bytes, so the pattern of its
-// base64 text cannot be checked; v1 matched the bytes.
+// base64 text cannot be checked; v1 matched the bytes. A multipleOf divides
+// the value, so it is above 0; v1 did not read it.
 func (generator *Generator) formatRules(swagger *openapi3.T, ops []operation) []error {
 	var errs []error
 	for _, v := range eachSchema(swagger, ops) {
@@ -369,6 +371,10 @@ func (generator *Generator) formatRules(swagger *openapi3.T, ops []operation) []
 
 		if generator.typed() && isSchemaType(s.Type, "string") && s.Format == "byte" && generator.regex(s) != nil {
 			errs = append(errs, fmt.Errorf("%s: a pattern of format byte is not checked, as the value holds the decoded bytes: drop the pattern", v.where))
+		}
+
+		if m := s.MultipleOf; generator.typed() && m != nil && !(*m > 0 && !math.IsInf(*m, 1)) {
+			errs = append(errs, fmt.Errorf("%s: multipleOf %v is not a number above 0", v.where, *m))
 		}
 	}
 

@@ -733,6 +733,16 @@ unless the item says otherwise.
   compared by their JSON form, so two objects with the same fields are
   the same item. A list with `x-go-type` is the service's own type and is
   not checked. v1 let the repeated item in.
+- A number or an integer with `multipleOf` turns away a value that is not
+  a multiple of it. The value and the base are divided as the decimals
+  they are written as, so `0.3` is a multiple of `0.1`. A `multipleOf` of
+  0 or below stops generation. v1 did not read `multipleOf`.
+- A map, an object with `additionalProperties` and no `properties`,
+  checks `minProperties`, `maxProperties` and the rules of its values,
+  such as a `maxLength`. v1 checked none of them.
+- `maxItems: 0` and `maxProperties: 0` allow an empty list or map only:
+  v1 read 0 as no limit. A list inside a list checks its `minItems` also
+  when it is empty: `[[]]` fails `minItems: 1` of the inner list.
 - An `integer` bound that is not whole rounds inward, as the spec means:
   `minimum: 2.5` asks for 3 or more, and `maximum: -2.5` for -3 or less.
   v1 cut the bound toward zero, so it let 2 and -2 in, and an exclusive
