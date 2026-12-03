@@ -465,12 +465,20 @@ func (p *Parser) Query[T any](name string, dst *T, conv Conv[T], checks ...Check
 }
 
 // List reads a list whose items are separated by commas: a header, a path
-// parameter or a query parameter with explode: false. A header list is read
-// from its first line only.
+// parameter or a query parameter with explode: false. The lines of a
+// header are one list, as RFC 9110 says, and so are the repeats of a query
+// key; an empty one adds no item.
 func (p *Parser) List[T any](in In, name string, dst *[]T, conv Conv[T], checks ...Check) {
 	text, ok := p.value(in, name)
 	if !ok {
 		return
+	}
+
+	switch in {
+	case InHeader:
+		text = joined(p.c.r.Header.Values(name))
+	case InQuery:
+		text = joined(p.queryValues()[name])
 	}
 
 	// The items of an escaped path parameter are split before they are
@@ -644,6 +652,18 @@ func (p *Parser) raw(in In, name string) (raw string, escaped bool) {
 	default:
 		return p.queryValues().Get(name), false
 	}
+}
+
+// joined is values as one comma-separated text, without the empty ones.
+func joined(values []string) string {
+	parts := make([]string, 0, len(values))
+	for _, v := range values {
+		if strings.TrimSpace(v) != "" {
+			parts = append(parts, v)
+		}
+	}
+
+	return strings.Join(parts, ",")
 }
 
 func unescape(raw string, escaped bool) (string, error) {

@@ -570,9 +570,11 @@ behaviour.
   each package that uses it, so separate `-path` and `-componentsPath` compile.
 - Parameters of type `array` (in query and header), `boolean`, `number`,
   `string` with `format: date-time`, and parameters with `x-go-pointer`
-  compile. A query list reads repeated keys (`ids=1&ids=2`), or one
-  comma-separated value with `explode: false`; a header list reads one
-  comma-separated value.
+  compile. A query list reads repeated keys (`ids=1&ids=2`), or
+  comma-separated values with `explode: false`; a header list reads
+  comma-separated values. The lines of a header are one list, as RFC 9110
+  says, and so are the repeats of a query key with `explode: false`; an
+  empty one adds no item.
 - Service code gets copies of what other code also reads: `Operation()`,
   `Event.Op`, the operation of `Wrap`, `RouteBy` and the failure strategy,
   `Credential.Scopes`, `RawBody()`, and the getters of the inputs that
