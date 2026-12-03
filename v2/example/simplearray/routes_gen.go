@@ -80,5 +80,5 @@ type PostTestRequest struct {
 
 func (r *PostTestRequest) parse(p *oas.Parser) {
 	p.Body(&r.Body, oas.JSON)
-	p.Validate(oas.InBody, r.Body.Validate)
+	p.Validate(oas.InBody, &r.Body, r.Body.Validate)
 }

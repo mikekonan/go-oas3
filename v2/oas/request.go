@@ -636,20 +636,24 @@ func (p *Parser) Ptr[T any](in In, name string, dst **T, conv Conv[T], checks ..
 	}, checks)
 }
 
-// Validate runs the schema check of a parameter group or of the body.
-func (p *Parser) Validate(in In, validate func() error) {
-	if p.failed || in == InBody && p.noBody() {
-		return
+// Validate runs the schema check of a parameter group or of the body,
+// which parse wrote into dst. When the request fails here, or failed
+// before, dst goes back to its zero value: the guards of a request that
+// does not parse see no value that broke its rules, and no group that a
+// failure left half read. PassBadRequests keeps dst for the handler.
+func (p *Parser) Validate[T any](in In, dst *T, validate func() error) {
+	if !p.failed && !(in == InBody && p.noBody()) {
+		err := validate()
+		switch {
+		case err != nil:
+			p.fail(Event{Kind: EventValidationFailed, In: in}, validationFailed(in), err)
+		case in != InBody:
+			p.c.emit(Event{Kind: EventPartParsed, In: in})
+		}
 	}
 
-	if err := validate(); err != nil {
-		p.fail(Event{Kind: EventValidationFailed, In: in}, validationFailed(in), err)
-
-		return
-	}
-
-	if in != InBody {
-		p.c.emit(Event{Kind: EventPartParsed, In: in})
+	if p.failed && !p.c.rt.pass {
+		*dst = *new(T)
 	}
 }
 

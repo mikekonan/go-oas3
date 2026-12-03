@@ -403,7 +403,7 @@ type GetBooksRequest struct {
 
 func (r *GetBooksRequest) parse(p *oas.Parser) {
 	p.List(oas.InHeader, "x-tags", &r.Header.XTags, oas.Str, oas.Optional)
-	p.Validate(oas.InHeader, r.Header.Validate)
+	p.Validate(oas.InHeader, &r.Header, r.Header.Validate)
 	p.QueryAll("ids", &r.Query.Ids, oas.Int, oas.OrDefault("7,8"))
 	p.List(oas.InQuery, "names", &r.Query.Names, oas.Str, oas.Required)
 	p.Query("flag", &r.Query.Flag, oas.Bool, oas.Optional)
@@ -418,7 +418,7 @@ func (r *GetBooksRequest) parse(p *oas.Parser) {
 	p.Query("wait", &r.Query.Wait, oas.Int, oas.Optional)
 	p.QueryAll("isbns", &r.Query.Isbns, oas.Str, oas.Optional)
 	p.QueryAll("kinds", &r.Query.Kinds, oas.Enum, oas.Optional)
-	p.Validate(oas.InQuery, r.Query.Validate)
+	p.Validate(oas.InQuery, &r.Query, r.Query.Validate)
 }
 
 type opPostBooks struct{}
@@ -436,7 +436,7 @@ type PostBooksApplicationJsonRequest struct {
 
 func (r *PostBooksApplicationJsonRequest) parse(p *oas.Parser) {
 	p.Body(&r.Body, oas.JSON)
-	p.Validate(oas.InBody, r.Body.Validate)
+	p.Validate(oas.InBody, &r.Body, r.Body.Validate)
 }
 
 type PostBooksApplicationXmlRequest struct {
@@ -446,7 +446,7 @@ type PostBooksApplicationXmlRequest struct {
 
 func (r *PostBooksApplicationXmlRequest) parse(p *oas.Parser) {
 	p.Body(&r.Body, oas.XML)
-	p.Validate(oas.InBody, r.Body.Validate)
+	p.Validate(oas.InBody, &r.Body, r.Body.Validate)
 }
 
 type opGetBooksID struct{}
@@ -479,7 +479,7 @@ type GetBooksIDRequest struct {
 
 func (r *GetBooksIDRequest) parse(p *oas.Parser) {
 	p.Path("id", &r.Path.ID, oas.Int)
-	p.Validate(oas.InPath, r.Path.Validate)
+	p.Validate(oas.InPath, &r.Path, r.Path.Validate)
 }
 
 type opPostFormats struct{}
@@ -561,9 +561,9 @@ func (r *PostFormatsRequest) parse(p *oas.Parser) {
 	p.Query("currency", &r.Query.Currency, parseCurrencyCode, oas.Optional)
 	p.Query("land", &r.Query.Land, parseAlpha3Code, oas.Optional)
 	p.QueryAll("lands", &r.Query.Lands, parseAlpha3Code, oas.Optional)
-	p.Validate(oas.InQuery, r.Query.Validate)
+	p.Validate(oas.InQuery, &r.Query, r.Query.Validate)
 	p.Body(&r.Body, oas.JSON)
-	p.Validate(oas.InBody, r.Body.Validate)
+	p.Validate(oas.InBody, &r.Body, r.Body.Validate)
 }
 
 type opPostMembersMember struct{}
@@ -621,13 +621,13 @@ type PostMembersMemberRequest struct {
 
 func (r *PostMembersMemberRequest) parse(p *oas.Parser) {
 	p.Header("x-request-id", &r.Header.XRequestID, oas.Str)
-	p.Validate(oas.InHeader, r.Header.Validate)
+	p.Validate(oas.InHeader, &r.Header, r.Header.Validate)
 	p.Path("member", &r.Path.Member, oas.Str, oas.Required)
-	p.Validate(oas.InPath, r.Path.Validate)
+	p.Validate(oas.InPath, &r.Path, r.Path.Validate)
 	p.Query("note", &r.Query.Note, oas.Str)
-	p.Validate(oas.InQuery, r.Query.Validate)
+	p.Validate(oas.InQuery, &r.Query, r.Query.Validate)
 	p.Body(&r.Body, oas.JSON)
-	p.Validate(oas.InBody, r.Body.Validate)
+	p.Validate(oas.InBody, &r.Body, r.Body.Validate)
 }
 
 type opGetShelvesShelf struct{}
@@ -681,7 +681,7 @@ type GetShelvesShelfRequest struct {
 
 func (r *GetShelvesShelfRequest) parse(p *oas.Parser) {
 	p.Path("shelf", &r.Path.Shelf, oas.Str, oas.Required)
-	p.Validate(oas.InPath, r.Path.Validate)
+	p.Validate(oas.InPath, &r.Path, r.Path.Validate)
 }
 
 type opPutShelvesShelf struct{}
@@ -740,9 +740,9 @@ type PutShelvesShelfRequest struct {
 
 func (r *PutShelvesShelfRequest) parse(p *oas.Parser) {
 	p.Path("shelf", &r.Path.Shelf, oas.Str, oas.Required)
-	p.Validate(oas.InPath, r.Path.Validate)
+	p.Validate(oas.InPath, &r.Path, r.Path.Validate)
 	p.Body(&r.Body, oas.JSON)
-	p.Validate(oas.InBody, r.Body.Validate)
+	p.Validate(oas.InBody, &r.Body, r.Body.Validate)
 }
 
 func parseAlpha3Code(raw string) (countries.Alpha3Code, error) {

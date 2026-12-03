@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -85,6 +86,7 @@ var (
 	errBadKey   = errors.New("unknown key")
 	errForged   = errors.New("x-id does not sign the body")
 	errNoScope  = errors.New("scope is missing")
+	errTooLong  = errors.New("the value is too long")
 	errUnsigned = errors.New("the response cannot be signed")
 
 	sign200 = oas.Reply[oas.Headers[signHeaders, oas.Content[opSign, thingBody]]](200, "application/json")
@@ -115,8 +117,19 @@ func (r *signRequest) GetID() string { return r.Header.ID }
 
 func (r *signRequest) parse(p *oas.Parser) {
 	p.Header("x-id", &r.Header.ID, oas.Str, oas.Required, oas.Match(reHex))
+	p.Validate(oas.InHeader, &r.Header, func() error { return atMost(r.Header.ID, 64) })
 	p.Query("status", &r.Query.Status, oas.Enum, oas.Optional)
 	p.Body(&r.Body, oas.JSON)
+	p.Validate(oas.InBody, &r.Body, func() error { return atMost(r.Body.Title, 5) })
+}
+
+// atMost is a schema rule of signRequest, as a generated Validate has.
+func atMost(text string, n int) error {
+	if len(text) > n {
+		return errTooLong
+	}
+
+	return nil
 }
 
 func (s signature[In]) Check(_ context.Context, in In, cred oas.Credential) (caller, error) {
@@ -368,6 +381,46 @@ func TestParseAndGuard(t *testing.T) {
 			w, served, _ := signCase{responder: tokenFirst}.serve(t, tt.r)
 			if w.Code != tt.status || served != nil || len(got) != 1 || !slices.Equal(got[0], tt.classes) {
 				t.Fatalf("status %d, served %v, classes %v", w.Code, served != nil, got)
+			}
+		})
+	}
+}
+
+// TestGuardSeesNoBrokenValue: a group that breaks its rules reaches the
+// guards as its zero value, so a guard never works with it. The raw request
+// still has what was sent. PassBadRequests hands the request on as read.
+func TestGuardSeesNoBrokenValue(t *testing.T) {
+	longID := strings.Repeat("a", 65)
+	long := func(r *http.Request) { r.Header.Set("x-id", longID) }
+	longTitle := func(r *http.Request) {
+		body := `{"title":"too long"}`
+		r.Body = io.NopCloser(strings.NewReader(body))
+		r.ContentLength = int64(len(body))
+		r.Header.Set("x-id", digest("k1", []byte(body)))
+	}
+
+	tests := []struct {
+		name   string
+		r      *http.Request
+		opts   []oas.Option
+		status int
+		id     string
+		title  string
+	}{
+		{"header breaks its rule", signedRequest("k1", long), nil, 400, "", ""},
+		{"body breaks its rule", signedRequest("k1", longTitle), nil, 400, digest("k1", []byte(`{"title":"too long"}`)), ""},
+		{"passed on", signedRequest("k1", long), []oas.Option{oas.PassBadRequests("PostSigned")}, 401, longID, ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var seen signed
+			g := defaultGuards()
+			g.bearer = signature[bearerInput]{keys: map[string]string{"k1": "alice"}, scopes: []string{"things:write"}, seen: &seen}
+			w, _, _ := signCase{guards: g, opts: tt.opts}.serve(t, tt.r)
+			got, ok := seen.(*signRequest)
+			if !ok || w.Code != tt.status || got.Header.ID != tt.id || got.Body.Title != tt.title || len(got.RawBody()) == 0 {
+				t.Fatalf("status %d, seen %+v", w.Code, seen)
 			}
 		})
 	}

@@ -897,7 +897,7 @@ func (generator *Generator) parseCalls(v variant, groups []paramGroup) []jen.Cod
 		}
 
 		in := title(g.in)
-		calls = append(calls, jen.Id("p").Dot("Validate").Call(jen.Qual(oasPkg, "In"+in), jen.Id("r").Dot(in).Dot("Validate")))
+		calls = append(calls, jen.Id("p").Dot("Validate").Call(jen.Qual(oasPkg, "In"+in), jen.Op("&").Id("r").Dot(in), jen.Id("r").Dot(in).Dot("Validate")))
 	}
 
 	if v.body == nil {
@@ -923,7 +923,7 @@ func (generator *Generator) parseCalls(v variant, groups []paramGroup) []jen.Cod
 	}
 
 	if !bytes && !generator.typee.getXGoSkipValidation(v.body.Value) {
-		calls = append(calls, jen.Id("p").Dot("Validate").Call(jen.Qual(oasPkg, "InBody"), check))
+		calls = append(calls, jen.Id("p").Dot("Validate").Call(jen.Qual(oasPkg, "InBody"), jen.Op("&").Id("r").Dot("Body"), check))
 	}
 
 	return calls

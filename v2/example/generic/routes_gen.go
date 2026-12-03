@@ -169,7 +169,7 @@ type PostClassicWidgetsRequest struct {
 
 func (r *PostClassicWidgetsRequest) parse(p *oas.Parser) {
 	p.Body(&r.Body, oas.JSON)
-	p.Validate(oas.InBody, r.Body.Validate)
+	p.Validate(oas.InBody, &r.Body, r.Body.Validate)
 }
 
 type opPostWidgets struct{}
@@ -190,7 +190,7 @@ type PostWidgetsRequest struct {
 
 func (r *PostWidgetsRequest) parse(p *oas.Parser) {
 	p.Body(&r.Body, oas.JSON)
-	p.Validate(oas.InBody, r.Body.Validate)
+	p.Validate(oas.InBody, &r.Body, r.Body.Validate)
 }
 
 type opGetWidgetsEcho struct{}
@@ -245,7 +245,7 @@ type GetWidgetsListRequest struct {
 
 func (r *GetWidgetsListRequest) parse(p *oas.Parser) {
 	p.Query("sort", &r.Query.Sort, oas.Enum, oas.Optional)
-	p.Validate(oas.InQuery, r.Query.Validate)
+	p.Validate(oas.InQuery, &r.Query, r.Query.Validate)
 }
 
 type opGetWidgetsMulti struct{}

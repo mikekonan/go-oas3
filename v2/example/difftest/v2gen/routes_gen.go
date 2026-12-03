@@ -324,7 +324,7 @@ type PostBlobsNameRequest struct {
 
 func (r *PostBlobsNameRequest) parse(p *oas.Parser) {
 	p.Path("name", &r.Path.Name, oas.Str, oas.Required)
-	p.Validate(oas.InPath, r.Path.Validate)
+	p.Validate(oas.InPath, &r.Path, r.Path.Validate)
 	p.Body(&r.Body, oas.Bytes)
 }
 
@@ -357,9 +357,9 @@ type PostItemsRequest struct {
 
 func (r *PostItemsRequest) parse(p *oas.Parser) {
 	p.Header("x-trace", &r.Header.XTrace, oas.Str)
-	p.Validate(oas.InHeader, r.Header.Validate)
+	p.Validate(oas.InHeader, &r.Header, r.Header.Validate)
 	p.Body(&r.Body, oas.JSON)
-	p.Validate(oas.InBody, r.Body.Validate)
+	p.Validate(oas.InBody, &r.Body, r.Body.Validate)
 }
 
 type opDeleteItemsID struct{}
@@ -390,7 +390,7 @@ type DeleteItemsIDRequest struct {
 
 func (r *DeleteItemsIDRequest) parse(p *oas.Parser) {
 	p.Path("id", &r.Path.ID, oas.Str, oas.Required)
-	p.Validate(oas.InPath, r.Path.Validate)
+	p.Validate(oas.InPath, &r.Path, r.Path.Validate)
 }
 
 type opPutItemsID struct{}
@@ -422,7 +422,7 @@ type PutItemsIDRequest struct {
 
 func (r *PutItemsIDRequest) parse(p *oas.Parser) {
 	p.Path("id", &r.Path.ID, oas.Str, oas.Required)
-	p.Validate(oas.InPath, r.Path.Validate)
+	p.Validate(oas.InPath, &r.Path, r.Path.Validate)
 	p.Body(&r.Body, oas.JSON)
 }
 
@@ -520,10 +520,10 @@ type GetItemsIdRevRequest struct {
 func (r *GetItemsIdRevRequest) parse(p *oas.Parser) {
 	p.Header("x-trace", &r.Header.XTrace, oas.Str, oas.Required)
 	p.Header("x-count", &r.Header.XCount, oas.Lax(cast.ToInt))
-	p.Validate(oas.InHeader, r.Header.Validate)
+	p.Validate(oas.InHeader, &r.Header, r.Header.Validate)
 	p.Path("id", &r.Path.ID, oas.Str, oas.Required, oas.Match(oas.Regexp("^[a-z0-9-]+$")))
 	p.Path("rev", &r.Path.Rev, oas.Lax(cast.ToInt), oas.Required)
-	p.Validate(oas.InPath, r.Path.Validate)
+	p.Validate(oas.InPath, &r.Path, r.Path.Validate)
 	p.Query("limit", &r.Query.Limit, oas.Lax(cast.ToInt), oas.Required)
 	p.Query("name", &r.Query.Name, oas.Str)
 	p.Query("kind", &r.Query.Kind, oas.Enum)
@@ -534,7 +534,7 @@ func (r *GetItemsIdRevRequest) parse(p *oas.Parser) {
 		return strconv.ParseBool(raw)
 	}, oas.Optional)
 	p.Query("ref", &r.Query.Ref, uuid.Parse, oas.Optional)
-	p.Validate(oas.InQuery, r.Query.Validate)
+	p.Validate(oas.InQuery, &r.Query, r.Query.Validate)
 }
 
 type opGetKeys struct{}
@@ -595,7 +595,7 @@ type GetShelvesRequest struct {
 
 func (r *GetShelvesRequest) parse(p *oas.Parser) {
 	p.Query("format", &r.Query.Format, oas.Str)
-	p.Validate(oas.InQuery, r.Query.Validate)
+	p.Validate(oas.InQuery, &r.Query, r.Query.Validate)
 }
 
 type opGetShelvesID struct{}
@@ -635,5 +635,5 @@ type GetShelvesIDRequest struct {
 
 func (r *GetShelvesIDRequest) parse(p *oas.Parser) {
 	p.Path("id", &r.Path.ID, oas.Lax(cast.ToInt), oas.Required)
-	p.Validate(oas.InPath, r.Path.Validate)
+	p.Validate(oas.InPath, &r.Path, r.Path.Validate)
 }

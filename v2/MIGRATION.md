@@ -143,7 +143,9 @@ bad requests reach the service, and `x-audience` is optional.
 - A request that does not parse still meets its guards, but the handler
   never sees it. So `Respond` can let a bad credential win over a bad
   field, and an outsider learns nothing about the fields. A guard sees the
-  zero value of a field that did not parse.
+  zero value of a parameter group, or of the body, that did not pass its
+  schema, and of everything after it. A group that passed keeps its
+  values. `Raw()` and `RawBody()` still have what was sent.
 - The observer always gets the cause in an `EventFailed` event.
 - When the response itself cannot go out, the client gets a plain 500
   `internal server error` and `Failures` is not called. This happens when

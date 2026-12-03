@@ -198,7 +198,7 @@ type PostCodesRequest struct {
 
 func (r *PostCodesRequest) parse(p *oas.Parser) {
 	p.Body(&r.Body, oas.JSON)
-	p.Validate(oas.InBody, func() error {
+	p.Validate(oas.InBody, &r.Body, func() error {
 		return validation.Validate(r.Body, validation.Each(validation.RuneLength(0, 3)))
 	})
 }
@@ -219,7 +219,7 @@ type PostFeedsRequest struct {
 
 func (r *PostFeedsRequest) parse(p *oas.Parser) {
 	p.Body(&r.Body, oas.Bytes)
-	p.Validate(oas.InBody, func() error {
+	p.Validate(oas.InBody, &r.Body, func() error {
 		return validation.Validate(&r.Body)
 	})
 }
@@ -240,7 +240,7 @@ type PostGradesRequest struct {
 
 func (r *PostGradesRequest) parse(p *oas.Parser) {
 	p.Body(&r.Body, oas.Bytes)
-	p.Validate(oas.InBody, r.Body.Check)
+	p.Validate(oas.InBody, &r.Body, r.Body.Check)
 }
 
 type opPutLabels struct{}
@@ -277,7 +277,7 @@ type PostManifestsRequest struct {
 
 func (r *PostManifestsRequest) parse(p *oas.Parser) {
 	p.Body(&r.Body, oas.XML)
-	p.Validate(oas.InBody, r.Body.Validate)
+	p.Validate(oas.InBody, &r.Body, r.Body.Validate)
 }
 
 type opPostNotes struct{}
@@ -296,7 +296,7 @@ type PostNotesRequest struct {
 
 func (r *PostNotesRequest) parse(p *oas.Parser) {
 	p.Body(&r.Body, oas.Bytes)
-	p.Validate(oas.InBody, func() error {
+	p.Validate(oas.InBody, &r.Body, func() error {
 		return validation.Validate(r.Body, validation.RuneLength(0, 5))
 	})
 }
@@ -317,7 +317,7 @@ type PostProblemsRequest struct {
 
 func (r *PostProblemsRequest) parse(p *oas.Parser) {
 	p.Body(&r.Body, oas.JSON)
-	p.Validate(oas.InBody, r.Body.Validate)
+	p.Validate(oas.InBody, &r.Body, r.Body.Validate)
 }
 
 type opGetReports struct{}
@@ -364,7 +364,7 @@ type PostRoutesRequest struct {
 
 func (r *PostRoutesRequest) parse(p *oas.Parser) {
 	p.Body(&r.Body, oas.JSON)
-	p.Validate(oas.InBody, r.Body.Validate)
+	p.Validate(oas.InBody, &r.Body, r.Body.Validate)
 }
 
 type opPutRoutes struct{}

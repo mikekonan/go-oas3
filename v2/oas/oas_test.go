@@ -113,15 +113,15 @@ func (h rateHeaders) Apply(dst http.Header) {
 
 func (r *putRequest) parse(p *oas.Parser) {
 	p.Header("x-id", &r.Header.ID, oas.Str, oas.Required, oas.Match(reHex))
-	p.Validate(oas.InHeader, r.Header.Validate)
+	p.Validate(oas.InHeader, &r.Header, r.Header.Validate)
 	p.Path("name", &r.Path.Name, oas.Str, oas.Required)
-	p.Validate(oas.InPath, r.Path.Validate)
+	p.Validate(oas.InPath, &r.Path, r.Path.Validate)
 	p.Query("status", &r.Query.Status, oas.Enum, oas.Optional)
 	p.Query("limit", &r.Query.Limit, oas.Lax(toInt))
 	p.Query("tag", &r.Query.Tag, oas.Str, oas.Match(reHex))
-	p.Validate(oas.InQuery, r.Query.Validate)
+	p.Validate(oas.InQuery, &r.Query, r.Query.Validate)
 	p.Body(&r.Body, oas.JSON)
-	p.Validate(oas.InBody, r.Body.Validate)
+	p.Validate(oas.InBody, &r.Body, r.Body.Validate)
 }
 
 func (s stdRouter) Method(method string, pattern string, h http.Handler) {
@@ -575,7 +575,7 @@ func TestRequestBody(t *testing.T) {
 			}
 			parse := func(r *putRequest, p *oas.Parser) {
 				p.Body(&r.Body, oas.JSON)
-				p.Validate(oas.InBody, r.Body.Validate)
+				p.Validate(oas.InBody, &r.Body, r.Body.Validate)
 			}
 			var got error
 			oas.Handle(m, op, parse, func(_ context.Context, req putRequest) putResponse {

@@ -325,11 +325,11 @@ type PostCallbacksCallbackTypeRequest struct {
 
 func (r *PostCallbacksCallbackTypeRequest) parse(p *oas.Parser) {
 	p.Path("callbackType", &r.Path.CallbackType, oas.Str, oas.Required)
-	p.Validate(oas.InPath, r.Path.Validate)
+	p.Validate(oas.InPath, &r.Path, r.Path.Validate)
 	p.Query("hasSmth", &r.Query.HasSmth, func(raw string) (bool, error) {
 		return strconv.ParseBool(raw)
 	}, oas.Optional)
-	p.Validate(oas.InQuery, r.Query.Validate)
+	p.Validate(oas.InQuery, &r.Query, r.Query.Validate)
 	p.Body(&r.Body, oas.Bytes)
 }
 
@@ -407,9 +407,9 @@ type PostTransactionRequest struct {
 func (r *PostTransactionRequest) parse(p *oas.Parser) {
 	p.Header("x-signature", &r.Header.XSignature, oas.Str)
 	p.Header("x-fingerprint", &r.Header.XFingerprint, oas.Str, oas.Required, oas.Match(oas.Regexp("[0-9a-fA-F]+")))
-	p.Validate(oas.InHeader, r.Header.Validate)
+	p.Validate(oas.InHeader, &r.Header, r.Header.Validate)
 	p.Body(&r.Body, oas.JSON)
-	p.Validate(oas.InBody, r.Body.Validate)
+	p.Validate(oas.InBody, &r.Body, r.Body.Validate)
 }
 
 type opPutTransaction struct{}
@@ -450,7 +450,7 @@ type PutTransactionRequest struct {
 func (r *PutTransactionRequest) parse(p *oas.Parser) {
 	p.Header("x-signature", &r.Header.XSignature, oas.Str)
 	p.Header("x-fingerprint", &r.Header.XFingerprint, oas.Str, oas.Required, oas.Match(oas.Regexp("[0-9a-fA-F]+")))
-	p.Validate(oas.InHeader, r.Header.Validate)
+	p.Validate(oas.InHeader, &r.Header, r.Header.Validate)
 	p.Body(&r.Body, oas.JSON)
 }
 
@@ -527,12 +527,12 @@ type DeleteTransactionsUUIDRequest struct {
 func (r *DeleteTransactionsUUIDRequest) parse(p *oas.Parser) {
 	p.Header("x-signature", &r.Header.XSignature, oas.Str)
 	p.Header("x-fingerprint", &r.Header.XFingerprint, oas.Str, oas.Required, oas.Match(oas.Regexp("[0-9a-fA-F]+")))
-	p.Validate(oas.InHeader, r.Header.Validate)
+	p.Validate(oas.InHeader, &r.Header, r.Header.Validate)
 	p.Path("uuid", &r.Path.UUID, oas.Str, oas.Required)
-	p.Validate(oas.InPath, r.Path.Validate)
+	p.Validate(oas.InPath, &r.Path, r.Path.Validate)
 	p.Query("regexParam", &r.Query.RegexParam, oas.Str, oas.Required, oas.Match(oas.Regexp("^[.?\\d]+$")))
 	p.Query("timeParam", &r.Query.TimeParam, func(raw string) (time.Time, error) {
 		return cast.ToTimeE(raw)
 	}, oas.Optional)
-	p.Validate(oas.InQuery, r.Query.Validate)
+	p.Validate(oas.InQuery, &r.Query, r.Query.Validate)
 }

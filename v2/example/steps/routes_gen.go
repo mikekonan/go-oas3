@@ -375,7 +375,7 @@ type GetBooksIDRequest struct {
 
 func (r *GetBooksIDRequest) parse(p *oas.Parser) {
 	p.Path("id", &r.Path.ID, oas.Int)
-	p.Validate(oas.InPath, r.Path.Validate)
+	p.Validate(oas.InPath, &r.Path, r.Path.Validate)
 }
 
 type opGetHealth struct{}
@@ -441,9 +441,9 @@ type PostLoansRequest struct {
 
 func (r *PostLoansRequest) parse(p *oas.Parser) {
 	p.Header("Idempotency-Key", &r.Header.IdempotencyKey, oas.Str)
-	p.Validate(oas.InHeader, r.Header.Validate)
+	p.Validate(oas.InHeader, &r.Header, r.Header.Validate)
 	p.Body(&r.Body, oas.JSON)
-	p.Validate(oas.InBody, r.Body.Validate)
+	p.Validate(oas.InBody, &r.Body, r.Body.Validate)
 }
 
 type opPostRenewals struct{}
@@ -487,9 +487,9 @@ type PostRenewalsRequest struct {
 
 func (r *PostRenewalsRequest) parse(p *oas.Parser) {
 	p.Header("Idempotency-Key", &r.Header.IdempotencyKey, oas.Str)
-	p.Validate(oas.InHeader, r.Header.Validate)
+	p.Validate(oas.InHeader, &r.Header, r.Header.Validate)
 	p.Body(&r.Body, oas.JSON)
-	p.Validate(oas.InBody, r.Body.Validate)
+	p.Validate(oas.InBody, &r.Body, r.Body.Validate)
 }
 
 type opPutShelvesShelf struct{}
@@ -558,7 +558,7 @@ type PutShelvesShelfRequest struct {
 
 func (r *PutShelvesShelfRequest) parse(p *oas.Parser) {
 	p.Path("shelf", &r.Path.Shelf, oas.Str, oas.Required)
-	p.Validate(oas.InPath, r.Path.Validate)
+	p.Validate(oas.InPath, &r.Path, r.Path.Validate)
 	p.QueryAll("labels", &r.Query.Labels, oas.Str, oas.Optional)
-	p.Validate(oas.InQuery, r.Query.Validate)
+	p.Validate(oas.InQuery, &r.Query, r.Query.Validate)
 }
