@@ -1,0 +1,19 @@
+# category: idempotency
+# want: POST /things: x-go-idempotency: Things is also a step of the operation
+openapi: 3.0.0
+info:
+  title: genfail
+  version: 1.0.0
+  x-audience: company-internal
+paths:
+  /things:
+    post:
+      x-go-steps: [Things]
+      x-go-idempotency: Things
+      responses:
+        "201":
+          description: made
+        "409":
+          description: busy
+        "422":
+          description: mismatch

@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -30,12 +32,26 @@ var byErr = oas.ClassifierFunc(func(err error) oas.Class {
 
 // tokens is the guard of Token.
 var tokens = oas.GuardFunc[TokenInput, Reader](func(_ context.Context, _ TokenInput, cred oas.Credential) (Reader, error) {
-	if cred.Value != "t-alice" {
+	name, ok := strings.CutPrefix(cred.Value, "t-")
+	if !ok || name == "eve" {
 		return Reader{}, errUnknown
 	}
 
-	return Reader{Name: "alice"}, nil
+	return Reader{Name: name}, nil
 })
+
+// loans is the idempotency group Loans: a reader names a request with the
+// Idempotency-Key header.
+func loans(store *memStore) oas.Idempotency[LoansStepInput] {
+	return oas.Idempotency[LoansStepInput]{
+		Key: func(_ context.Context, in LoansStepInput) (oas.IdempotencyKey, error) {
+			who, _ := in.SecurityToken()
+
+			return oas.IdempotencyKey{Scope: who.Name, Key: in.GetIdempotencyKey()}, nil
+		},
+		Store: store,
+	}
+}
 
 type (
 	// Reader is who a Token belongs to: the x-go-type of the scheme.
@@ -69,7 +85,16 @@ type (
 		header http.Header
 		body   []byte
 	}
+	// memStore keeps responses in memory. Put fails for the key "k-full".
+	memStore struct {
+		mu   sync.Mutex
+		held map[oas.IdempotencyKey]bool
+		kept map[oas.IdempotencyKey]oas.Kept
+	}
 	booksService struct {
+		calls *atomic.Int32
+	}
+	loansService struct {
 		calls *atomic.Int32
 	}
 	healthService  struct{}
@@ -150,6 +175,56 @@ func (c *cache) Finish(_ context.Context, key string, out *oas.Outgoing) error {
 	c.mu.Unlock()
 
 	return out.Set("x-cache", "miss")
+}
+
+func (s *memStore) Lock(_ context.Context, key oas.IdempotencyKey) (func(context.Context) error, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.held[key] {
+		return nil, false, nil
+	}
+
+	s.held[key] = true
+
+	return func(context.Context) error {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		delete(s.held, key)
+
+		return nil
+	}, true, nil
+}
+
+func (s *memStore) Get(_ context.Context, key oas.IdempotencyKey) (oas.Kept, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	k, ok := s.kept[key]
+
+	return k, ok, nil
+}
+
+func (s *memStore) Put(_ context.Context, key oas.IdempotencyKey, k oas.Kept) error {
+	if key.Key == "k-full" {
+		return errors.New("store is full")
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.kept[key] = k
+
+	return nil
+}
+
+// PostLoans lends the book under a new loan id, so a replay shows whether
+// the handler ran again.
+func (l loansService) PostLoans(_ context.Context, req PostLoansRequest) PostLoansResponse {
+	id := int(l.calls.Add(1))
+
+	return PostLoans201.Headers(PostLoans201Headers{XLoan: strconv.Itoa(id)}).Body(Loan{Book: req.Body.Book, ID: id})
+}
+
+func (l loansService) PostRenewals(_ context.Context, req PostRenewalsRequest) PostRenewalsResponse {
+	return PostRenewals200.Body(Loan{Book: req.Body.Book, ID: int(l.calls.Add(1))})
 }
 
 func (b booksService) GetBooksID(_ context.Context, req GetBooksIDRequest) GetBooksIDResponse {

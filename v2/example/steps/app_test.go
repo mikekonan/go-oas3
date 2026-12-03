@@ -20,6 +20,8 @@ type (
 		j      *journal
 		hold   *hold
 		calls  *atomic.Int32
+		lent   *atomic.Int32
+		store  *memStore
 		obs    *observed
 	}
 	observed struct {
@@ -40,7 +42,11 @@ type (
 
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
-	f := &fixture{j: &journal{}, calls: &atomic.Int32{}, obs: &observed{}}
+	f := &fixture{j: &journal{}, calls: &atomic.Int32{}, lent: &atomic.Int32{}, obs: &observed{}}
+	f.store = &memStore{
+		held: map[oas.IdempotencyKey]bool{{Scope: "alice", Key: "k-busy"}: true},
+		kept: map[oas.IdempotencyKey]oas.Kept{},
+	}
 	f.hold = &hold{j: f.j, held: map[string]bool{"shelves/busy": true}}
 	c := &cache{seen: map[string]entry{
 		"book-8":  {status: http.StatusCreated, body: []byte(`{}`)},
@@ -50,8 +56,9 @@ func newFixture(t *testing.T) *fixture {
 	router := chi.NewRouter()
 	err := Mount(router, Services{
 		SecuritySchemas: SecuritySchemas{Token: tokens},
-		Steps:           Steps{Trail: trail{j: f.j}, Hold: f.hold, Cache: c},
+		Steps:           Steps{Trail: trail{j: f.j}, Hold: f.hold, Cache: c, Loans: loans(f.store)},
 		Books:           booksService{calls: f.calls},
+		Loans:           loansService{calls: f.lent},
 		Health:          healthService{},
 		Shelves:         shelvesService{},
 	}, failures{}, oas.Classify(byErr), oas.Observe(f.obs))
@@ -223,10 +230,76 @@ func TestStepsRequired(t *testing.T) {
 		SecuritySchemas: SecuritySchemas{Token: tokens},
 		Steps:           Steps{Trail: trail{j: &journal{}}},
 		Books:           booksService{calls: &atomic.Int32{}},
+		Loans:           loansService{calls: &atomic.Int32{}},
 		Health:          healthService{},
 		Shelves:         shelvesService{},
 	}, failures{})
-	if err == nil || !strings.Contains(err.Error(), "Steps.Hold") || !strings.Contains(err.Error(), "Steps.Cache") {
+	if err == nil || !strings.Contains(err.Error(), "Steps.Hold") || !strings.Contains(err.Error(), "Steps.Cache") ||
+		!strings.Contains(err.Error(), "Steps.Loans.Key") || !strings.Contains(err.Error(), "Steps.Loans.Store") {
 		t.Fatalf("mount: %v", err)
+	}
+}
+
+// TestIdempotency: the group Loans keeps the response of the handler for a
+// reader and a key. The same request gets it again without the handler; the
+// same key with another body, or on another operation, gets the mismatch
+// status; a key that another request holds gets the busy status. Each
+// operation picks its statuses in the spec.
+func TestIdempotency(t *testing.T) {
+	f := newFixture(t)
+	for _, sc := range []struct {
+		name   string
+		path   string
+		token  string
+		key    string
+		body   string
+		status int
+		want   string
+		loan   string
+		lent   int32
+		failed string
+	}{
+		{"first", "/loans", "t-alice", "k1", `{"book":1}`, 201, `{"book":1,"id":1}`, "1", 1, ""},
+		{"replay", "/loans", "t-alice", "k1", `{"book":1}`, 201, `{"book":1,"id":1}`, "1", 1, ""},
+		{"another body", "/loans", "t-alice", "k1", `{"book":2}`, 422, `{"error":"the idempotency key was used for another request"}`, "", 1, ""},
+		{"another reader", "/loans", "t-bob", "k1", `{"book":1}`, 201, `{"book":1,"id":2}`, "2", 2, ""},
+		{"busy", "/loans", "t-alice", "k-busy", `{"book":1}`, 409, `{"error":"a request with this idempotency key is in progress"}`, "", 2, ""},
+		{"no key", "/loans", "t-alice", "", `{"book":1}`, 201, `{"book":1,"id":3}`, "3", 3, ""},
+		{"no key again", "/loans", "t-alice", "", `{"book":1}`, 201, `{"book":1,"id":4}`, "4", 4, ""},
+		{"store fails: response stays", "/loans", "t-alice", "k-full", `{"book":1}`, 201, `{"book":1,"id":5}`, "5", 5, "Loans"},
+		{"nothing was kept", "/loans", "t-alice", "k-full", `{"book":1}`, 201, `{"book":1,"id":6}`, "6", 6, "Loans"},
+		{"key of another operation", "/renewals", "t-alice", "k1", `{"book":1}`, 400, `{"error":"the idempotency key was used for another request"}`, "", 6, ""},
+		{"busy status of the operation", "/renewals", "t-alice", "k-busy", `{"book":1}`, 429, `{"error":"a request with this idempotency key is in progress"}`, "", 6, ""},
+	} {
+		f.obs.events = nil
+		req := httptest.NewRequest(http.MethodPost, sc.path, strings.NewReader(sc.body))
+		req.Header.Set("Authorization", "Bearer "+sc.token)
+		req.Header.Set("Content-Type", "application/json")
+		if sc.key != "" {
+			req.Header.Set("Idempotency-Key", sc.key)
+		}
+
+		rec := httptest.NewRecorder()
+		f.router.ServeHTTP(rec, req)
+		body := strings.TrimSpace(rec.Body.String())
+		if rec.Code != sc.status || body != sc.want || rec.Header().Get("X-Loan") != sc.loan {
+			t.Fatalf("%s: got %d %s x-loan %q, want %d %s %q", sc.name, rec.Code, body, rec.Header().Get("X-Loan"), sc.status, sc.want, sc.loan)
+		}
+
+		if rec.Header().Get("Content-Type") != "application/json" {
+			t.Fatalf("%s: content type %q", sc.name, rec.Header().Get("Content-Type"))
+		}
+
+		if got := f.lent.Load(); got != sc.lent {
+			t.Fatalf("%s: handler ran %d times, want %d", sc.name, got, sc.lent)
+		}
+
+		if got := f.obs.stepFailed(); got != sc.failed {
+			t.Fatalf("%s: step failed %q, want %q", sc.name, got, sc.failed)
+		}
+
+		if len(f.store.held) != 1 {
+			t.Fatalf("%s: held %v: a key was not let go", sc.name, f.store.held)
+		}
 	}
 }

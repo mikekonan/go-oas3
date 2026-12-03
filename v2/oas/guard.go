@@ -57,6 +57,7 @@ type Outgoing struct {
 
 	header   http.Header
 	declared http.Header
+	ct       string
 }
 
 // Route is an operation that Handle registered. Its methods bind the guards
@@ -298,7 +299,7 @@ func (c *call) finished(w http.ResponseWriter, x reply, body []byte) bool {
 		}
 	}
 
-	out := &Outgoing{Status: x.status, Body: body, header: w.Header(), declared: declared}
+	out := &Outgoing{Status: x.status, Body: body, header: w.Header(), declared: declared, ct: x.ct}
 	for len(c.finish) > 0 {
 		if err := c.finishLast(out); err != nil {
 			h := w.Header()
@@ -316,13 +317,18 @@ func (c *call) finished(w http.ResponseWriter, x reply, body []byte) bool {
 	return true
 }
 
-// finishLast runs the last finisher kept and drops it.
+// finishLast runs the last finisher kept and drops it. An error that only
+// reports goes to the observer and leaves the response as it is.
 func (c *call) finishLast(out *Outgoing) error {
 	p := c.finish[len(c.finish)-1]
 	c.finish = c.finish[:len(c.finish)-1]
 	err := p.finish(c.ctx, out)
 	if err != nil && p.step != "" {
 		c.emit(Event{Kind: EventStepFailed, Field: p.step, Err: err})
+	}
+
+	if _, ok := errors.AsType[*report](err); ok {
+		return nil
 	}
 
 	return err

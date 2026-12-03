@@ -1,6 +1,6 @@
 # flags: -compat
 # category: steps
-# want: x-go-steps needs typed security: generate without -compat
+# want: x-go-steps and x-go-idempotency need typed security: generate without -compat
 openapi: 3.0.0
 info:
   title: genfail

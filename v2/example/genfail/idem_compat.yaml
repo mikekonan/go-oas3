@@ -1,0 +1,19 @@
+# flags: -compat
+# category: idempotency
+# want: x-go-steps and x-go-idempotency need typed security: generate without -compat
+openapi: 3.0.0
+info:
+  title: genfail
+  version: 1.0.0
+  x-audience: company-internal
+paths:
+  /things:
+    post:
+      x-go-idempotency: Things
+      responses:
+        "201":
+          description: made
+        "409":
+          description: busy
+        "422":
+          description: mismatch

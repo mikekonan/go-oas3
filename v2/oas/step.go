@@ -163,9 +163,14 @@ func (r *Route[P]) stepsAt(c *call, w http.ResponseWriter, req P, at Point) bool
 			continue
 		}
 
-		var a *answer
-		if errors.As(err, &a) {
+		if a, ok := errors.AsType[*answer](err); ok {
 			c.respond(w, c.answered(s.name, *a))
+
+			return false
+		}
+
+		if f, ok := errors.AsType[*failWith](err); ok {
+			c.respond(w, failed(Failure{Status: f.status, Class: classOf(f.status), Err: f.err}))
 
 			return false
 		}

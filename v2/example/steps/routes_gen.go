@@ -17,6 +17,7 @@ type Services struct {
 	Steps           Steps
 	Books           BooksService
 	Health          HealthService
+	Loans           LoansService
 	Shelves         ShelvesService
 }
 
@@ -30,6 +31,7 @@ func Mount(r oas.Router, s Services, f Failures, opts ...oas.Option) error {
 	requireSteps(m, s.Steps)
 	mountBooks(m, s.Books, f, s.SecuritySchemas, s.Steps)
 	mountHealth(m, s.Health, f, s.Steps)
+	mountLoans(m, s.Loans, f, s.SecuritySchemas, s.Steps)
 	mountShelves(m, s.Shelves, f, s.SecuritySchemas, s.Steps)
 
 	return m.Done()
@@ -43,11 +45,13 @@ type Failures interface {
 	Problem(ctx context.Context, op oas.Operation, f oas.Failure) Problem
 }
 
-// Steps has the code of each step of x-go-steps. A step is written once and
-// runs on every operation that lists it.
+// Steps has the code of each step of x-go-steps and of each group of
+// x-go-idempotency. It is written once and runs on every operation that
+// lists it.
 type Steps struct {
 	Cache oas.Step[CacheStepInput, string]
 	Hold  oas.Step[HoldStepInput, string]
+	Loans oas.Idempotency[LoansStepInput]
 	Trail oas.Step[TrailStepInput, struct{}]
 }
 
@@ -68,6 +72,15 @@ type HoldStepInput interface {
 	SecurityToken() (Reader, bool)
 }
 
+// LoansStepInput is what every operation with the idempotency group Loans gives it:
+// the parameters they all have and what their guards learned.
+// A step that needs more does not compile.
+type LoansStepInput interface {
+	oas.Input
+	GetIdempotencyKey() string
+	SecurityToken() (Reader, bool)
+}
+
 // TrailStepInput is what every operation with the step Trail gives it:
 // the parameters they all have and what their guards learned.
 // A step that needs more does not compile.
@@ -78,6 +91,8 @@ type TrailStepInput interface {
 func requireSteps(m *oas.Mux, s Steps) {
 	m.Require("Steps.Cache", s.Cache != nil)
 	m.Require("Steps.Hold", s.Hold != nil)
+	m.Require("Steps.Loans.Key", s.Loans.Key != nil)
+	m.Require("Steps.Loans.Store", s.Loans.Store != nil)
 	m.Require("Steps.Trail", s.Trail != nil)
 }
 
@@ -180,6 +195,72 @@ func mountHealth(m *oas.Mux, s HealthService, e Failures, st Steps) {
 			return r, nil
 		}).
 		Answers(oas.Status(204))
+}
+
+type LoansService interface {
+	PostLoans(ctx context.Context, req PostLoansRequest) PostLoansResponse
+	PostRenewals(ctx context.Context, req PostRenewalsRequest) PostRenewalsResponse
+}
+
+// LoansHandler mounts the operations of Loans on r and returns r. It serves as v1
+// did: bad requests reach the service, and Fail answers without a body. It
+// panics when a service, a security scheme or Transforms is missing. New code
+// uses Mount.
+func LoansHandler(impl LoansService, r chi.Router, hooks *oas.Hooks, securitySchemas SecuritySchemas, steps Steps) http.Handler {
+	m := oas.NewMux(r, chi.URLParam, nil, oas.PassBadRequests(), oas.Observe(hooks))
+	mountSecurity(m, securitySchemas)
+	requireSteps(m, steps)
+	mountLoans(m, impl, nil, securitySchemas, steps)
+	if err := m.Done(); err != nil {
+		panic(err)
+	}
+
+	return r
+}
+
+func mountLoans(m *oas.Mux, s LoansService, e Failures, g SecuritySchemas, st Steps) {
+	if !m.Require("Loans", s != nil) {
+		return
+	}
+
+	oas.Handle(m, oas.Operation{
+		Audience:    oas.CompanyInternal,
+		ContentType: "application/json",
+		Method:      "POST",
+		Name:        "PostLoans",
+		Pattern:     "/loans",
+		Security:    [][]oas.SecurityScheme{{SecuritySchemeToken}},
+		Tags:        []string{"loans"},
+	}, (*PostLoansRequest).parse, s.PostLoans, oas.Fails(409).Body("application/json", e, Failures.Problem), oas.Fails(422).Body("application/json", e, Failures.Problem)).
+		Secure(SecuritySchemeToken, g.Token, func(r *PostLoansRequest) (TokenInput, *Reader) {
+			return r, &r.Security.Token
+		}).
+		Step("Trail", oas.AfterSecurity, nil, st.Trail, func(r *PostLoansRequest) (TrailStepInput, *struct{}) {
+			return r, nil
+		}).
+		Idempotent("Loans", st.Loans, 409, 422, func(r *PostLoansRequest) LoansStepInput {
+			return r
+		}).
+		Answers(oas.Status(201, "application/json").Headers("x-loan"), oas.Status(409, "application/json"), oas.Status(422, "application/json"))
+	oas.Handle(m, oas.Operation{
+		Audience:    oas.CompanyInternal,
+		ContentType: "application/json",
+		Method:      "POST",
+		Name:        "PostRenewals",
+		Pattern:     "/renewals",
+		Security:    [][]oas.SecurityScheme{{SecuritySchemeToken}},
+		Tags:        []string{"loans"},
+	}, (*PostRenewalsRequest).parse, s.PostRenewals, oas.Fails(400).Body("application/json", e, Failures.Problem), oas.Fails(429).Body("application/json", e, Failures.Problem)).
+		Secure(SecuritySchemeToken, g.Token, func(r *PostRenewalsRequest) (TokenInput, *Reader) {
+			return r, &r.Security.Token
+		}).
+		Step("Trail", oas.AfterSecurity, nil, st.Trail, func(r *PostRenewalsRequest) (TrailStepInput, *struct{}) {
+			return r, nil
+		}).
+		Idempotent("Loans", st.Loans, 429, 400, func(r *PostRenewalsRequest) LoansStepInput {
+			return r
+		}).
+		Answers(oas.Status(200, "application/json"), oas.Status(400, "application/json"), oas.Status(429, "application/json"))
 }
 
 type ShelvesService interface {
@@ -290,6 +371,106 @@ type GetHealthRequest struct {
 }
 
 func (r *GetHealthRequest) parse(p *oas.Parser) {}
+
+type opPostLoans struct{}
+
+type PostLoansResponse = oas.Response[opPostLoans]
+
+var (
+	PostLoans201 = oas.Reply[oas.Headers[PostLoans201Headers, oas.Content[opPostLoans, Loan]]](201, "application/json")
+	PostLoans409 = oas.Reply[oas.Content[opPostLoans, Problem]](409, "application/json")
+	PostLoans422 = oas.Reply[oas.Content[opPostLoans, Problem]](422, "application/json")
+)
+
+type PostLoans201Headers struct {
+	XLoan string
+}
+
+func (h PostLoans201Headers) Apply(dst http.Header) {
+	dst.Set("x-loan", cast.ToString(h.XLoan))
+}
+
+func (r *PostLoansRequest) GetIdempotencyKey() string {
+	return r.Header.IdempotencyKey
+}
+
+func (r *PostLoansRequest) SecurityToken() (Reader, bool) {
+	return r.Security.Token, true
+}
+
+type PostLoansRequestHeader struct {
+	IdempotencyKey string `json:"idempotency-Key"`
+}
+
+func (header PostLoansRequestHeader) GetIdempotencyKey() string {
+	return header.IdempotencyKey
+}
+
+func (header PostLoansRequestHeader) Validate() error {
+	return nil
+}
+
+type PostLoansRequest struct {
+	oas.Request[opPostLoans]
+	Body     Loan
+	Security struct {
+		Token Reader
+	}
+	Header PostLoansRequestHeader
+}
+
+func (r *PostLoansRequest) parse(p *oas.Parser) {
+	p.Header("Idempotency-Key", &r.Header.IdempotencyKey, oas.Str)
+	p.Validate(oas.InHeader, r.Header.Validate)
+	p.Body(&r.Body, oas.JSON)
+	p.Validate(oas.InBody, r.Body.Validate)
+}
+
+type opPostRenewals struct{}
+
+type PostRenewalsResponse = oas.Response[opPostRenewals]
+
+var (
+	PostRenewals200 = oas.Reply[oas.Content[opPostRenewals, Loan]](200, "application/json")
+	PostRenewals400 = oas.Reply[oas.Content[opPostRenewals, Problem]](400, "application/json")
+	PostRenewals429 = oas.Reply[oas.Content[opPostRenewals, Problem]](429, "application/json")
+)
+
+func (r *PostRenewalsRequest) GetIdempotencyKey() string {
+	return r.Header.IdempotencyKey
+}
+
+func (r *PostRenewalsRequest) SecurityToken() (Reader, bool) {
+	return r.Security.Token, true
+}
+
+type PostRenewalsRequestHeader struct {
+	IdempotencyKey string `json:"idempotency-Key"`
+}
+
+func (header PostRenewalsRequestHeader) GetIdempotencyKey() string {
+	return header.IdempotencyKey
+}
+
+func (header PostRenewalsRequestHeader) Validate() error {
+	return nil
+}
+
+type PostRenewalsRequest struct {
+	oas.Request[opPostRenewals]
+	Body     Loan
+	Security struct {
+		Token Reader
+	}
+	Header PostRenewalsRequestHeader
+}
+
+func (r *PostRenewalsRequest) parse(p *oas.Parser) {
+	p.Header("Idempotency-Key", &r.Header.IdempotencyKey, oas.Str)
+	p.Validate(oas.InHeader, r.Header.Validate)
+	p.Body(&r.Body, oas.JSON)
+	p.Validate(oas.InBody, r.Body.Validate)
+}
 
 type opPutShelvesShelf struct{}
 

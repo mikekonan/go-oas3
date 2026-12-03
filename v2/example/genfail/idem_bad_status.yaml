@@ -1,0 +1,18 @@
+# category: idempotency
+# want: POST /things: x-go-idempotency: Things: busy 200 and mismatch 422 must be statuses from 400 to 599
+openapi: 3.0.0
+info:
+  title: genfail
+  version: 1.0.0
+  x-audience: company-internal
+paths:
+  /things:
+    post:
+      x-go-idempotency: {name: Things, busy: 200}
+      responses:
+        "201":
+          description: made
+        "409":
+          description: busy
+        "422":
+          description: mismatch

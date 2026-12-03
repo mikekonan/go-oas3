@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"go/token"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/dave/jennifer/jen"
@@ -14,6 +15,7 @@ import (
 
 const (
 	goSteps        = "x-go-steps"
+	goIdempotency  = "x-go-idempotency"
 	beforeSecurity = "beforeSecurity"
 	afterSecurity  = "afterSecurity"
 )
@@ -28,12 +30,22 @@ type stepDecl struct {
 	// schemes are the security schemes that every operation under an
 	// afterSecurity step has; the step reads what their guards learned.
 	schemes []string
+	// idem is true for a group of x-go-idempotency.
+	idem bool
 }
 
 // stepUse is a step in the list of an operation, with its arguments.
 type stepUse struct {
 	name string
 	args []string
+	idem *idemUse
+}
+
+// idemUse is the x-go-idempotency of an operation: the statuses of a busy
+// key and of a key used for another request.
+type idemUse struct {
+	busy     int
+	mismatch int
 }
 
 // stepDecls reads components.x-go-steps: name to {at, x-go-type}.
@@ -109,7 +121,65 @@ func stepsOf(swagger *openapi3.T, op *openapi3.Operation) ([]stepUse, error) {
 		out = append(out, u)
 	}
 
-	return out, nil
+	idem, err := idemOf(op)
+	if err != nil || idem == nil {
+		return out, err
+	}
+
+	if slices.ContainsFunc(out, func(prev stepUse) bool { return prev.name == idem.name }) {
+		return nil, fmt.Errorf("x-go-idempotency: %s is also a step of the operation", idem.name)
+	}
+
+	// The group runs last, right before the handler, so the response it
+	// keeps is the one of the handler.
+	return append(out, *idem), nil
+}
+
+// idemOf reads the x-go-idempotency of an operation: a group name, or
+// {name, busy, mismatch}. The statuses default to the IETF
+// Idempotency-Key draft: 409 and 422.
+func idemOf(op *openapi3.Operation) (*stepUse, error) {
+	v, ok := op.Extensions[goIdempotency]
+	if !ok {
+		return nil, nil
+	}
+
+	cfg := struct {
+		Name     string `json:"name"`
+		Busy     int    `json:"busy"`
+		Mismatch int    `json:"mismatch"`
+	}{Busy: 409, Mismatch: 422}
+	if err := decodeStrict(v, &cfg.Name); err != nil {
+		if err := decodeStrict(v, &cfg); err != nil {
+			return nil, fmt.Errorf("x-go-idempotency is a group name or {name, busy, mismatch}: %w", err)
+		}
+	}
+
+	switch {
+	case !token.IsIdentifier(cfg.Name) || !token.IsExported(cfg.Name):
+		return nil, fmt.Errorf("x-go-idempotency: group name %q is not an exported Go name", cfg.Name)
+	case cfg.Busy < 400 || cfg.Busy > 599, cfg.Mismatch < 400 || cfg.Mismatch > 599:
+		return nil, fmt.Errorf("x-go-idempotency: %s: busy %d and mismatch %d must be statuses from 400 to 599", cfg.Name, cfg.Busy, cfg.Mismatch)
+	}
+
+	return &stepUse{name: cfg.Name, idem: &idemUse{busy: cfg.Busy, mismatch: cfg.Mismatch}}, nil
+}
+
+// idemRules checks that the operation declares the statuses of its group,
+// itself or through "default", and that the group is not a step.
+func idemRules(o operation, u stepUse, decls map[string]*stepDecl) []error {
+	var errs []error
+	if _, ok := decls[u.name]; ok {
+		errs = append(errs, fmt.Errorf("%s %s: x-go-idempotency: %s is also a step of components.x-go-steps", o.method, o.path, u.name))
+	}
+
+	for _, status := range []int{u.idem.busy, u.idem.mismatch} {
+		if o.op.Responses.Value(strconv.Itoa(status)) == nil && o.op.Responses.Default() == nil {
+			errs = append(errs, fmt.Errorf("%s %s: x-go-idempotency: %s answers with %d, and the operation declares neither %d nor default", o.method, o.path, u.name, status, status))
+		}
+	}
+
+	return errs
 }
 
 // stepList reads one x-go-steps list. An entry is a name, or a map of one
@@ -177,6 +247,12 @@ func (generator *Generator) stepRules(swagger *openapi3.T, ops []operation) []er
 
 		used = used || len(uses) > 0
 		for _, u := range uses {
+			if u.idem != nil {
+				errs = append(errs, idemRules(o, u, decls)...)
+
+				continue
+			}
+
 			if _, ok := decls[u.name]; !ok {
 				errs = append(errs, fmt.Errorf("%s %s: x-go-steps: step %s is not declared in components.x-go-steps", o.method, o.path, u.name))
 			}
@@ -184,7 +260,7 @@ func (generator *Generator) stepRules(swagger *openapi3.T, ops []operation) []er
 	}
 
 	if used && !generator.typed() {
-		errs = append(errs, errors.New("x-go-steps needs typed security: generate without -compat"))
+		errs = append(errs, errors.New("x-go-steps and x-go-idempotency need typed security: generate without -compat"))
 	}
 
 	return errs
@@ -204,6 +280,10 @@ func (generator *Generator) usedSteps(swagger *openapi3.T, ops []operation) map[
 	out := map[string]*stepDecl{}
 	for name, list := range under {
 		d := decls[name]
+		if d == nil {
+			d = &stepDecl{name: name, at: afterSecurity, idem: true}
+		}
+
 		d.shared = generator.sharedParams(list)
 		if d.at == afterSecurity {
 			d.schemes = list[0].schemes()
@@ -226,15 +306,25 @@ func (generator *Generator) stepsCode() jen.Code {
 		d := generator.steps[name]
 		input := name + "StepInput"
 		generator.declare(input, "input of step "+name)
-		fields = append(fields, jen.Id(name).Qual(oasPkg, "Step").Types(jen.Id(input), d.resultType()))
 		types = append(types, generator.stepInput(input, d))
+		if d.idem {
+			fields = append(fields, jen.Id(name).Qual(oasPkg, "Idempotency").Types(jen.Id(input)))
+			for _, f := range []string{"Key", "Store"} {
+				requires = append(requires, jen.Id("m").Dot("Require").Call(jen.Lit("Steps."+name+"."+f), jen.Id("s").Dot(name).Dot(f).Op("!=").Nil()))
+			}
+
+			continue
+		}
+
+		fields = append(fields, jen.Id(name).Qual(oasPkg, "Step").Types(jen.Id(input), d.resultType()))
 		requires = append(requires, jen.Id("m").Dot("Require").Call(jen.Lit("Steps."+name), jen.Id("s").Dot(name).Op("!=").Nil()))
 	}
 
 	generator.declare("Steps", "x-go-steps")
 
-	return jen.Comment("Steps has the code of each step of x-go-steps. A step is written once and").Line().
-		Comment("runs on every operation that lists it.").Line().
+	return jen.Comment("Steps has the code of each step of x-go-steps and of each group of").Line().
+		Comment("x-go-idempotency. It is written once and runs on every operation that").Line().
+		Comment("lists it.").Line().
 		Type().Id("Steps").Struct(fields...).Line().Line().
 		Add(generator.normalizer.doubleLineAfterEachElement(types...)...).
 		Func().Id("requireSteps").Params(jen.Id("m").Op("*").Qual(oasPkg, "Mux"), jen.Id("s").Id("Steps")).Block(requires...)
@@ -250,12 +340,17 @@ func (generator *Generator) stepInput(name string, d *stepDecl) jen.Code {
 		methods = append(methods, jen.Id("Security"+strings.Title(key)).Params().Params(generator.inputs[key].who, jen.Bool()))
 	}
 
+	kind := "the step "
+	if d.idem {
+		kind = "the idempotency group "
+	}
+
 	what := "the parameters they all have"
 	if d.at == afterSecurity {
 		what += " and what their guards learned"
 	}
 
-	return jen.Comment(name + " is what every operation with the step " + d.name + " gives it:").Line().
+	return jen.Comment(name + " is what every operation with " + kind + d.name + " gives it:").Line().
 		Comment(what + ".").Line().
 		Comment("A step that needs more does not compile.").Line().
 		Type().Id(name).Interface(methods...)
@@ -325,6 +420,18 @@ func (generator *Generator) stepChain(o operation, request string) *jen.Statemen
 
 	for _, u := range o.steps {
 		d := generator.steps[u.name]
+		if u.idem != nil {
+			chain.Op(".").Line().Id("Idempotent").Call(
+				jen.Lit(u.name),
+				jen.Id("st").Dot(u.name),
+				jen.Lit(u.idem.busy),
+				jen.Lit(u.idem.mismatch),
+				jen.Func().Params(jen.Id("r").Op("*").Id(request)).Id(u.name+"StepInput").Block(jen.Return(jen.Id("r"))),
+			)
+
+			continue
+		}
+
 		at := "AfterSecurity"
 		if d.at == beforeSecurity {
 			at = "BeforeSecurity"

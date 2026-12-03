@@ -2,7 +2,46 @@
 
 package steps
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"errors"
+	validation "github.com/go-ozzo/ozzo-validation/v4"
+)
+
+var (
+	errBookIsRequired = errors.New("book is required")
+)
+
+type loan struct {
+	Book *int `json:"book"`
+	ID   int  `json:"id"`
+}
+
+type Loan struct {
+	Book int `json:"book"`
+	ID   int `json:"id"`
+}
+
+func (body *Loan) UnmarshalJSON(data []byte) error {
+	var value loan
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	body.ID = value.ID
+
+	if value.Book == nil {
+		return errBookIsRequired
+	}
+
+	body.Book = *value.Book
+
+	return nil
+}
+func (body Loan) Validate() error {
+	return validation.ValidateStruct(&body,
+		validation.Field(&body.Book, validation.Required, validation.Min(1)))
+}
 
 type problem struct {
 	Error string `json:"error"`

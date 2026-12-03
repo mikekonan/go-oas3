@@ -227,6 +227,58 @@ Before(ctx context.Context, in In, args []string) (R, error)
   that the spec root does not list. Steps need typed security, so they do
   not work with `-compat`.
 
+## Idempotency
+
+New in v2. A group of `x-go-idempotency` keeps the response of a request
+under its key. A retry with the same key gets the kept response, and the
+handler does not run again.
+
+```yaml
+paths:
+  /loans:
+    post:
+      x-go-idempotency: Loans          # busy 409, mismatch 422
+  /renewals:
+    post:
+      x-go-idempotency: {name: Loans, busy: 429, mismatch: 400}
+```
+
+- The group is a ready step. It runs after all `x-go-steps`, right before
+  the handler. The service gives it in `Steps.<Group>`, a field of type
+  `oas.Idempotency[<Group>StepInput]`. The input has the same getters as
+  the input of a step at `afterSecurity`.
+- `oas.Idempotency` is a set of callbacks (Strategy):
+  - `Key` names the request: `oas.IdempotencyKey{Scope, Key}`. Scope is
+    whose key it is, such as the caller. An empty `Key` turns the group off
+    for this request. Required.
+  - `Store` keeps the responses (Repository): `Lock`, `Get` and `Put`. The
+    store decides how long it keeps them. Required.
+  - `Same` is the fingerprint of the request. By default it is SHA-256 of
+    the operation name and the body. So the same key on another operation
+    of the group is a mismatch too.
+  - `Busy` runs while another request holds the key. It may wait and return
+    true to try again. By default the request gets the busy status at once.
+  - `Keep` decides whether to keep a response. By default it keeps every
+    response of the handler, unless the client went away.
+  `Mount` refuses a group without `Key` or `Store`.
+- The same key with another fingerprint gets the mismatch status with
+  `oas.ErrMismatch`. A key that another request holds gets the busy status
+  with `oas.ErrBusy`. The failure strategy sees these errors and builds the
+  body, as for any other failure. Defaults are those of the IETF
+  Idempotency-Key draft: busy 409, mismatch 422.
+- A kept response has the status, the `Content-Type`, the headers the
+  status declares and the body. The finishers of the guards and the steps
+  see a replay as any other response, so they sign it again.
+- A failure to keep a response does not change it: the client gets what the
+  handler returned, and the observer gets `EventStepFailed` with the group
+  name in `Field`. The next request with the key runs the handler again.
+- Rejections before the group run nothing in it, so they are not kept: a
+  request that does not parse, a guard that says no, a step that fails.
+- Generation stops when the group name is not an exported Go name, a status
+  is not from 400 to 599, the operation declares neither the status nor
+  `default`, or the name is also a step. The group needs typed security, so
+  it does not work with `-compat`.
+
 ## Logs and traces
 
 New in v2. Nothing goes to logs or spans unless the spec marks it.
