@@ -8,12 +8,13 @@ import (
 	"encoding/xml"
 	"errors"
 	validation "github.com/go-ozzo/ozzo-validation/v4"
+	uuid "github.com/google/uuid"
 	oas "github.com/mikekonan/go-oas3/v2/oas"
 	"reflect"
-	"strings"
 )
 
 var (
+	errCodeIsRequired                                    = errors.New("code is required")
 	errCopiesIsRequired                                  = errors.New("copies is required")
 	errEmailIsRequired                                   = errors.New("email is required")
 	errInvalidKindEnumValue                              = errors.New("invalid Kind enum value")
@@ -198,6 +199,70 @@ func (body Edition) Validate() error {
 		validation.Field(&body.Year, validation.Required, validation.Min(1450)))
 }
 
+type Label struct {
+	Code   *string   `json:"code" xml:"code"`
+	ID     uuid.UUID `json:"id" xml:"id"`
+	Mails  []string  `json:"mails,omitzero" xml:"mails,omitempty"`
+	None   string    `json:"none" xml:"none"`
+	Note   *string   `json:"note,omitzero" xml:"note,omitempty"`
+	Stamp  []byte    `json:"stamp,omitzero" xml:"stamp,omitempty"`
+	Tag    *string   `json:"tag,omitzero" xml:"tag,omitempty"`
+	Weight *int      `json:"weight,omitzero" xml:"weight,omitempty"`
+}
+
+func (body *Label) UnmarshalJSON(data []byte) error {
+	type plain Label
+	type label struct {
+		plain
+	}
+
+	var value label
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if err := oas.Given(value.plain.Code, errCodeIsRequired); err != nil {
+		return err
+	}
+
+	*body = Label(value.plain)
+	oas.Trim(body.Tag)
+
+	return nil
+}
+
+func (body *Label) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	type plain Label
+	type label struct {
+		plain
+	}
+
+	var value label
+	if err := d.DecodeElement(&value, &start); err != nil {
+		return err
+	}
+
+	if err := oas.Given(value.plain.Code, errCodeIsRequired); err != nil {
+		return err
+	}
+
+	*body = Label(value.plain)
+	oas.Trim(body.Tag)
+
+	return nil
+}
+
+func (body Label) Validate() error {
+	return validation.ValidateStruct(&body,
+		validation.Field(&body.Mails, validation.Each(validation.RuneLength(0, 5))),
+		validation.Field(&body.None, validation.Skip.When(body.None == ""), validation.Empty),
+		validation.Field(&body.Note, validation.NilOrNotEmpty, validation.RuneLength(2, 0)),
+		validation.Field(&body.Stamp, validation.RuneLength(4, 9)),
+		validation.Field(&body.Tag, validation.RuneLength(0, 3)),
+		validation.Field(&body.Weight, validation.NilOrNotEmpty, validation.Min(1)),
+		validation.Field(&body.Code, validation.Required, validation.RuneLength(2, 0)))
+}
+
 type Member struct {
 	Email    string            `json:"email" xml:"email"`
 	Name     string            `json:"name" xml:"name"`
@@ -275,7 +340,7 @@ func (body *Note) UnmarshalJSON(data []byte) error {
 	}
 
 	*body = Note(value.plain)
-	body.Text = strings.TrimSpace(body.Text)
+	oas.Trim(&body.Text)
 
 	return nil
 }
@@ -292,7 +357,7 @@ func (body *Note) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 	}
 
 	*body = Note(value.plain)
-	body.Text = strings.TrimSpace(body.Text)
+	oas.Trim(&body.Text)
 
 	return nil
 }

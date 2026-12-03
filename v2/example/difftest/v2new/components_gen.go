@@ -11,7 +11,6 @@ import (
 	uuid "github.com/google/uuid"
 	oas "github.com/mikekonan/go-oas3/v2/oas"
 	"reflect"
-	"strings"
 	"time"
 )
 
@@ -72,7 +71,7 @@ func (body *NewItem) UnmarshalJSON(data []byte) error {
 	}
 
 	*body = NewItem(value.plain)
-	body.Title = strings.TrimSpace(body.Title)
+	oas.Trim(&body.Title)
 
 	return nil
 }
@@ -98,7 +97,7 @@ func (body *NewItem) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error 
 	}
 
 	*body = NewItem(value.plain)
-	body.Title = strings.TrimSpace(body.Title)
+	oas.Trim(&body.Title)
 
 	return nil
 }

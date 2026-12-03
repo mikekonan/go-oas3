@@ -15,6 +15,10 @@ import (
 
 const xAudience = "x-audience"
 
+// ownTypeFormats are the string formats with a Go type that is not a
+// string, or that checks the text while decoding.
+var ownTypeFormats = []string{"byte", "binary", "uuid", "json", "iso4217-currency-code", "iso3166-alpha-2", "iso3166-alpha-3"}
+
 // pathVar is a {name} of a path template.
 var pathVar = regexp.MustCompile(`{([^{}]*)}`)
 
@@ -52,6 +56,7 @@ func (generator *Generator) Check(swagger *openapi3.T) error {
 	errs = append(errs, generator.stepRules(swagger, ops)...)
 	errs = append(errs, generator.nameRules(swagger, ops)...)
 	errs = append(errs, generator.enumRules(swagger, ops)...)
+	errs = append(errs, generator.formatRules(swagger, ops)...)
 	for _, o := range ops {
 		if _, err := generator.audience(swagger, o.op); err != nil {
 			errs = append(errs, fmt.Errorf("%s %s: %w", o.method, o.path, err))
@@ -332,6 +337,32 @@ func (generator *Generator) enumRules(swagger *openapi3.T, ops []operation) []er
 			default:
 				seen[suffix] = value
 			}
+		}
+	}
+
+	return errs
+}
+
+// formatRules: x-go-string-trimmable trims a string before the checks, so
+// the value is a string, not a type that checks the text while decoding;
+// v1 wrote code that did not compile for the others. A
+// value of format byte holds the decoded bytes, so the pattern of its
+// base64 text cannot be checked; v1 matched the bytes.
+func (generator *Generator) formatRules(swagger *openapi3.T, ops []operation) []error {
+	var errs []error
+	for _, v := range eachSchema(swagger, ops) {
+		s := v.ref.Value
+		if !v.fresh || generator.typee.hasXGoType(s) {
+			continue
+		}
+
+		text := isSchemaType(s.Type, "string") && len(s.Enum) == 0 && !slices.Contains(ownTypeFormats, s.Format)
+		if generator.getXGoStringTrimmable(v.ref) && !text {
+			errs = append(errs, fmt.Errorf("%s: x-go-string-trimmable is for a string, not an enum, a list or a format with a Go type of its own", v.where))
+		}
+
+		if generator.typed() && isSchemaType(s.Type, "string") && s.Format == "byte" && generator.regex(s) != nil {
+			errs = append(errs, fmt.Errorf("%s: a pattern of format byte is not checked, as the value holds the decoded bytes: drop the pattern", v.where))
 		}
 	}
 

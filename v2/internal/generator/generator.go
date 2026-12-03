@@ -519,31 +519,54 @@ func (generator *Generator) valueRules(field *jen.Statement, schema *openapi3.Sc
 	return rules
 }
 
+// stringRules are the rules of the length and the pattern of a string.
+// ozzo skips an empty value and a nil pointer in both, so an optional value
+// that is not set passes. ozzo also calls the Validate of the value, such as
+// the one of currency.Code, unless Skip stops it: an optional value that is
+// not set skips it.
 func (generator *Generator) stringRules(field *jen.Statement, v *openapi3.Schema, required bool) []jen.Code {
-	regex := generator.regex(v)
-	hasLengthRule := v.MaxLength != nil || v.MinLength > 0
-	if !hasLengthRule && regex == nil {
+	custom := generator.typee.hasXGoType(v)
+	if v.Format == "uuid" && !custom {
+		// uuid.UUID keeps 16 bytes, not the text: ozzo counts 16 and Match
+		// never matches. Its parser checks the form of the text.
 		return nil
 	}
 
+	regex := generator.regex(v)
+	if v.MaxLength == nil && v.MinLength == 0 && regex == nil {
+		return nil
+	}
+
+	minLength, maxLength := int(v.MinLength), 0
+	if v.MaxLength != nil {
+		maxLength = int(*v.MaxLength)
+	}
+
+	if v.Format == "byte" && !custom && generator.typed() {
+		// The bounds are of the base64 text; the value holds the decoded
+		// bytes.
+		minLength, maxLength = base64Bounds(minLength, maxLength)
+	}
+
 	var rules []jen.Code
-	if v.MinLength > 0 && required {
-		rules = append(rules, jen.Qual(ozzoPkg, "Required"))
-	} else if !required {
-		// Optional fields: skip every subsequent rule when the value is
-		// the zero string. ozzo's IsEmpty short-circuit already covers
-		// RuneLength and Match individually, but Skip.When makes the intent
-		// obvious in the generated code.
+	switch {
+	case minLength > 0 && (required || generator.presentZero(v)):
+		rules = append(rules, generator.notEmpty(required))
+	case required || generator.typee.getXGoPointer(v):
+		// ozzo does not call Validate through a nil pointer.
+	case custom:
+		rules = append(rules, jen.Qual(ozzoPkg, "Skip").Dot("When").Call(jen.Qual("reflect", "ValueOf").Call(field.Clone()).Dot("IsZero").Call()))
+	case !generator.typee.zeroIsNull(v):
+		// Not bytes: the value is a string or a type of string.
 		rules = append(rules, jen.Qual(ozzoPkg, "Skip").Dot("When").Call(field.Clone().Op("==").Lit("")))
 	}
 
-	if hasLengthRule {
-		var maxLength uint64
-		if v.MaxLength != nil {
-			maxLength = *v.MaxLength
-		}
-
-		rules = append(rules, jen.Qual(ozzoPkg, "RuneLength").Call(jen.Lit(int(v.MinLength)), jen.Lit(int(maxLength))))
+	switch {
+	case v.MaxLength != nil && maxLength == 0 && generator.typed():
+		// Only "" is short enough, as 0 is no limit in ozzo. v1 had no limit.
+		rules = append(rules, jen.Qual(ozzoPkg, "Empty"))
+	case v.MaxLength != nil || minLength > 0:
+		rules = append(rules, jen.Qual(ozzoPkg, "RuneLength").Call(jen.Lit(minLength), jen.Lit(maxLength)))
 	}
 
 	if regex != nil {
@@ -551,6 +574,34 @@ func (generator *Generator) stringRules(field *jen.Statement, v *openapi3.Schema
 	}
 
 	return rules
+}
+
+// base64Bounds turn the bounds of a padded base64 text into the bounds of
+// the bytes it holds: n bytes are 4*ceil(n/3) characters.
+func base64Bounds(minLength int, maxLength int) (int, int) {
+	if minLength > 0 {
+		minLength = 3*((minLength+3)/4) - 2
+	}
+
+	return minLength, 3 * (maxLength / 4)
+}
+
+// presentZero: without -compat, an optional x-go-pointer value that is
+// present but zero still has to pass the bounds. ozzo skips it, as it skips
+// the zero of a value without a pointer, which cannot tell zero from not
+// set.
+func (generator *Generator) presentZero(v *openapi3.Schema) bool {
+	return generator.typed() && generator.typee.getXGoPointer(v)
+}
+
+// notEmpty fails an empty value: any one for a required value, a present
+// one for an optional pointer.
+func (generator *Generator) notEmpty(required bool) jen.Code {
+	if required {
+		return jen.Qual(ozzoPkg, "Required")
+	}
+
+	return jen.Qual(ozzoPkg, "NilOrNotEmpty")
 }
 
 func (generator *Generator) numberRules(v *openapi3.Schema, required bool) []jen.Code {
@@ -587,8 +638,8 @@ func (generator *Generator) numberRules(v *openapi3.Schema, required bool) []jen
 	// Required makes a zero that the bounds exclude fail. An optional
 	// value without x-go-pointer cannot tell zero from absent, so a zero
 	// there still passes.
-	if required && !generator.config.Compat && excludesZero(v) {
-		rules = append([]jen.Code{jen.Qual(ozzoPkg, "Required")}, rules...)
+	if (required && !generator.config.Compat || generator.presentZero(v)) && excludesZero(v) {
+		rules = append([]jen.Code{generator.notEmpty(required)}, rules...)
 	}
 
 	return rules
@@ -651,23 +702,8 @@ func (generator *Generator) itemRules(v *openapi3.Schema) []jen.Code {
 
 	var rules []jen.Code
 	switch {
-	case isSchemaType(v.Type, "string") && len(v.Enum) == 0 && !generator.typee.isCustomType(v):
-		if v.MinLength > 0 {
-			rules = append(rules, jen.Qual(ozzo, "Required"))
-		}
-
-		if v.MinLength > 0 || v.MaxLength != nil {
-			var maxLength uint64
-			if v.MaxLength != nil {
-				maxLength = *v.MaxLength
-			}
-
-			rules = append(rules, jen.Qual(ozzo, "RuneLength").Call(jen.Lit(int(v.MinLength)), jen.Lit(int(maxLength))))
-		}
-
-		if re := generator.regex(v); re != nil {
-			rules = append(rules, jen.Qual(ozzo, "Match").Call(re))
-		}
+	case isSchemaType(v.Type, "string") && len(v.Enum) == 0:
+		rules = generator.stringRules(nil, v, true)
 	case isSchemaType(v.Type, "integer") || isSchemaType(v.Type, "number"):
 		bound := func(name string, limit float64, exclusive bool) jen.Code {
 			lit := jen.Lit(limit)
@@ -770,14 +806,28 @@ func (generator *Generator) componentFromSchema(name string, parentSchema *opena
 			}
 
 			if generator.getXGoStringTrimmable(schema) {
-				trims = append(trims, jen.Id("body").Dot(field).Op("=").Qual("strings", "TrimSpace").Call(jen.Id("body").Dot(field)))
+				at := jen.Op("&").Id("body").Dot(field)
+				if generator.typee.getXGoPointer(schema.Value) {
+					at = jen.Id("body").Dot(field)
+				}
+
+				trims = append(trims, jen.Qual(oasPkg, "Trim").Call(at))
 			}
 
-			if isRequired {
-				shadows = append(shadows, generator.propertyField(name, property, schema, true, false))
-				required = append(required, jen.Qual(oasPkg, "Take").Call(
-					jen.Id("value").Dot(field), jen.Op("&").Id("value").Dot(plainName(name)).Dot(field), jen.Id(generator.errVar(property+" is required"))))
+			if !isRequired {
+				continue
 			}
+
+			missing := jen.Id(generator.errVar(property + " is required"))
+			if generator.typee.getXGoPointer(schema.Value) {
+				// The field is a pointer already: nil is not set.
+				required = append(required, jen.Qual(oasPkg, "Given").Call(jen.Id("value").Dot(plainName(name)).Dot(field), missing))
+				continue
+			}
+
+			shadows = append(shadows, generator.propertyField(name, property, schema, true, false))
+			required = append(required, jen.Qual(oasPkg, "Take").Call(
+				jen.Id("value").Dot(field), jen.Op("&").Id("value").Dot(plainName(name)).Dot(field), missing))
 		}
 	}
 

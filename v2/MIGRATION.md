@@ -496,6 +496,17 @@ behaviour.
   through, and `abc%2D1`, which is `abc-1`, failed a pattern that allows
   `-`. The items of a path list are split before they are decoded, so an
   encoded comma stays in its item.
+- A property with `x-go-pointer` compiles when it is required, or when it
+  has a length, a `pattern` or `x-go-string-trimmable`; so does an optional
+  property of `format: byte` with a length or a pattern. A required pointer
+  fails when it is missing or `null`.
+- A property of `format: uuid` does not check its `minLength`, `maxLength`
+  or `pattern`. v1 counted the 16 bytes of the UUID, not its text, and its
+  pattern never matched, so every request failed. The parser of the UUID
+  checks its form.
+- `x-go-string-trimmable` on a value that is not a plain string, such as an
+  enum, a list, a `uuid` or a currency code, stops generation. v1 wrote
+  code that did not compile.
 - A regular expression used by a schema and by a parameter is declared in
   each package that uses it, so separate `-path` and `-componentsPath` compile.
 - Parameters of type `array` (in query and header), `boolean`, `number`,
@@ -601,6 +612,15 @@ unless the item says otherwise.
   of the top object. An optional object without `x-go-pointer` whose fields
   are all zero counts as absent and is not checked, as an optional number
   at `0` is.
+- An optional property with `x-go-pointer` that comes with a zero its
+  bounds do not allow fails: `""` with `minLength: 1`, `0` with
+  `minimum: 1`. v1 let such a number through as "not set".
+- `minLength` and `maxLength` of `format: byte` count the characters of the
+  base64 text, as the spec says. v1 counted the decoded bytes, so
+  `minLength: 8` turned away 6 bytes, which are 8 characters. A `pattern`
+  on `format: byte` stops generation: the value holds the decoded bytes,
+  and v1 matched them, not the text.
+- `maxLength: 0` allows only `""`. v1 read it as no limit.
 - A required number fails at `0` when its bounds do not allow zero. v1 let it
   through, because the validator treats zero as "not set". An optional
   number without `x-go-pointer` still passes at `0`: zero and "not set" look

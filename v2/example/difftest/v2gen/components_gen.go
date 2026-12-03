@@ -9,7 +9,6 @@ import (
 	validation "github.com/go-ozzo/ozzo-validation/v4"
 	uuid "github.com/google/uuid"
 	oas "github.com/mikekonan/go-oas3/v2/oas"
-	"strings"
 	"time"
 )
 
@@ -70,7 +69,7 @@ func (body *NewItem) UnmarshalJSON(data []byte) error {
 	}
 
 	*body = NewItem(value.plain)
-	body.Title = strings.TrimSpace(body.Title)
+	oas.Trim(&body.Title)
 
 	return nil
 }

@@ -12,7 +12,7 @@ import (
 	currency "github.com/mikekonan/go-types/v2/currency"
 	email "github.com/mikekonan/go-types/v2/email"
 	url "github.com/mikekonan/go-types/v2/url"
-	"strings"
+	"reflect"
 	"time"
 )
 
@@ -55,8 +55,8 @@ func (body *CreateTransactionRequest) UnmarshalJSON(data []byte) error {
 	}
 
 	*body = CreateTransactionRequest(value.plain)
-	body.Title = strings.TrimSpace(body.Title)
-	body.Description = strings.TrimSpace(body.Description)
+	oas.Trim(&body.Title)
+	oas.Trim(&body.Description)
 
 	return nil
 }
@@ -65,8 +65,8 @@ func (body CreateTransactionRequest) Validate() error {
 	return validation.ValidateStruct(&body,
 		validation.Field(&body.Amount, validation.Min(0.009).Exclusive()),
 		validation.Field(&body.AmountCents, validation.Max(100)),
-		validation.Field(&body.Country, validation.Skip.When(body.Country == ""), validation.RuneLength(2, 2)),
-		validation.Field(&body.Currency, validation.Skip.When(body.Currency == ""), validation.RuneLength(3, 3)),
+		validation.Field(&body.Country, validation.Skip.When(reflect.ValueOf(body.Country).IsZero()), validation.RuneLength(2, 2)),
+		validation.Field(&body.Currency, validation.Skip.When(reflect.ValueOf(body.Currency).IsZero()), validation.RuneLength(3, 3)),
 		validation.Field(&body.RegexParam, validation.Skip.When(body.RegexParam == ""), validation.Match(oas.Regexp("^[.?\\d]+$"))),
 		validation.Field(&body.Title, validation.Skip.When(body.Title == ""), validation.RuneLength(8, 50)),
 		validation.Field(&body.Description, validation.Required, validation.RuneLength(8, 100)))
@@ -113,8 +113,8 @@ func (body *UpdateTransactionRequest) UnmarshalJSON(data []byte) error {
 	}
 
 	*body = UpdateTransactionRequest(value.plain)
-	body.Title = strings.TrimSpace(body.Title)
-	body.Description = strings.TrimSpace(body.Description)
+	oas.Trim(&body.Title)
+	oas.Trim(&body.Description)
 
 	return nil
 }

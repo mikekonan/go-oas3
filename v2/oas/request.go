@@ -128,6 +128,23 @@ func Take[T any](v *T, dst *T, missing error) error {
 	return nil
 }
 
+// Given gives missing when v is nil: a required property that is a
+// pointer did not come, or came as null.
+func Given[T any](v *T, missing error) error {
+	if v == nil {
+		return missing
+	}
+
+	return nil
+}
+
+// Trim trims the spaces around the value s points to; a nil s stays nil.
+func Trim[S ~string](s *S) {
+	if s != nil {
+		*s = S(strings.TrimSpace(string(*s)))
+	}
+}
+
 // Lax wraps a converter that cannot fail, such as cast.ToInt.
 func Lax[T any](f func(v any) T) Conv[T] {
 	return func(raw string) (T, error) {

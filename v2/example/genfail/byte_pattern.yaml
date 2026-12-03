@@ -1,0 +1,30 @@
+# category: format
+# want: components.schemas.Parcel.properties.stamp: a pattern of format byte is not checked
+openapi: 3.0.0
+info:
+  title: genfail
+  version: 1.0.0
+  x-audience: company-internal
+paths:
+  /parcels:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Parcel"
+      responses:
+        "204":
+          description: done
+        "400":
+          description: bad
+components:
+  schemas:
+    Parcel:
+      type: object
+      properties:
+        stamp:
+          type: string
+          format: byte
+          pattern: "^[A-Z]+$"

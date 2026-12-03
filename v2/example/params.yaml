@@ -471,3 +471,44 @@ components:
       properties:
         text:
           type: string
+    Label:
+      description: string bounds on values that are not plain strings
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          x-go-pointer: true
+          minLength: 2
+        note:
+          type: string
+          x-go-pointer: true
+          minLength: 2
+        weight:
+          type: integer
+          x-go-pointer: true
+          minimum: 1
+        id:
+          type: string
+          format: uuid
+          minLength: 36
+          pattern: "^[0-9a-f-]+$"
+        stamp:
+          type: string
+          format: byte
+          minLength: 5
+          maxLength: 12
+        mails:
+          type: array
+          items:
+            type: string
+            format: email
+            maxLength: 5
+        none:
+          type: string
+          maxLength: 0
+        tag:
+          type: string
+          x-go-pointer: true
+          x-go-string-trimmable: true
+          maxLength: 3
