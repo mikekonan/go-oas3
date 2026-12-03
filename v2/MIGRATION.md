@@ -723,6 +723,12 @@ unless the item says otherwise.
   is still `int`, so v1 let a larger number in, and a service that turned
   it into `int32` got another number. A type from `x-go-type` keeps its
   own range.
+- An optional parameter that is not sent, or is sent empty, gets the
+  `default` of its schema, as if the client sent it: `default: true`
+  comes as `true`, and a list default as its items. A default that does
+  not fit the schema, such as `many` for an integer or a value off the
+  enum, stops generation. v1 left the field at its zero value, so the
+  service could not tell an absent `default: true` from `false`.
 - A parameter is read in its default style: `simple` in a path or a
   header, `form` in a query. Another style stops generation: v1 read
   `matrix`, `label`, `spaceDelimited` and `pipeDelimited` as the default,

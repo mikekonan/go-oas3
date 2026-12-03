@@ -643,3 +643,41 @@ func TestPathDecoded(t *testing.T) {
 		})
 	}
 }
+
+// TestOrDefault: an absent or empty parameter reads its default as if the
+// client sent it, in each way a list is sent; a sent value wins.
+func TestOrDefault(t *testing.T) {
+	tests := []struct {
+		query string
+		want  string
+	}{
+		{"", "20 [a b] [x y]"},
+		{"?n=&all=&list=", "20 [a b] [x y]"},
+		{"?n=3&all=c&all=d&list=z", "3 [c d] [z]"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.query, func(t *testing.T) {
+			var n int
+			var all, list []string
+			mux := http.NewServeMux()
+			m := oas.NewMux(stdRouter{mux}, (*http.Request).PathValue, nil)
+			op := oas.Operation{Name: "P", Method: http.MethodGet, Pattern: "/p"}
+			oas.Handle(m, op, func(_ *putRequest, p *oas.Parser) {
+				p.Query("n", &n, strconv.Atoi, oas.OrDefault("20"))
+				p.QueryAll("all", &all, oas.Str, oas.OrDefault("a,b"))
+				p.List(oas.InQuery, "list", &list, oas.Str, oas.OrDefault("x,y"))
+			}, func(context.Context, putRequest) putResponse {
+				return oas.NewResponse[opPut]().Status(204).Build()
+			}).Free()
+			if err := m.Done(); err != nil {
+				t.Fatal(err)
+			}
+
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/p"+tt.query, nil))
+			if got := fmt.Sprint(n, all, list); w.Code != http.StatusNoContent || got != tt.want {
+				t.Fatalf("got %d %s, want %s", w.Code, got, tt.want)
+			}
+		})
+	}
+}

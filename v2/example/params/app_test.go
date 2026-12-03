@@ -63,7 +63,7 @@ func do(t *testing.T, req *http.Request) (int, string) {
 
 // TestParams covers parameter parsing: lists in query and header, the
 // check of every list item, boolean, number, date-time, x-go-pointer, an
-// optional enum $ref and a minimum that excludes zero.
+// optional enum $ref, a minimum that excludes zero and defaults.
 func TestParams(t *testing.T) {
 	srv := newServer(t)
 	base := "names=ab,cd&page=1"
@@ -76,11 +76,12 @@ func TestParams(t *testing.T) {
 		body  string
 	}{
 		{"defaults", base, nil, 200,
-			`{"flag":false,"kind":"","names":["ab","cd"],"op":"get","page":1,"ratio":0,"since":""}`},
+			`{"flag":false,"ids":[7,8],"kind":"","names":["ab","cd"],"op":"get","page":1,"ratio":1,"since":""}`},
 		{"all set", base + "&ids=1&ids=2&flag=true&ratio=0.75&since=2026-01-02T03:04:05Z&note=hi&kind=audio",
 			[]string{"a, b", "ignored"}, 200,
 			`{"flag":true,"ids":[1,2],"kind":"audio","names":["ab","cd"],"note":"hi","op":"get","page":1,"ratio":0.75,"since":"2026-01-02T03:04:05Z","tags":["a","b"]}`},
-		{"empty note is absent", base + "&note=", nil, 200, `{"flag":false,"kind":"","names":["ab","cd"],"op":"get","page":1,"ratio":0,"since":""}`},
+		{"empty ratio and ids get the default", base + "&ratio=&ids=", nil, 200, `"ids":[7,8],`},
+		{"empty note is absent", base + "&note=", nil, 200, `{"flag":false,"ids":[7,8],"kind":"","names":["ab","cd"],"op":"get","page":1,"ratio":1,"since":""}`},
 		{"names missing", "page=1", nil, 400, `names`},
 		{"names item too short", "names=ab,c&page=1", nil, 400, `Names: (1: the length must be no less than 2.)`},
 		{"ids item zero", base + "&ids=1&ids=0", nil, 400, `Ids: (1: cannot be blank.)`},

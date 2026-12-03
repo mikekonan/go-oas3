@@ -67,6 +67,13 @@ var (
 	regexps sync.Map
 )
 
+// defaultText is how OrDefault hands its text to set.
+type defaultText string
+
+func (d defaultText) Error() string {
+	return "default " + string(d)
+}
+
 // Str is the converter of a string parameter.
 func Str[S ~string](raw string) (S, error) {
 	return S(raw), nil
@@ -213,6 +220,19 @@ func Optional(_ string, raw string) error {
 	}
 
 	return nil
+}
+
+// OrDefault reads an empty parameter as text, the default of the spec, as if
+// the client sent it: the checks after it and the converter see text. A
+// list default is its items joined with commas.
+func OrDefault(text string) Check {
+	return func(_ string, raw string) error {
+		if raw == "" {
+			return defaultText(text)
+		}
+
+		return nil
+	}
 }
 
 // Match fails when the raw text does not match re.
@@ -373,13 +393,14 @@ func (p *Parser) List[T any](in In, name string, dst *[]T, conv Conv[T], checks 
 	}
 
 	// The items of an escaped path parameter are split before they are
-	// decoded, so an encoded comma stays in its item.
+	// decoded, so an encoded comma stays in its item. Other text is split
+	// as set hands it over, which may be a default.
 	raw, escaped := p.raw(in, name)
-	if !escaped {
-		raw = text
-	}
+	p.set(in, name, text, dst, func(text string) ([]T, error) {
+		if !escaped {
+			raw = text
+		}
 
-	p.set(in, name, text, dst, func(string) ([]T, error) {
 		if raw == "" {
 			return nil, nil
 		}
@@ -406,7 +427,13 @@ func (p *Parser) QueryAll[T any](name string, dst *[]T, conv Conv[T], checks ...
 	}
 
 	values := p.queryValues()[name]
-	p.set(InQuery, name, strings.Join(values, ","), dst, func(string) ([]T, error) {
+	joined := strings.Join(values, ",")
+	p.set(InQuery, name, joined, dst, func(text string) ([]T, error) {
+		if text != joined {
+			// The text of a default.
+			values = strings.Split(text, ",")
+		}
+
 		return convAll(values, conv)
 	}, checks)
 }
@@ -479,6 +506,10 @@ func (p *Parser) Body[B any](dst *B, decode Decoder[B]) {
 func (p *Parser) set[T any](in In, name string, raw string, dst *T, conv Conv[T], checks []Check) {
 	for _, check := range checks {
 		err := check(name, raw)
+		if text, ok := errors.AsType[defaultText](err); ok {
+			raw, err = string(text), nil
+		}
+
 		if errors.Is(err, errSkip) {
 			return
 		}

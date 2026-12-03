@@ -3,6 +3,7 @@ package generator
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"net/http"
@@ -924,6 +925,8 @@ func (generator *Generator) parseParam(p *openapi3.Parameter) jen.Code {
 		check := jen.Qual(oasPkg, "Optional")
 		if p.Required {
 			check = jen.Qual(oasPkg, "Required")
+		} else if text, ok, _ := generator.paramDefault(p); ok {
+			check = jen.Qual(oasPkg, "OrDefault").Call(jen.Lit(text))
 		}
 
 		if p.In == "query" && (p.Explode == nil || *p.Explode) {
@@ -944,7 +947,10 @@ func (generator *Generator) parseParam(p *openapi3.Parameter) jen.Code {
 	// and integers are converted even when empty and fail only when
 	// required, as in v1. A pointer stays nil when the parameter is absent.
 	var checks []jen.Code
+	text, hasDefault, _ := generator.paramDefault(p)
 	switch {
+	case hasDefault:
+		checks = append(checks, jen.Qual(oasPkg, "OrDefault").Call(jen.Lit(text)))
 	case !p.Required && (skipEmpty || pointer):
 		checks = append(checks, jen.Qual(oasPkg, "Optional"))
 	case p.Required && !skipEmpty:
@@ -962,6 +968,101 @@ func (generator *Generator) parseParam(p *openapi3.Parameter) jen.Code {
 	}
 
 	return jen.Id("p").Dot(method).Call(append([]jen.Code{jen.Lit(p.Name), dst, conv}, checks...)...)
+}
+
+// paramDefault is the default of an optional parameter as the text a client
+// would send, and an error when the default does not fit the schema. v1
+// left an absent parameter at the zero value, so -compat has no default.
+func (generator *Generator) paramDefault(p *openapi3.Parameter) (string, bool, error) {
+	schema := p.Schema.Value
+	if !generator.typed() || p.Required || schema.Default == nil {
+		return "", false, nil
+	}
+
+	values, items := []any{schema.Default}, schema
+	if isSchemaType(schema.Type, "array") {
+		list, ok := schema.Default.([]any)
+		if !ok {
+			return "", false, fmt.Errorf("default %v is not a list", schema.Default)
+		}
+
+		values, items = list, schema.Items.Value
+	}
+
+	texts := make([]string, 0, len(values))
+	typed := make([]any, 0, len(values))
+	for _, value := range values {
+		text, v, err := defaultValue(items, value)
+		if err != nil {
+			return "", false, err
+		}
+
+		if len(values) > 1 && strings.Contains(text, ",") {
+			return "", false, fmt.Errorf("default item %q has a comma, which splits it in two", text)
+		}
+
+		texts = append(texts, text)
+		typed = append(typed, v)
+	}
+
+	var value any = typed
+	if !isSchemaType(schema.Type, "array") {
+		value = typed[0]
+	}
+
+	if err := schema.VisitJSON(value); err != nil {
+		// The error of kin-openapi prints the whole schema and value.
+		if e, ok := errors.AsType[*openapi3.SchemaError](err); ok {
+			err = errors.New(e.Reason)
+		}
+
+		return "", false, fmt.Errorf("default %v does not fit the schema: %w", schema.Default, err)
+	}
+
+	return strings.Join(texts, ","), true, nil
+}
+
+// defaultValue is one default value as the text of a parameter and as JSON
+// of the schema type. A number may come as text, such as "20", as many
+// specs write it.
+func defaultValue(s *openapi3.Schema, value any) (string, any, error) {
+	var text string
+	switch v := value.(type) {
+	case string:
+		text = v
+	case float64:
+		text = strconv.FormatFloat(v, 'f', -1, 64)
+	case bool:
+		text = strconv.FormatBool(v)
+	default:
+		return "", nil, fmt.Errorf("default %v is not a string, a number or a boolean", value)
+	}
+
+	switch {
+	case isSchemaType(s.Type, "integer"):
+		n, err := strconv.ParseInt(text, 10, 64)
+		if err != nil {
+			return "", nil, fmt.Errorf("default %q is not an integer", text)
+		}
+
+		return text, float64(n), nil
+	case isSchemaType(s.Type, "number"):
+		f, err := strconv.ParseFloat(text, 64)
+		if err != nil {
+			return "", nil, fmt.Errorf("default %q is not a number", text)
+		}
+
+		return text, f, nil
+	case isSchemaType(s.Type, "boolean"):
+		b, err := strconv.ParseBool(text)
+		if err != nil {
+			return "", nil, fmt.Errorf("default %q is not a boolean", text)
+		}
+
+		return text, b, nil
+	}
+
+	return text, text, nil
 }
 
 // valueConv returns the converter of one parameter value and whether an

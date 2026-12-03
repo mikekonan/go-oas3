@@ -1,0 +1,20 @@
+# category: spec-shape
+# want: GET /things: parameter sort: default up does not fit the schema
+openapi: 3.0.0
+info:
+  title: t
+  version: 1.0.0
+  x-audience: company-internal
+paths:
+  /things:
+    get:
+      parameters:
+        - in: query
+          name: sort
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: up
+      responses:
+        "204":
+          description: done

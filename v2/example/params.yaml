@@ -30,6 +30,7 @@ paths:
             items:
               type: integer
               minimum: 1
+            default: [7, 8]
         - in: query
           name: names
           required: true
@@ -55,6 +56,7 @@ paths:
           schema:
             type: number
             minimum: 0.5
+            default: 1
         - in: query
           name: since
           schema:

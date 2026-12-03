@@ -370,10 +370,10 @@ type GetBooksRequest struct {
 func (r *GetBooksRequest) parse(p *oas.Parser) {
 	p.List(oas.InHeader, "x-tags", &r.Header.XTags, oas.Str, oas.Optional)
 	p.Validate(oas.InHeader, r.Header.Validate)
-	p.QueryAll("ids", &r.Query.Ids, strconv.Atoi, oas.Optional)
+	p.QueryAll("ids", &r.Query.Ids, strconv.Atoi, oas.OrDefault("7,8"))
 	p.List(oas.InQuery, "names", &r.Query.Names, oas.Str, oas.Required)
 	p.Query("flag", &r.Query.Flag, strconv.ParseBool, oas.Optional)
-	p.Query("ratio", &r.Query.Ratio, oas.Float, oas.Optional)
+	p.Query("ratio", &r.Query.Ratio, oas.Float, oas.OrDefault("1"))
 	p.Query("since", &r.Query.Since, oas.Str)
 	p.Ptr(oas.InQuery, "note", &r.Query.Note, oas.Str, oas.Optional)
 	p.Query("kind", &r.Query.Kind, oas.Enum, oas.Optional)

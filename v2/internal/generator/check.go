@@ -228,7 +228,9 @@ func (generator *Generator) paramRule(p *openapi3.Parameter) error {
 		return fmt.Errorf("format %s is not read from a parameter: drop the format, or name a parser in x-go-type-string-parse", s.Format)
 	}
 
-	return nil
+	_, _, err := generator.paramDefault(p)
+
+	return err
 }
 
 // defaultStyle is the style of a parameter in: in that declares none.
