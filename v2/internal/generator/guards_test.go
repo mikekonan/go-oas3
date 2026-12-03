@@ -41,3 +41,36 @@ func TestSchemeName(t *testing.T) {
 		}
 	}
 }
+
+// TestScopesOnce: a scheme in several branches is one key of Scopes, and
+// with -compat a scheme with other scopes in another branch has none.
+func TestScopesOnce(t *testing.T) {
+	tests := []struct {
+		security string
+		compat   bool
+		want     int
+	}{
+		{`[{"Token": ["read"]}, {"Token": ["read"], "Key": []}]`, false, 1},
+		{`[{"Token": ["read"]}, {"Token": ["write"]}]`, true, 0},
+	}
+
+	for _, tt := range tests {
+		spec := `{"openapi": "3.0.0", "info": {"title": "t", "version": "1", "x-audience": "company-internal"},
+			"paths": {"/things": {"get": {"security": ` + tt.security + `, "responses": {"204": {"description": "done"}}}}},
+			"components": {"securitySchemes": {"Token": {"type": "http", "scheme": "bearer"},
+				"Key": {"type": "apiKey", "in": "header", "name": "X-Key"}}}}`
+		swagger, err := openapi3.NewLoader().LoadFromData([]byte(spec))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		cfg := &configurator.Config{Package: "p", ComponentsPackage: "p", Compat: tt.compat}
+		n := NewNormalizer()
+		g := New(n, NewType(n, cfg), cfg)
+		o := g.operations(swagger)[0]
+		got := fmt.Sprintf("%#v", jen.Add(g.operationLiteral(o, g.variants(o)[0])))
+		if n := strings.Count(got, "SecuritySchemeToken:"); n != tt.want {
+			t.Errorf("%s: %d keys in %s", tt.security, n, got)
+		}
+	}
+}

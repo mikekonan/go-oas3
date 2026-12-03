@@ -422,12 +422,12 @@ func securityRules(o operation) error {
 
 	scopes := map[string][]string{}
 	for _, requirement := range *o.security {
-		for key, list := range requirement {
-			if prev, ok := scopes[key]; ok && !slices.Equal(prev, list) {
-				return fmt.Errorf("security scheme %s asks for scopes %v and %v in two branches", key, prev, list)
+		for _, entry := range sortedMapEntries(requirement) {
+			if prev, ok := scopes[entry.Key]; ok && !slices.Equal(prev, entry.Value) {
+				return fmt.Errorf("security scheme %s asks for scopes %v and %v in two branches", entry.Key, prev, entry.Value)
 			}
 
-			scopes[key] = list
+			scopes[entry.Key] = entry.Value
 		}
 	}
 

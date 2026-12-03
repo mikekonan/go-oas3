@@ -989,23 +989,35 @@ func (generator *Generator) useGenerics(op *openapi3.Operation) bool {
 }
 
 // scopesOf is the Scopes field of an operation, or nil when no scheme
-// lists scopes. Check has made sure a scheme has the same scopes in every
-// branch.
+// lists scopes. A scheme in several branches is one key. Without -compat
+// Check has made sure it has the same scopes in every branch; with -compat,
+// whose guards get no scopes, as in v1, a scheme with other scopes in
+// another branch gets none.
 func scopesOf(o operation) jen.Code {
-	dict := jen.Dict{}
+	lists := map[string][]string{}
+	mixed := map[string]bool{}
 	for _, requirement := range *o.security {
-		for _, entry := range sortedMapEntries(requirement) {
-			if len(entry.Value) == 0 {
-				continue
+		for key, list := range requirement {
+			if prev, ok := lists[key]; ok && !slices.Equal(prev, list) {
+				mixed[key] = true
 			}
 
-			scopes := make([]jen.Code, 0, len(entry.Value))
-			for _, s := range entry.Value {
-				scopes = append(scopes, jen.Lit(s))
-			}
-
-			dict[jen.Id(schemeConst(entry.Key))] = jen.Values(scopes...)
+			lists[key] = list
 		}
+	}
+
+	dict := jen.Dict{}
+	for _, key := range sortedMapKeys(lists) {
+		if len(lists[key]) == 0 || mixed[key] {
+			continue
+		}
+
+		scopes := make([]jen.Code, 0, len(lists[key]))
+		for _, s := range lists[key] {
+			scopes = append(scopes, jen.Lit(s))
+		}
+
+		dict[jen.Id(schemeConst(key))] = jen.Values(scopes...)
 	}
 
 	if len(dict) == 0 {
