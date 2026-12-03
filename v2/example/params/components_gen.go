@@ -14,17 +14,18 @@ import (
 )
 
 var (
-	errCopiesIsRequired                                 = errors.New("copies is required")
-	errEmailIsRequired                                  = errors.New("email is required")
-	errInvalidKindEnumValue                             = errors.New("invalid Kind enum value")
-	errInvalidPostFormats200ApplicationJsonEnumValue    = errors.New("invalid PostFormats200ApplicationJson enum value")
-	errInvalidPostFormats200HeadersXFormatEnumValue     = errors.New("invalid PostFormats200HeadersXFormat enum value")
-	errInvalidPostFormatsQueryFormatsItemEnumValue      = errors.New("invalid PostFormatsQueryFormatsItem enum value")
-	errInvalidPostFormatsRequestBodyLayoutEnumEnumValue = errors.New("invalid PostFormatsRequestBodyLayoutEnum enum value")
-	errInvalidPostFormatsRequestBodySizesItemEnumValue  = errors.New("invalid PostFormatsRequestBodySizesItem enum value")
-	errNameIsRequired                                   = errors.New("name is required")
-	errTextIsRequired                                   = errors.New("text is required")
-	errYearIsRequired                                   = errors.New("year is required")
+	errCopiesIsRequired                                  = errors.New("copies is required")
+	errEmailIsRequired                                   = errors.New("email is required")
+	errInvalidKindEnumValue                              = errors.New("invalid Kind enum value")
+	errInvalidPostFormats200ApplicationJsonEnumValue     = errors.New("invalid PostFormats200ApplicationJson enum value")
+	errInvalidPostFormats200HeadersXFormatEnumValue      = errors.New("invalid PostFormats200HeadersXFormat enum value")
+	errInvalidPostFormats200HeadersXFormatsItemEnumValue = errors.New("invalid PostFormats200HeadersXFormatsItem enum value")
+	errInvalidPostFormatsQueryFormatsItemEnumValue       = errors.New("invalid PostFormatsQueryFormatsItem enum value")
+	errInvalidPostFormatsRequestBodyLayoutEnumEnumValue  = errors.New("invalid PostFormatsRequestBodyLayoutEnum enum value")
+	errInvalidPostFormatsRequestBodySizesItemEnumValue   = errors.New("invalid PostFormatsRequestBodySizesItem enum value")
+	errNameIsRequired                                    = errors.New("name is required")
+	errTextIsRequired                                    = errors.New("text is required")
+	errYearIsRequired                                    = errors.New("year is required")
 )
 
 type Book struct {
@@ -497,6 +498,21 @@ func (enum PostFormats200HeadersXFormat) Check() error {
 }
 
 func (enum *PostFormats200HeadersXFormat) UnmarshalJSON(data []byte) error {
+	return oas.DecodeEnum(data, enum)
+}
+
+type PostFormats200HeadersXFormatsItem string
+
+var (
+	PostFormats200HeadersXFormatsItemPaper PostFormats200HeadersXFormatsItem = "paper"
+	PostFormats200HeadersXFormatsItemAudio PostFormats200HeadersXFormatsItem = "audio"
+)
+
+func (enum PostFormats200HeadersXFormatsItem) Check() error {
+	return oas.OneOf(enum, errInvalidPostFormats200HeadersXFormatsItemEnumValue, PostFormats200HeadersXFormatsItemPaper, PostFormats200HeadersXFormatsItemAudio)
+}
+
+func (enum *PostFormats200HeadersXFormatsItem) UnmarshalJSON(data []byte) error {
 	return oas.DecodeEnum(data, enum)
 }
 

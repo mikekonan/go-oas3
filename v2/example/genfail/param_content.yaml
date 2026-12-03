@@ -1,0 +1,24 @@
+# category: param-content
+# want: GET /parcels: parameter filter: describe it with schema, content is not supported
+# flags: -compat
+openapi: 3.0.0
+info:
+  title: genfail
+  version: 1.0.0
+paths:
+  /parcels:
+    get:
+      parameters:
+        - in: query
+          name: filter
+          content:
+            application/json:
+              schema:
+                type: object
+      responses:
+        "204":
+          description: done
+components:
+  schemas:
+    Parcel:
+      type: string

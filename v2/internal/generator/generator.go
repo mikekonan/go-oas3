@@ -1059,6 +1059,21 @@ func (generator *Generator) trimPackagePath(from string) string {
 	return from[index+1:]
 }
 
+// zeroInvalid tells whether v rejects the zero value of its Go type, so a
+// zero is never a value the service means to send.
+func zeroInvalid(v *openapi3.Schema) bool {
+	switch {
+	case len(v.Enum) > 0:
+		return !slices.Contains(v.Enum, any(""))
+	case isSchemaType(v.Type, "string"):
+		return v.MinLength > 0
+	case isSchemaType(v.Type, "array"):
+		return v.MinItems > 0
+	default:
+		return excludesZero(v)
+	}
+}
+
 // excludesZero tells whether the numeric bounds of v reject zero.
 func excludesZero(v *openapi3.Schema) bool {
 	low := v.Min != nil && (*v.Min > 0 || *v.Min == 0 && v.ExclusiveMin)

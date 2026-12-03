@@ -31,8 +31,9 @@ func (generator *Generator) Check(swagger *openapi3.T) error {
 
 	pathParams(swagger)
 	ops := generator.operations(swagger)
-	// The other checks read the extensions as their types.
-	if errs := extRules(swagger, ops); len(errs) > 0 {
+	// The other checks read the extensions as their types, and the schema
+	// of each parameter.
+	if errs := append(extRules(swagger, ops), generator.paramRules(ops)...); len(errs) > 0 {
 		return errors.Join(errs...)
 	}
 
@@ -84,6 +85,59 @@ func pathParams(swagger *openapi3.T) {
 		}
 
 		item.Parameters = nil
+	}
+}
+
+// paramRules: a parameter and a response header have a schema. The
+// generated code cannot read or write one by its content, such as JSON in
+// a query parameter. Without -compat a response header is a value that
+// cast.ToString can write, or a list of them; v1 sent an empty value for
+// anything else.
+func (generator *Generator) paramRules(ops []operation) []error {
+	var errs []error
+	for _, o := range ops {
+		for _, p := range o.op.Parameters {
+			if p.Value != nil && (p.Value.Schema == nil || p.Value.Schema.Value == nil) {
+				errs = append(errs, fmt.Errorf("%s %s: parameter %s: describe it with schema, content is not supported", o.method, o.path, p.Value.Name))
+			}
+		}
+
+		if o.op.Responses == nil {
+			continue
+		}
+
+		for _, status := range sortedMapKeys(o.op.Responses.Map()) {
+			resp := o.op.Responses.Value(status)
+			if resp == nil || resp.Value == nil {
+				continue
+			}
+
+			for _, name := range sortedMapKeys(resp.Value.Headers) {
+				h := resp.Value.Headers[name]
+				switch {
+				case h == nil || h.Value == nil, strings.EqualFold(name, "set-cookie"), strings.EqualFold(name, "content-encoding"):
+				case h.Value.Schema == nil || h.Value.Schema.Value == nil:
+					errs = append(errs, fmt.Errorf("%s %s: response %s: header %s: describe it with schema, content is not supported", o.method, o.path, status, name))
+				case generator.typed() && !generator.headerValue(h.Value.Schema.Value, true):
+					errs = append(errs, fmt.Errorf("%s %s: response %s: header %s: a header is a string, a number, a boolean or a list of them", o.method, o.path, status, name))
+				}
+			}
+		}
+	}
+
+	return errs
+}
+
+// headerValue: cast.ToString writes s, or each item of it when list is
+// true and s is a list.
+func (generator *Generator) headerValue(s *openapi3.Schema, list bool) bool {
+	switch {
+	case generator.typee.hasXGoType(s), len(s.Enum) > 0:
+		return true
+	case isSchemaType(s.Type, "array"):
+		return list && s.Items != nil && s.Items.Value != nil && generator.headerValue(s.Items.Value, false)
+	default:
+		return isSchemaType(s.Type, "string") || isSchemaType(s.Type, "integer") || isSchemaType(s.Type, "number") || isSchemaType(s.Type, "boolean")
 	}
 }
 

@@ -11,6 +11,7 @@ import (
 	cast "github.com/spf13/cast"
 	"log/slog"
 	"net/http"
+	"reflect"
 	"strconv"
 )
 
@@ -449,11 +450,33 @@ var (
 )
 
 type PostFormats200Headers struct {
-	XFormat PostFormats200HeadersXFormat
+	XCount   int
+	XFormat  PostFormats200HeadersXFormat
+	XFormats []PostFormats200HeadersXFormatsItem
+	XLayout  *string
 }
 
 func (h PostFormats200Headers) Apply(dst http.Header) {
-	dst.Set("x-format", cast.ToString(h.XFormat))
+	if !reflect.ValueOf(h.XCount).IsZero() {
+		dst.Set("x-count", cast.ToString(h.XCount))
+	} else {
+		dst["X-Count"] = nil
+	}
+	if !reflect.ValueOf(h.XFormat).IsZero() {
+		dst.Set("x-format", cast.ToString(h.XFormat))
+	} else {
+		dst["X-Format"] = nil
+	}
+	if !reflect.ValueOf(h.XFormats).IsZero() {
+		dst.Set("x-formats", oas.HeaderList(h.XFormats, cast.ToString))
+	} else {
+		dst["X-Formats"] = nil
+	}
+	if h.XLayout != nil {
+		dst.Set("x-layout", cast.ToString(*h.XLayout))
+	} else {
+		dst["X-Layout"] = nil
+	}
 }
 
 type PostFormatsRequestQuery struct {
@@ -556,12 +579,16 @@ var (
 )
 
 type GetShelvesShelf200Headers struct {
-	XSign  string
+	XSign  *string
 	XTrace string
 }
 
 func (h GetShelvesShelf200Headers) Apply(dst http.Header) {
-	dst.Set("x-sign", cast.ToString(h.XSign))
+	if h.XSign != nil {
+		dst.Set("x-sign", cast.ToString(*h.XSign))
+	} else {
+		dst["X-Sign"] = nil
+	}
 	dst.Set("x-trace", cast.ToString(h.XTrace))
 }
 

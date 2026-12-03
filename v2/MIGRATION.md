@@ -465,6 +465,10 @@ behaviour.
   of its own: `by-air` and `by_air` both give `ByAir`. Other values stop
   generation; v1 stopped with a panic, or wrote code that did not compile.
   A `null` value is allowed and gets no constant.
+- A parameter or a response header described with `content` instead of
+  `schema` stops generation. v1 stopped with a panic.
+- A response header that is a list goes out as its items joined by commas,
+  the simple style of OpenAPI. v1 sent an empty value.
 - A content without a schema gets the schema of its type: a string for
   `text/*` and XML, bytes for binary types, any value for JSON. v1 stopped
   with a panic.
@@ -542,6 +546,15 @@ unless the item says otherwise.
 - A request body is read up to 10 MiB, also with `-compat`. A larger body
   fails as a bad request. `oas.BodyLimit(n)` sets another limit, and `0`
   turns it off. v1 read a body of any size into memory.
+
+- A response header is a string, a number, a boolean or a list of them;
+  another schema, such as an object, stops generation. v1 sent an empty
+  value. A header with `x-go-pointer` is not sent while it is nil, and an
+  optional header is not sent while it is zero when it has
+  `x-go-omitempty` or a schema that rejects zero, such as an enum without
+  `""` or `minItems: 1`. v1 sent an empty value. Other zeros go out as in
+  v1: an optional integer at `0` sends `0`. A header that is not sent is
+  still declared, so a finisher may set it.
 
 - The free response `<Op>Custom` of x-go-generics may send only what the
   operation declares: the status, the headers of that status and one of its

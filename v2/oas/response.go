@@ -3,6 +3,7 @@ package oas
 import (
 	"net/http"
 	"slices"
+	"strings"
 )
 
 // reply is the data of a response. Steps copy it by value; maps and slices
@@ -223,6 +224,8 @@ func (Binary[K, B]) from(r reply) Binary[K, B] {
 }
 
 // HeaderSet is a generated struct of the headers one status declares.
+// Apply sets the headers it sends and gives the others a nil value: such a
+// header is declared, so a finisher may set it, but it is not on the wire.
 type HeaderSet interface {
 	Apply(dst http.Header)
 }
@@ -245,6 +248,17 @@ func (s Headers[H, N]) Headers(headers H) N {
 	var n N
 
 	return n.from(r)
+}
+
+// HeaderList is the value of a list header in the simple style of
+// OpenAPI: the items, each through str, joined by commas.
+func HeaderList[T any](items []T, str func(any) string) string {
+	parts := make([]string, len(items))
+	for i, item := range items {
+		parts[i] = str(item)
+	}
+
+	return strings.Join(parts, ",")
 }
 
 func (s Headers[H, N]) get() reply {

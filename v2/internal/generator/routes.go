@@ -3,6 +3,7 @@ package generator
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -638,18 +639,46 @@ func (generator *Generator) responseBodyType(o operation, status string, ct stri
 	return jen.Qual(generator.config.ComponentsPackage, generator.inlineResponseBodyTypeName(o.name, status, ct))
 }
 
-// headersStruct is the typed headers of a response. Apply writes them the way
-// v1 did: every field through cast.ToString.
+// headersStruct is the typed headers of a response. Apply writes every
+// field through cast.ToString, as v1 did, and a list of values as its items
+// joined by commas, where v1 wrote an empty value. Without -compat a nil
+// x-go-pointer is not sent, and neither is a zero optional header with
+// x-go-omitempty or with a schema that rejects zero, such as an enum: a zero
+// there is never a value the service means to send.
 func (generator *Generator) headersStruct(name string, headers map[string]*openapi3.HeaderRef) jen.Code {
 	entries := sortedMapEntries(headers)
 	fields := make([]jen.Code, 0, len(entries))
 	sets := make([]jen.Code, 0, len(entries))
 	for _, entry := range entries {
+		h := entry.Value.Value
 		fieldName := generator.normalizer.normalize(entry.Key)
 		field := jen.Id(fieldName)
-		generator.typee.fillGoType(field, "", fieldName, entry.Value.Value.Schema, false, false)
+		generator.typee.fillGoType(field, "", fieldName, h.Schema, false, false)
 		fields = append(fields, field)
-		sets = append(sets, jen.Id("dst").Dot("Set").Call(jen.Lit(entry.Key), jen.Qual(castPkg, "ToString").Call(jen.Id("h").Dot(fieldName))))
+
+		value, guard := jen.Id("h").Dot(fieldName), jen.Code(nil)
+		switch {
+		case !generator.typed():
+		case generator.typee.getXGoPointer(h.Schema.Value):
+			guard = jen.Id("h").Dot(fieldName).Op("!=").Nil()
+			value = jen.Op("*").Id("h").Dot(fieldName)
+		case !h.Required && (generator.typee.getXGoOmitemptyFromSchemaRef(h.Schema) || !generator.typee.hasXGoType(h.Schema.Value) && zeroInvalid(h.Schema.Value)):
+			guard = jen.Op("!").Qual("reflect", "ValueOf").Call(jen.Id("h").Dot(fieldName)).Dot("IsZero").Call()
+		}
+
+		str := jen.Qual(castPkg, "ToString").Call(value)
+		if isSchemaType(h.Schema.Value.Type, "array") && !generator.typee.hasXGoType(h.Schema.Value) && generator.headerValue(h.Schema.Value, true) {
+			str = jen.Qual(oasPkg, "HeaderList").Call(value, jen.Qual(castPkg, "ToString"))
+		}
+
+		set := jen.Id("dst").Dot("Set").Call(jen.Lit(entry.Key), str)
+		if guard != nil {
+			// A nil value declares the header without sending it, so a
+			// finisher may still set it.
+			set = jen.If(guard).Block(set).Else().Block(jen.Id("dst").Index(jen.Lit(http.CanonicalHeaderKey(entry.Key))).Op("=").Nil())
+		}
+
+		sets = append(sets, set)
 	}
 
 	return jen.Type().Id(name).Struct(fields...).Line().Line().

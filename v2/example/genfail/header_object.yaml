@@ -1,0 +1,20 @@
+# category: header-shape
+# want: GET /parcels: response 200: header x-route: a header is a string, a number, a boolean or a list of them
+openapi: 3.0.0
+info:
+  title: genfail
+  version: 1.0.0
+  x-audience: company-internal
+paths:
+  /parcels:
+    get:
+      responses:
+        "200":
+          description: done
+          headers:
+            x-route:
+              schema:
+                type: object
+                properties:
+                  from:
+                    type: string

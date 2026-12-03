@@ -167,16 +167,19 @@ func TestBody(t *testing.T) {
 func TestEnums(t *testing.T) {
 	srv := newServer(t)
 
+	// headers: x-format, x-formats, x-count and x-layout; "-" is a header
+	// that is not sent.
 	cases := []struct {
 		name, query, body string
 		status            int
-		header, want      string
+		headers           [4]string
+		want              string
 	}{
-		{"valid", "?formats=audio&formats=paper", `{"layout":"grid","sizes":["s","m"]}`, 200, "audio", `"audio"`},
-		{"no query", "", `{}`, 200, "paper", `"paper"`},
-		{"query item off enum", "?formats=video", `{}`, 400, "", ""},
-		{"body property off enum", "", `{"layout":"table"}`, 400, "", ""},
-		{"body item off enum", "", `{"sizes":["s","xl"]}`, 400, "", ""},
+		{"valid", "?formats=audio&formats=paper", `{"layout":"grid","sizes":["s","m"]}`, 200, [4]string{"audio", "audio,paper", "2", "grid"}, `"audio"`},
+		{"no query", "", `{}`, 200, [4]string{"paper", "-", "-", "-"}, `"paper"`},
+		{"query item off enum", "?formats=video", `{}`, 400, [4]string{"-", "-", "-", "-"}, ""},
+		{"body property off enum", "", `{"layout":"table"}`, 400, [4]string{"-", "-", "-", "-"}, ""},
+		{"body item off enum", "", `{"sizes":["s","xl"]}`, 400, [4]string{"-", "-", "-", "-"}, ""},
 	}
 
 	for _, tc := range cases {
@@ -191,8 +194,16 @@ func TestEnums(t *testing.T) {
 			defer resp.Body.Close()
 			raw, _ := io.ReadAll(resp.Body)
 			body := string(bytes.TrimSpace(raw))
-			if resp.StatusCode != tc.status || resp.Header.Get("x-format") != tc.header || tc.want != "" && body != tc.want {
-				t.Fatalf("got %d %q %s, want %d %q %s", resp.StatusCode, resp.Header.Get("x-format"), body, tc.status, tc.header, tc.want)
+			var headers [4]string
+			for i, key := range []string{"x-format", "x-formats", "x-count", "x-layout"} {
+				headers[i] = "-"
+				if v, ok := resp.Header[http.CanonicalHeaderKey(key)]; ok {
+					headers[i] = strings.Join(v, "|")
+				}
+			}
+
+			if resp.StatusCode != tc.status || headers != tc.headers || tc.want != "" && body != tc.want {
+				t.Fatalf("got %d %q %s, want %d %q %s", resp.StatusCode, headers, body, tc.status, tc.headers, tc.want)
 			}
 		})
 	}

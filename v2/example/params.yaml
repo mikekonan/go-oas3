@@ -140,6 +140,24 @@ paths:
               schema:
                 type: string
                 enum: [paper, audio]
+            x-formats:
+              description: all formats of the query, joined by commas, not sent for none
+              schema:
+                type: array
+                minItems: 1
+                items:
+                  type: string
+                  enum: [paper, audio]
+            x-count:
+              description: the number of formats of the query, not sent for none
+              schema:
+                type: integer
+                x-go-omitempty: true
+            x-layout:
+              description: the layout of the body when it has one
+              schema:
+                type: string
+                x-go-pointer: true
           content:
             application/json:
               schema:
@@ -196,8 +214,10 @@ paths:
           description: the shelf
           headers:
             x-sign:
+              description: the service leaves it nil, so it is declared but not sent until the finisher sets it
               schema:
                 type: string
+                x-go-pointer: true
             x-trace:
               description: a header, not the extension
               schema:
