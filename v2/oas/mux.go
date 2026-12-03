@@ -13,6 +13,7 @@ import (
 	"mime"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -400,6 +401,10 @@ func (m *Mux) readBody(c *call, op *Operation) (body []byte, bodyErr error) {
 		bodyErr = fmt.Errorf("content type %q is not a JSON type", got)
 	case m.jsonDepth > 0 && readJSON && tooDeep(data, m.jsonDepth):
 		bodyErr = fmt.Errorf("the body is nested more than %d levels deep", m.jsonDepth)
+	case !m.laxBody && readJSON:
+		if key, ok := repeatedKey(data); ok {
+			bodyErr = fmt.Errorf("an object in the body has the key %s twice", strconv.Quote(key))
+		}
 	}
 
 	return data, bodyErr
@@ -437,6 +442,56 @@ func tooDeep(data []byte, limit int) bool {
 	}
 
 	return false
+}
+
+// repeatedKey finds a key that one object in the JSON text data has twice.
+// encoding/json keeps the last value of such a key and many other readers
+// keep the first, so a proxy, a log or a signature check in front of the
+// service may see one body and the service another. data need not be
+// valid: the decoder reports that.
+func repeatedKey(data []byte) (string, bool) {
+	type level struct {
+		keys map[string]bool // nil in an array
+		key  bool            // the next token of the object is a key
+	}
+
+	var stack []level
+	dec := json.NewDecoder(bytes.NewReader(data))
+	for {
+		t, err := dec.Token()
+		if err != nil {
+			return "", false
+		}
+
+		if n := len(stack); n > 0 && stack[n-1].key && t != json.Delim('}') {
+			key, _ := t.(string)
+			if stack[n-1].keys[key] {
+				return key, true
+			}
+
+			stack[n-1].keys[key] = true
+			stack[n-1].key = false
+
+			continue
+		}
+
+		switch t {
+		case json.Delim('{'):
+			stack = append(stack, level{keys: map[string]bool{}, key: true})
+
+			continue
+		case json.Delim('['):
+			stack = append(stack, level{})
+
+			continue
+		case json.Delim('}'), json.Delim(']'):
+			stack = stack[:len(stack)-1]
+		}
+
+		if n := len(stack); n > 0 && stack[n-1].keys != nil {
+			stack[n-1].key = true
+		}
+	}
 }
 
 // accepts tells whether a body of content type got may go to an operation

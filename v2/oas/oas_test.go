@@ -578,9 +578,11 @@ func TestRequestBody(t *testing.T) {
 	}
 }
 
-// TestJSONDepth: a JSON body nested deeper than the limit fails before it
-// is decoded; brackets in strings do not count.
-func TestJSONDepth(t *testing.T) {
+// TestJSONShape: a JSON body nested deeper than the limit fails before it
+// is decoded; brackets in strings do not count. A key sent twice in one
+// object fails too, as readers differ on which value wins; a lax mux
+// keeps the last one, as encoding/json does.
+func TestJSONShape(t *testing.T) {
 	nested := func(title string, depth int) string {
 		return `{"title":` + title + `,"x":` + strings.Repeat("[", depth-1) + strings.Repeat("]", depth-1) + "}"
 	}
@@ -595,6 +597,13 @@ func TestJSONDepth(t *testing.T) {
 		{"brackets in a string", nil, nested(`"\\\"[[{{"`, 64), "<nil>"},
 		{"own limit", []oas.Option{oas.JSONDepth(2)}, nested(`"t"`, 3), "the body is nested more than 2 levels deep"},
 		{"no limit", []oas.Option{oas.JSONDepth(0)}, nested(`"t"`, 500), "<nil>"},
+		{"key twice", nil, `{"title":"t","title":"u"}`, `an object in the body has the key "title" twice`},
+		{"key twice, escaped", nil, `{"title":"t","\u0074itle":"u"}`, `an object in the body has the key "title" twice`},
+		{"key twice, nested", nil, `{"title":"t","x":[{"a":1},{"b":{"c":2,"c":3}}]}`, `an object in the body has the key "c" twice`},
+		{"key twice, after a nested object", nil, `{"x":{"a":1},"title":"t","x":2}`, `an object in the body has the key "x" twice`},
+		{"key in two objects", nil, `{"title":"t","x":{"title":"u"},"y":[{"a":1},{"a":2}]}`, "<nil>"},
+		{"key twice, lax", []oas.Option{oas.LaxBody()}, `{"title":"t","title":"u"}`, "<nil>"},
+		{"key and string value", nil, `{"title":"title","x":"title"}`, "<nil>"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

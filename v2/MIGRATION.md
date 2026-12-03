@@ -684,6 +684,12 @@ unless the item says otherwise.
   The decoder of a type that holds itself, such as a tree, reads the rest
   of the body again at each level, so without a limit one deep body can
   hold a CPU for seconds.
+- A JSON request body in which one object has the same key twice fails as
+  a bad request: `{"a":1,"a":2}`, also when one of the keys is written
+  with escapes. The same key in two different objects is fine. v1 kept
+  the last value, as encoding/json does, while many other readers keep the
+  first, so a proxy or a signature check could see another request than
+  the service. With `-compat` the last value still wins.
 
 - An optional property leaves a zero value that its schema does not allow off the wire:
   `null` for a nil list, map, pointer or value of any type, unless the
