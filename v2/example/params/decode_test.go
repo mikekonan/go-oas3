@@ -37,6 +37,9 @@ func TestLabelBounds(t *testing.T) {
 		{"item too long", `{"code":"ab","mails":["a@b.c","ab@cd.e"]}`, false},
 		{"maxLength 0", `{"code":"ab","none":"a"}`, false},
 		{"pointer trimmed", `{"code":"ab","tag":"  abc  "}`, true},
+		{"nullable enum null", `{"code":"ab","shade":null}`, true},
+		{"nullable enum off", `{"code":"ab","shade":"pink"}`, false},
+		{"enum null", `{"code":"ab","fit":null}`, false},
 	}
 
 	for _, tt := range tests {

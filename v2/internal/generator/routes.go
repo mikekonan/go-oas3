@@ -830,8 +830,14 @@ func (generator *Generator) parseCalls(v variant, groups []paramGroup) []jen.Cod
 	calls = append(calls, jen.Id("p").Dot("Body").Call(jen.Op("&").Id("r").Dot("Body"), jen.Qual(oasPkg, decode)))
 	// Bytes have nothing to check; v1 checked no octet-stream body at all.
 	bytes := kind == media.Binary && (!generator.typed() || v.body.Value.Format == "binary")
+	check := generator.bodyCheck(v.body)
+	if decode == "Bytes" && len(v.body.Value.Enum) > 0 && !generator.shouldUseExternalTypeAlias(v.body.Value) {
+		// Bytes only converts the text; the enum checks it here.
+		check = jen.Id("r").Dot("Body").Dot("Check")
+	}
+
 	if !bytes && !generator.typee.getXGoSkipValidation(v.body.Value) {
-		calls = append(calls, jen.Id("p").Dot("Validate").Call(jen.Qual(oasPkg, "InBody"), generator.bodyCheck(v.body)))
+		calls = append(calls, jen.Id("p").Dot("Validate").Call(jen.Qual(oasPkg, "InBody"), check))
 	}
 
 	return calls

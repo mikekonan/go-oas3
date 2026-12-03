@@ -159,6 +159,10 @@ func (enum *GenericResponseResultEnum) UnmarshalJSON(data []byte) error {
 	return oas.DecodeEnum(data, enum)
 }
 
+func (enum *GenericResponseResultEnum) UnmarshalText(text []byte) error {
+	return oas.TextEnum(text, enum)
+}
+
 type WithEnum string
 
 var (
@@ -172,4 +176,8 @@ func (enum WithEnum) Check() error {
 
 func (enum *WithEnum) UnmarshalJSON(data []byte) error {
 	return oas.DecodeEnum(data, enum)
+}
+
+func (enum *WithEnum) UnmarshalText(text []byte) error {
+	return oas.TextEnum(text, enum)
 }

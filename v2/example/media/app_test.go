@@ -26,6 +26,10 @@ func (parcels) PostCodes(context.Context, PostCodesRequest) PostCodesResponse {
 	return PostCodes204
 }
 
+func (parcels) PostGrades(context.Context, PostGradesRequest) PostGradesResponse {
+	return PostGrades204
+}
+
 func (parcels) PutLabels(_ context.Context, req PutLabelsRequest) PutLabelsResponse {
 	return PutLabels200.Body(append(req.Body, '!'))
 }
@@ -89,6 +93,12 @@ func TestMedia(t *testing.T) {
 		{"xml without a required element", "POST", "/manifests", "text/xml", "<manifest></manifest>", 400, "", ""},
 		{"xml without a required nested element", "POST", "/manifests", "text/xml", "<manifest><Ref>r1</Ref><line></line></manifest>", 400, "", ""},
 		{"xml nested too small", "POST", "/manifests", "text/xml", "<manifest><Ref>r1</Ref><line><qty>0</qty></line></manifest>", 400, "", ""},
+		{"xml enums", "POST", "/manifests", "text/xml", `<manifest mode="sea"><Ref>r1</Ref><line><qty>2</qty><unit>bag</unit></line></manifest>`,
+			200, "text/xml", `<manifest mode="sea"><Ref>r1</Ref><line><qty>2</qty><unit>bag</unit></line><stops></stops></manifest>`},
+		{"xml attribute off enum", "POST", "/manifests", "text/xml", `<manifest mode="rail"><Ref>r1</Ref></manifest>`, 400, "", ""},
+		{"xml element off enum", "POST", "/manifests", "text/xml", "<manifest><Ref>r1</Ref><line><qty>2</qty><unit>crate</unit></line></manifest>", 400, "", ""},
+		{"text enum", "POST", "/grades", "text/plain", "high", 204, "", ""},
+		{"text off enum", "POST", "/grades", "text/plain", "mid", 400, "", ""},
 		{"xml of another root", "POST", "/manifests", "text/xml", "<Manifest><Ref>r1</Ref></Manifest>", 400, "", ""},
 		{"xml string as it is", "POST", "/feeds", "application/atom+xml", "<feed/>", 200, "application/atom+xml", "<feed/>"},
 		{"problem json", "POST", "/problems", "application/problem+json", `{"Ref":"r1"}`, 204, "", ""},

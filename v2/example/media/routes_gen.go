@@ -36,6 +36,7 @@ type Failures interface {
 type ParcelsService interface {
 	PostCodes(ctx context.Context, req PostCodesRequest) PostCodesResponse
 	PostFeeds(ctx context.Context, req PostFeedsRequest) PostFeedsResponse
+	PostGrades(ctx context.Context, req PostGradesRequest) PostGradesResponse
 	PutLabels(ctx context.Context, req PutLabelsRequest) PutLabelsResponse
 	PostManifests(ctx context.Context, req PostManifestsRequest) PostManifestsResponse
 	PostNotes(ctx context.Context, req PostNotesRequest) PostNotesResponse
@@ -83,6 +84,16 @@ func mountParcels(m *oas.Mux, s ParcelsService) {
 		Pattern:      "/feeds",
 		Tags:         []string{"parcels"},
 	}, (*PostFeedsRequest).parse, s.PostFeeds, oas.Fails(400))
+	oas.Handle(m, oas.Operation{
+		Audience:     oas.CompanyInternal,
+		BodyRequired: true,
+		ContentType:  "text/plain",
+		Method:       "POST",
+		Name:         "PostGrades",
+		NoContent:    true,
+		Pattern:      "/grades",
+		Tags:         []string{"parcels"},
+	}, (*PostGradesRequest).parse, s.PostGrades, oas.Fails(400))
 	oas.Handle(m, oas.Operation{
 		Audience:    oas.CompanyInternal,
 		ContentType: "application/octet-stream",
@@ -183,6 +194,25 @@ func (r *PostFeedsRequest) parse(p *oas.Parser) {
 	p.Validate(oas.InBody, func() error {
 		return validation.Validate(&r.Body)
 	})
+}
+
+type opPostGrades struct{}
+
+type PostGradesResponse = oas.Response[opPostGrades]
+
+var (
+	PostGrades204 = oas.Reply[oas.Response[opPostGrades]](204, "")
+	PostGrades400 = oas.Reply[oas.Response[opPostGrades]](400, "")
+)
+
+type PostGradesRequest struct {
+	oas.Request[opPostGrades]
+	Body PostGradesRequestBody
+}
+
+func (r *PostGradesRequest) parse(p *oas.Parser) {
+	p.Body(&r.Body, oas.Bytes)
+	p.Validate(oas.InBody, r.Body.Check)
 }
 
 type opPutLabels struct{}

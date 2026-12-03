@@ -277,3 +277,7 @@ func (enum Kind) Check() error {
 func (enum *Kind) UnmarshalJSON(data []byte) error {
 	return oas.DecodeEnum(data, enum)
 }
+
+func (enum *Kind) UnmarshalText(text []byte) error {
+	return oas.TextEnum(text, enum)
+}

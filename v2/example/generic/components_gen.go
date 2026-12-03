@@ -254,3 +254,7 @@ func (enum GetWidgetsListQuerySortEnum) Check() error {
 func (enum *GetWidgetsListQuerySortEnum) UnmarshalJSON(data []byte) error {
 	return oas.DecodeEnum(data, enum)
 }
+
+func (enum *GetWidgetsListQuerySortEnum) UnmarshalText(text []byte) error {
+	return oas.TextEnum(text, enum)
+}

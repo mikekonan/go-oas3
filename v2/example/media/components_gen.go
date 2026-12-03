@@ -11,13 +11,17 @@ import (
 )
 
 var (
-	errQtyIsRequired = errors.New("qty is required")
-	errRefIsRequired = errors.New("Ref is required")
+	errInvalidLineUnitEnumEnumValue          = errors.New("invalid LineUnitEnum enum value")
+	errInvalidManifestModeEnumEnumValue      = errors.New("invalid ManifestModeEnum enum value")
+	errInvalidPostGradesRequestBodyEnumValue = errors.New("invalid PostGradesRequestBody enum value")
+	errQtyIsRequired                         = errors.New("qty is required")
+	errRefIsRequired                         = errors.New("Ref is required")
 )
 
 type Line struct {
-	XMLName xml.Name `json:"-" xml:"line"`
-	Qty     int      `json:"qty" xml:"qty"`
+	XMLName xml.Name     `json:"-" xml:"line"`
+	Qty     int          `json:"qty" xml:"qty"`
+	Unit    LineUnitEnum `json:"unit,omitzero" xml:"unit,omitempty"`
 }
 
 func (body *Line) UnmarshalJSON(data []byte) error {
@@ -70,11 +74,12 @@ func (body Line) Validate() error {
 }
 
 type Manifest struct {
-	XMLName xml.Name `json:"-" xml:"manifest"`
-	Ref     string   `json:"Ref" xml:"Ref"`
-	ID      int      `json:"id,omitempty" xml:"id,attr,omitempty"`
-	Lines   []Line   `json:"lines,omitempty" xml:"line,omitempty"`
-	Stops   []string `json:"stops,omitempty" xml:"stops>stop,omitempty"`
+	XMLName xml.Name         `json:"-" xml:"manifest"`
+	Ref     string           `json:"Ref" xml:"Ref"`
+	ID      int              `json:"id,omitempty" xml:"id,attr,omitempty"`
+	Lines   []Line           `json:"lines,omitempty" xml:"line,omitempty"`
+	Mode    ManifestModeEnum `json:"mode,omitzero" xml:"mode,attr,omitempty"`
+	Stops   []string         `json:"stops,omitempty" xml:"stops>stop,omitempty"`
 }
 
 func (body *Manifest) UnmarshalJSON(data []byte) error {
@@ -131,6 +136,25 @@ type PostCodesRequestBody = []string
 
 type PostFeedsRequestBody = string
 
+type PostGradesRequestBody string
+
+var (
+	PostGradesRequestBodyLow  PostGradesRequestBody = "low"
+	PostGradesRequestBodyHigh PostGradesRequestBody = "high"
+)
+
+func (enum PostGradesRequestBody) Check() error {
+	return oas.OneOf(enum, errInvalidPostGradesRequestBodyEnumValue, PostGradesRequestBodyLow, PostGradesRequestBodyHigh)
+}
+
+func (enum *PostGradesRequestBody) UnmarshalJSON(data []byte) error {
+	return oas.DecodeEnum(data, enum)
+}
+
+func (enum *PostGradesRequestBody) UnmarshalText(text []byte) error {
+	return oas.TextEnum(text, enum)
+}
+
 type PostNotesRequestBody = string
 
 type PostScansRequestBody = []byte
@@ -146,3 +170,41 @@ type PostNotes200TextPlain = string
 type PostScans200ApplicationOctetStream = []byte
 
 type PutLabels200ImagePng = []byte
+
+type LineUnitEnum string
+
+var (
+	LineUnitEnumBox LineUnitEnum = "box"
+	LineUnitEnumBag LineUnitEnum = "bag"
+)
+
+func (enum LineUnitEnum) Check() error {
+	return oas.OneOf(enum, errInvalidLineUnitEnumEnumValue, LineUnitEnumBox, LineUnitEnumBag)
+}
+
+func (enum *LineUnitEnum) UnmarshalJSON(data []byte) error {
+	return oas.DecodeEnum(data, enum)
+}
+
+func (enum *LineUnitEnum) UnmarshalText(text []byte) error {
+	return oas.TextEnum(text, enum)
+}
+
+type ManifestModeEnum string
+
+var (
+	ManifestModeEnumAir ManifestModeEnum = "air"
+	ManifestModeEnumSea ManifestModeEnum = "sea"
+)
+
+func (enum ManifestModeEnum) Check() error {
+	return oas.OneOf(enum, errInvalidManifestModeEnumEnumValue, ManifestModeEnumAir, ManifestModeEnumSea)
+}
+
+func (enum *ManifestModeEnum) UnmarshalJSON(data []byte) error {
+	return oas.DecodeEnum(data, enum)
+}
+
+func (enum *ManifestModeEnum) UnmarshalText(text []byte) error {
+	return oas.TextEnum(text, enum)
+}

@@ -18,6 +18,8 @@ var (
 	errCopiesIsRequired                                  = errors.New("copies is required")
 	errEmailIsRequired                                   = errors.New("email is required")
 	errInvalidKindEnumValue                              = errors.New("invalid Kind enum value")
+	errInvalidLabelFitEnumEnumValue                      = errors.New("invalid LabelFitEnum enum value")
+	errInvalidLabelShadeEnumEnumValue                    = errors.New("invalid LabelShadeEnum enum value")
 	errInvalidPostFormats200ApplicationJsonEnumValue     = errors.New("invalid PostFormats200ApplicationJson enum value")
 	errInvalidPostFormats200HeadersXFormatEnumValue      = errors.New("invalid PostFormats200HeadersXFormat enum value")
 	errInvalidPostFormats200HeadersXFormatsItemEnumValue = errors.New("invalid PostFormats200HeadersXFormatsItem enum value")
@@ -200,14 +202,16 @@ func (body Edition) Validate() error {
 }
 
 type Label struct {
-	Code   *string   `json:"code" xml:"code"`
-	ID     uuid.UUID `json:"id" xml:"id"`
-	Mails  []string  `json:"mails,omitzero" xml:"mails,omitempty"`
-	None   string    `json:"none" xml:"none"`
-	Note   *string   `json:"note,omitzero" xml:"note,omitempty"`
-	Stamp  []byte    `json:"stamp,omitzero" xml:"stamp,omitempty"`
-	Tag    *string   `json:"tag,omitzero" xml:"tag,omitempty"`
-	Weight *int      `json:"weight,omitzero" xml:"weight,omitempty"`
+	Code   *string        `json:"code" xml:"code"`
+	Fit    LabelFitEnum   `json:"fit,omitzero" xml:"fit,omitempty"`
+	ID     uuid.UUID      `json:"id" xml:"id"`
+	Mails  []string       `json:"mails,omitzero" xml:"mails,omitempty"`
+	None   string         `json:"none" xml:"none"`
+	Note   *string        `json:"note,omitzero" xml:"note,omitempty"`
+	Shade  LabelShadeEnum `json:"shade,omitzero" xml:"shade,omitempty"`
+	Stamp  []byte         `json:"stamp,omitzero" xml:"stamp,omitempty"`
+	Tag    *string        `json:"tag,omitzero" xml:"tag,omitempty"`
+	Weight *int           `json:"weight,omitzero" xml:"weight,omitempty"`
 }
 
 func (body *Label) UnmarshalJSON(data []byte) error {
@@ -468,6 +472,10 @@ func (enum *PostFormats200ApplicationJson) UnmarshalJSON(data []byte) error {
 	return oas.DecodeEnum(data, enum)
 }
 
+func (enum *PostFormats200ApplicationJson) UnmarshalText(text []byte) error {
+	return oas.TextEnum(text, enum)
+}
+
 type BookAuthor struct {
 	Born int    `json:"born,omitzero" xml:"born,omitempty"`
 	Name string `json:"name" xml:"name"`
@@ -536,6 +544,10 @@ func (enum *PostFormatsRequestBodySizesItem) UnmarshalJSON(data []byte) error {
 	return oas.DecodeEnum(data, enum)
 }
 
+func (enum *PostFormatsRequestBodySizesItem) UnmarshalText(text []byte) error {
+	return oas.TextEnum(text, enum)
+}
+
 type PostFormatsQueryFormatsItem string
 
 var (
@@ -549,6 +561,10 @@ func (enum PostFormatsQueryFormatsItem) Check() error {
 
 func (enum *PostFormatsQueryFormatsItem) UnmarshalJSON(data []byte) error {
 	return oas.DecodeEnum(data, enum)
+}
+
+func (enum *PostFormatsQueryFormatsItem) UnmarshalText(text []byte) error {
+	return oas.TextEnum(text, enum)
 }
 
 type PostFormats200HeadersXFormat string
@@ -566,6 +582,10 @@ func (enum *PostFormats200HeadersXFormat) UnmarshalJSON(data []byte) error {
 	return oas.DecodeEnum(data, enum)
 }
 
+func (enum *PostFormats200HeadersXFormat) UnmarshalText(text []byte) error {
+	return oas.TextEnum(text, enum)
+}
+
 type PostFormats200HeadersXFormatsItem string
 
 var (
@@ -579,6 +599,10 @@ func (enum PostFormats200HeadersXFormatsItem) Check() error {
 
 func (enum *PostFormats200HeadersXFormatsItem) UnmarshalJSON(data []byte) error {
 	return oas.DecodeEnum(data, enum)
+}
+
+func (enum *PostFormats200HeadersXFormatsItem) UnmarshalText(text []byte) error {
+	return oas.TextEnum(text, enum)
 }
 
 type PostFormatsRequestBodyLayoutEnum string
@@ -596,6 +620,10 @@ func (enum *PostFormatsRequestBodyLayoutEnum) UnmarshalJSON(data []byte) error {
 	return oas.DecodeEnum(data, enum)
 }
 
+func (enum *PostFormatsRequestBodyLayoutEnum) UnmarshalText(text []byte) error {
+	return oas.TextEnum(text, enum)
+}
+
 type Kind string
 
 var (
@@ -609,4 +637,50 @@ func (enum Kind) Check() error {
 
 func (enum *Kind) UnmarshalJSON(data []byte) error {
 	return oas.DecodeEnum(data, enum)
+}
+
+func (enum *Kind) UnmarshalText(text []byte) error {
+	return oas.TextEnum(text, enum)
+}
+
+type LabelFitEnum string
+
+var (
+	LabelFitEnumSlim LabelFitEnum = "slim"
+	LabelFitEnumWide LabelFitEnum = "wide"
+)
+
+func (enum LabelFitEnum) Check() error {
+	return oas.OneOf(enum, errInvalidLabelFitEnumEnumValue, LabelFitEnumSlim, LabelFitEnumWide)
+}
+
+func (enum *LabelFitEnum) UnmarshalJSON(data []byte) error {
+	return oas.DecodeEnum(data, enum)
+}
+
+func (enum *LabelFitEnum) UnmarshalText(text []byte) error {
+	return oas.TextEnum(text, enum)
+}
+
+type LabelShadeEnum string
+
+var (
+	LabelShadeEnumDark  LabelShadeEnum = "dark"
+	LabelShadeEnumLight LabelShadeEnum = "light"
+)
+
+func (enum LabelShadeEnum) Check() error {
+	return oas.OneOf(enum, errInvalidLabelShadeEnumEnumValue, LabelShadeEnumDark, LabelShadeEnumLight)
+}
+
+func (enum *LabelShadeEnum) UnmarshalJSON(data []byte) error {
+	if string(data) == "null" {
+		return nil
+	}
+
+	return oas.DecodeEnum(data, enum)
+}
+
+func (enum *LabelShadeEnum) UnmarshalText(text []byte) error {
+	return oas.TextEnum(text, enum)
 }

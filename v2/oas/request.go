@@ -106,7 +106,17 @@ func DecodeEnum[E interface {
 		return err
 	}
 
-	v, err := Enum[E](raw)
+	return TextEnum([]byte(raw), e)
+}
+
+// TextEnum is the UnmarshalText of an enum, which encoding/xml calls for
+// an element and an attribute: text that passes Check. e does not change
+// on an error.
+func TextEnum[E interface {
+	~string
+	Check() error
+}](text []byte, e *E) error {
+	v, err := Enum[E](string(text))
 	if err != nil {
 		return err
 	}

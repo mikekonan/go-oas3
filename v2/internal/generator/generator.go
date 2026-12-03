@@ -405,10 +405,27 @@ func (generator *Generator) enumFromSchema(name string, schema *openapi3.SchemaR
 		jen.Func().Params(jen.Id("enum").Id(name)).Id("Check").Params().Error().Block(
 			jen.Return(jen.Qual(oasPkg, "OneOf").Call(enumNames...))),
 		jen.Func().Params(jen.Id("enum").Op("*").Id(name)).Id("UnmarshalJSON").Params(jen.Id("data").Index().Byte()).Error().Block(
+			generator.nullEnum(v),
 			jen.Return(jen.Qual(oasPkg, "DecodeEnum").Call(jen.Id("data"), jen.Id("enum")))),
 	}
 
+	// encoding/xml checks the value through UnmarshalText; v1 did not.
+	if generator.typed() {
+		result = append(result, jen.Func().Params(jen.Id("enum").Op("*").Id(name)).Id("UnmarshalText").Params(jen.Id("text").Index().Byte()).Error().Block(
+			jen.Return(jen.Qual(oasPkg, "TextEnum").Call(jen.Id("text"), jen.Id("enum")))))
+	}
+
 	return jen.Null().Add(generator.normalizer.doubleLineAfterEachElement(result...)...)
+}
+
+// nullEnum lets JSON null leave a nullable enum as it is, as encoding/json
+// does for other types. v1 failed null for every enum.
+func (generator *Generator) nullEnum(v *openapi3.Schema) jen.Code {
+	if !v.Nullable && !slices.Contains(v.Enum, nil) {
+		return jen.Null()
+	}
+
+	return jen.If(jen.String().Call(jen.Id("data")).Op("==").Lit("null")).Block(jen.Return(jen.Nil())).Line()
 }
 
 // regex is the check of a string by a regular expression: x-go-regex, or

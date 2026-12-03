@@ -472,6 +472,9 @@ behaviour.
   of its own: `by-air` and `by_air` both give `ByAir`. Other values stop
   generation; v1 stopped with a panic, or wrote code that did not compile.
   A `null` value is allowed and gets no constant.
+- A nullable enum, with `nullable: true` or `null` among its values,
+  accepts JSON `null` and keeps its zero value, as other types do. v1
+  turned `null` away for every enum.
 - A parameter `in: path` whose `{name}` the path does not have, and a path
   with one `{name}` twice, stop generation. v1 wrote an operation that
   turned every request away as bad, or one that chi refused to mount.
@@ -629,6 +632,9 @@ unless the item says otherwise.
   on `format: byte` stops generation: the value holds the decoded bytes,
   and v1 matched them, not the text.
 - `maxLength: 0` allows only `""`. v1 read it as no limit.
+- An enum value is checked in an XML element, an XML attribute, an item of
+  an XML list and a text body, as it is in JSON. v1 checked it only in
+  JSON, so `<kind>other</kind>` reached the service.
 - A required number fails at `0` when its bounds do not allow zero. v1 let it
   through, because the validator treats zero as "not set". An optional
   number without `x-go-pointer` still passes at `0`: zero and "not set" look

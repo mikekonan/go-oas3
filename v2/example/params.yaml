@@ -472,7 +472,7 @@ components:
         text:
           type: string
     Label:
-      description: string bounds on values that are not plain strings
+      description: checks of values that are not plain strings
       type: object
       required: [code]
       properties:
@@ -512,3 +512,10 @@ components:
           x-go-pointer: true
           x-go-string-trimmable: true
           maxLength: 3
+        shade:
+          type: string
+          nullable: true
+          enum: [dark, light]
+        fit:
+          type: string
+          enum: [slim, wide]
