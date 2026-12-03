@@ -225,8 +225,6 @@ func (generator *Generator) paramRule(p *openapi3.Parameter) error {
 		return nil
 	case p.Style != "" && p.Style != defaultStyle(p.In):
 		return fmt.Errorf("style %s is not supported: the code reads style simple in a path or a header, and form in a query", p.Style)
-	case generator.typee.hasXGoTypeStringParse(p.Schema.Value) && !isSchemaType(p.Schema.Value.Type, "string"):
-		return errors.New("x-go-type-string-parse is called only for type: string")
 	}
 
 	s := p.Schema.Value

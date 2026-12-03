@@ -839,3 +839,13 @@ func TestKeys(t *testing.T) {
 		})
 	}
 }
+
+func TestIntRange(t *testing.T) {
+	if _, err := oas.Int[int8]("127"); err != nil {
+		t.Fatalf("127 into int8: %v", err)
+	}
+
+	if _, err := oas.Int[int8]("128"); !errors.Is(err, strconv.ErrRange) {
+		t.Fatalf("128 into int8: got %v, want a range error", err)
+	}
+}

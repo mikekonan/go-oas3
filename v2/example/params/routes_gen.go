@@ -14,6 +14,7 @@ import (
 	"log/slog"
 	"net/http"
 	"reflect"
+	"time"
 )
 
 // Services are the implementations Mount serves.
@@ -314,6 +315,7 @@ type GetBooksRequestQuery struct {
 	Flag    bool
 	Ids     []int
 	Isbn    string
+	Isbns   Isbns
 	Kind    Kind
 	Names   []string
 	Note    *string
@@ -321,6 +323,7 @@ type GetBooksRequestQuery struct {
 	Ratio   float64
 	Shelved *Shelved
 	Since   string
+	Wait    time.Duration
 }
 
 func (query GetBooksRequestQuery) GetCount() Count {
@@ -337,6 +340,10 @@ func (query GetBooksRequestQuery) GetIds() []int {
 
 func (query GetBooksRequestQuery) GetIsbn() string {
 	return query.Isbn
+}
+
+func (query GetBooksRequestQuery) GetIsbns() Isbns {
+	return query.Isbns
 }
 
 func (query GetBooksRequestQuery) GetKind() Kind {
@@ -367,14 +374,20 @@ func (query GetBooksRequestQuery) GetSince() string {
 	return query.Since
 }
 
+func (query GetBooksRequestQuery) GetWait() time.Duration {
+	return query.Wait
+}
+
 func (query GetBooksRequestQuery) Validate() error {
 	return validation.ValidateStruct(&query,
 		validation.Field(&query.Count, validation.Min(1)),
 		validation.Field(&query.Ids, validation.By(oas.Unique), validation.Each(validation.Required, validation.Min(1))),
 		validation.Field(&query.Isbn, validation.Skip.When(query.Isbn == ""), validation.Match(oas.Regexp("^[0-9]{10}$"))),
+		validation.Field(&query.Isbns, validation.Skip.When(reflect.ValueOf(query.Isbns).IsZero())),
 		validation.Field(&query.Names, validation.Each(validation.Required, validation.RuneLength(2, 0))),
 		validation.Field(&query.Page, validation.Required, validation.Min(1)),
-		validation.Field(&query.Ratio, validation.Min(0.5)))
+		validation.Field(&query.Ratio, validation.Min(0.5)),
+		validation.Field(&query.Wait, validation.Skip.When(reflect.ValueOf(query.Wait).IsZero())))
 }
 
 type GetBooksRequest struct {
@@ -397,6 +410,8 @@ func (r *GetBooksRequest) parse(p *oas.Parser) {
 	p.Query("isbn", &r.Query.Isbn, oas.Str, oas.Optional, oas.Match(oas.Regexp("^[0-9]{10}$")))
 	p.Query("count", &r.Query.Count, oas.Int, oas.Optional, oas.NonZero)
 	p.Ptr(oas.InQuery, "shelved", &r.Query.Shelved, oas.Bool, oas.Optional)
+	p.Query("wait", &r.Query.Wait, oas.Int, oas.Optional)
+	p.QueryAll("isbns", &r.Query.Isbns, oas.Str, oas.Optional)
 	p.Validate(oas.InQuery, r.Query.Validate)
 }
 

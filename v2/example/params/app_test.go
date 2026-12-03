@@ -105,6 +105,10 @@ func TestParams(t *testing.T) {
 		{"count of a named type at zero as a float", base + "&count=0.0", nil, 400, `count is 0`},
 		{"count of a named type not a number", base + "&count=x", nil, 400, `strconv.Atoi`},
 		{"shelved of a named type not a boolean", base + "&shelved=x", nil, 400, `strconv.ParseBool`},
+		{"wait of an integer x-go-type", base + "&wait=5", nil, 200, `"op":"get"`},
+		{"wait of an integer x-go-type not a number", base + "&wait=x", nil, 400, `strconv.Atoi`},
+		{"isbns of a list x-go-type", base + "&isbns=9780000000001&isbns=9780000000002", nil, 200, `"op":"get"`},
+		{"isbns item its type turns away", base + "&isbns=9780000000001&isbns=12", nil, 400, `must be 13 digits`},
 	}
 
 	for _, tc := range cases {

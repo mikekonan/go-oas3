@@ -466,7 +466,13 @@ behaviour.
   `security: []` for an open one, or generate without `-compat`, which
   applies the root security.
 - A parameter whose `x-go-type` is a `~string` type compiles without
-  `x-go-type-string-parse`.
+  `x-go-type-string-parse`. So does an `integer` parameter whose
+  `x-go-type` is an integer type, such as `time.Duration`, a `string`
+  parameter with an `enum` and an `x-go-type`, and a list parameter with
+  an `x-go-type` on the list. v1 wrote code that did not compile for them.
+- The generated code does not check the `enum` of a schema with
+  `x-go-type`: the type has no constants, and its own `Validate` checks
+  the value.
 - An optional query parameter with an enum `$ref` compiles.
 - A parameter with an inline enum gets its own type `<Op><In><Param>Enum`.
 - An object written in place inside a schema or a body gets its own type:
@@ -846,8 +852,9 @@ unless the item says otherwise.
 - A parameter of `format: byte`, `binary` or `json` stops generation,
   unless `x-go-type-string-parse` names its parser: v1 did not read such a
   parameter at all, so the field stayed empty, even when it was required.
-  `x-go-type-string-parse` on a parameter that is not `type: string`
-  stops generation too, as the parser is not called.
+- `x-go-type-string-parse` reads the text of a parameter of any type, so
+  a `type: integer` parameter can be a struct in Go. v1 called it for
+  `type: string` only and wrote code that did not compile for the others.
 - Each `{name}` of a path is declared as a parameter `in: path`, else
   generation stops. v1 gave the service no field for it.
 - An integer parameter must be a whole number. v1 read `abc` as `0` and

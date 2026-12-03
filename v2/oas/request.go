@@ -318,9 +318,14 @@ func Lax[T any](f func(v any) T) Conv[T] {
 }
 
 // Int is the converter of an integer parameter, also of a type of the
-// spec such as Count.
-func Int[I ~int](raw string) (I, error) {
+// spec such as Count or of an x-go-type such as time.Duration. A value out
+// of the range of I fails. The text goes through int, so on a 32-bit
+// platform an int64 type takes the range of int32.
+func Int[I ~int | ~int8 | ~int16 | ~int32 | ~int64](raw string) (I, error) {
 	n, err := strconv.Atoi(raw)
+	if err == nil && int(I(n)) != n {
+		err = &strconv.NumError{Func: "Atoi", Num: raw, Err: strconv.ErrRange}
+	}
 
 	return I(n), err
 }
@@ -551,8 +556,9 @@ func (p *Parser) Query[T any](name string, dst *T, conv Conv[T], checks ...Check
 // List reads a list whose items are separated by commas: a header, a path
 // parameter or a query parameter with explode: false. The lines of a
 // header are one list, as RFC 9110 says, and so are the repeats of a query
-// key; an empty one adds no item.
-func (p *Parser) List[T any](in In, name string, dst *[]T, conv Conv[T], checks ...Check) {
+// key; an empty one adds no item. dst may be a list type of its own, such
+// as an x-go-type.
+func (p *Parser) List[S ~[]T, T any](in In, name string, dst *S, conv Conv[T], checks ...Check) {
 	text, ok := p.value(in, name)
 	if !ok {
 		return
@@ -569,7 +575,7 @@ func (p *Parser) List[T any](in In, name string, dst *[]T, conv Conv[T], checks 
 	// decoded, so an encoded comma stays in its item. Other text is split
 	// as set hands it over, which may be a default.
 	raw, escaped := p.raw(in, name)
-	p.set(in, name, text, dst, func(text string) ([]T, error) {
+	p.set(in, name, text, dst, func(text string) (S, error) {
 		if !escaped {
 			raw = text
 		}
@@ -588,26 +594,27 @@ func (p *Parser) List[T any](in In, name string, dst *[]T, conv Conv[T], checks 
 			items[i] = item
 		}
 
-		return convAll(items, conv)
+		return convAll[S](items, conv)
 	}, checks)
 }
 
 // QueryAll reads a query list sent as repeated keys, as explode: true (the
-// default) asks. The checks see the values joined with commas.
-func (p *Parser) QueryAll[T any](name string, dst *[]T, conv Conv[T], checks ...Check) {
+// default) asks. The checks see the values joined with commas. dst may be
+// a list type of its own, such as an x-go-type.
+func (p *Parser) QueryAll[S ~[]T, T any](name string, dst *S, conv Conv[T], checks ...Check) {
 	if p.failed {
 		return
 	}
 
 	values := p.queryValues()[name]
 	joined := strings.Join(values, ",")
-	p.set(InQuery, name, joined, dst, func(text string) ([]T, error) {
+	p.set(InQuery, name, joined, dst, func(text string) (S, error) {
 		if text != joined {
 			// The text of a default.
 			values = strings.Split(text, ",")
 		}
 
-		return convAll(values, conv)
+		return convAll[S](values, conv)
 	}, checks)
 }
 
@@ -806,8 +813,8 @@ func hideValue(raw string, err error) error {
 	return &valueError{text: text, err: err}
 }
 
-func convAll[T any](items []string, conv Conv[T]) ([]T, error) {
-	out := make([]T, 0, len(items))
+func convAll[S ~[]T, T any](items []string, conv Conv[T]) (S, error) {
+	out := make(S, 0, len(items))
 	for _, item := range items {
 		v, err := conv(item)
 		if err != nil {

@@ -58,6 +58,8 @@ type (
 	// Isbn is the x-go-type of a book number. The generated Validate calls
 	// its Validate, as it does the one of a generated type.
 	Isbn string
+	// Isbns is the x-go-type of a list of book numbers.
+	Isbns []Isbn
 	// tokens is the guard of Token. Every operation under Token has the
 	// shelf parameter, so TokenInput reads it.
 	tokens map[string]Reader

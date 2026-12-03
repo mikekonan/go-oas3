@@ -91,6 +91,19 @@ paths:
           name: shelved
           schema:
             $ref: '#/components/schemas/Shelved'
+        - in: query
+          name: wait
+          schema:
+            type: integer
+            x-go-type: time.Duration
+        - in: query
+          name: isbns
+          schema:
+            type: array
+            x-go-type: Isbns
+            items:
+              type: string
+              x-go-type: Isbn
       responses:
         '200':
           description: what the service got

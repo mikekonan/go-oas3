@@ -990,17 +990,20 @@ func (generator *Generator) parseParam(p *openapi3.Parameter) jen.Code {
 // empty optional value keeps the zero value instead of being converted.
 func (generator *Generator) valueConv(name string, ref *openapi3.SchemaRef) (jen.Code, bool) {
 	schema := ref.Value
+	// The parser of an x-go-type reads the text of any schema type: a
+	// number on the wire may be a struct in Go. v1 called it for a string
+	// only, and wrote code that did not compile for other types.
+	if pkg, fn, ok := generator.typee.getXGoTypeStringParse(schema); ok {
+		// The parse function may take any instead of string, as
+		// cast.ToTimeE does, so it is called the way v1 called it.
+		fieldType := jen.Null()
+		generator.typee.fillValueType(fieldType, "", generator.normalizer.normalize(name), ref, false)
+
+		return jen.Func().Params(jen.Id("raw").String()).Params(fieldType, jen.Error()).
+			Block(jen.Return(jen.Qual(pkg, fn).Call(jen.Id("raw")))), true
+	}
+
 	if generator.typee.isCustomType(schema) {
-		if pkg, fn, ok := generator.typee.getXGoTypeStringParse(schema); ok {
-			// The parse function may take any instead of string, as
-			// cast.ToTimeE does, so it is called the way v1 called it.
-			fieldType := jen.Null()
-			generator.typee.fillValueType(fieldType, "", generator.normalizer.normalize(name), ref, false)
-
-			return jen.Func().Params(jen.Id("raw").String()).Params(fieldType, jen.Error()).
-				Block(jen.Return(jen.Qual(pkg, fn).Call(jen.Id("raw")))), true
-		}
-
 		switch schema.Format {
 		case "uuid":
 			return jen.Qual("github.com/google/uuid", "Parse"), true
@@ -1015,14 +1018,20 @@ func (generator *Generator) valueConv(name string, ref *openapi3.SchemaRef) (jen
 	}
 
 	// The converters are generic, so a type of the spec such as Count, a
-	// $ref to an integer, takes them too.
+	// $ref to an integer, takes them too, and so does an x-go-type of that
+	// kind. An x-go-type checks itself, as in a body, so its enum is not
+	// read by oas.Enum, which needs the Check of a generated enum.
+	custom := generator.typee.hasXGoType(schema)
 	switch {
-	case len(schema.Enum) > 0:
+	case len(schema.Enum) > 0 && !custom:
 		return jen.Qual(oasPkg, "Enum"), true
+	case len(schema.Enum) > 0 && isSchemaType(schema.Type, "string"):
+		return jen.Qual(oasPkg, "Str"), true
 	case isSchemaType(schema.Type, "integer") && generator.typed():
 		return jen.Qual(oasPkg, "Int"), true
-	case isSchemaType(schema.Type, "integer") && ref.Ref != "":
-		// v1 did not compile: cast.ToInt into the type of the spec.
+	case isSchemaType(schema.Type, "integer") && (ref.Ref != "" || custom):
+		// v1 did not compile: cast.ToInt into the type of the spec or
+		// into the x-go-type.
 		typ := jen.Null()
 		generator.typee.fillValueType(typ, "", generator.normalizer.normalize(name), ref, false)
 		lax := jen.Func().Params(jen.Id("v").Any()).Add(typ).Block(jen.Return(typ.Clone().Call(jen.Qual(castPkg, "ToInt").Call(jen.Id("v")))))

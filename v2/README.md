@@ -237,7 +237,7 @@ field, and a missing piece is a compile error or a `Mount` error.
 |---|---|---|
 | `x-audience` | operation, path, `info` | who may call the operation; the values of rule #219 of the Zalando RESTful API Guidelines. Required without `-compat` |
 | `x-go-type` | schema, parameter, security scheme, step | the Go type to use: `path/to/pkg.Type` such as `github.com/google/uuid.UUID`, or a type of predeclared names such as `[]byte`. Any other text stops generation |
-| `x-go-type-string-parse` | string parameter | the function that parses the string into the `x-go-type`: `path/to/pkg.Func`, or `Func` of the generated package |
+| `x-go-type-string-parse` | parameter | the function that parses the text of the parameter into the `x-go-type`: `path/to/pkg.Func`, or `Func` of the generated package |
 | `x-go-pointer` | property, parameter, response header | a pointer field; a nil header is not sent |
 | `x-go-omitempty` | property, response header | `omitempty` in the JSON tag; a zero header is not sent |
 | `x-go-string-trimmable` | string property | trim spaces before the checks |
