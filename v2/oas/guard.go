@@ -64,6 +64,7 @@ type Outgoing struct {
 type Route[P any] struct {
 	rt     *route
 	guards []guard[P]
+	steps  []routeStep[P]
 	in     []Field[P]
 }
 
@@ -72,14 +73,15 @@ type guard[P any] struct {
 	check  func(ctx context.Context, req P, cred Credential) (pass, error)
 }
 
-// pass is what a guard leaves when its check passed: how to store Who in
-// the request, the finisher that sees the response, and the credential for
-// SecurityCheckResults.
+// pass is what a guard or a step leaves when it passed: how to store its
+// result in the request, the finisher that sees the response, the
+// credential for SecurityCheckResults and the name of the step.
 type pass struct {
 	commit func()
 	finish func(ctx context.Context, out *Outgoing) error
 	scheme SecurityScheme
 	value  string
+	step   string
 }
 
 var errNoCredentials = errors.New("no credentials")
@@ -269,18 +271,20 @@ func (m *Mux) credential(c *call, name SecurityScheme) (Credential, bool) {
 	return Credential{Scheme: name, Name: field, Value: value, Scopes: c.op.Scopes[name]}, ok
 }
 
-// keep stores the Who of a guard that passed and remembers its finisher.
+// keep stores the result of a guard or a step that passed and remembers its
+// finisher.
 func (c *call) keep(p pass) {
 	p.commit()
 	if p.finish != nil {
-		c.finish = append(c.finish, p.finish)
+		c.finish = append(c.finish, p)
 	}
 }
 
 // finished runs the finishers on the response about to go out, a failure
-// too. They see the status and the exact body and may set the headers the
-// status declares. An error turns the response into a failure, which goes
-// out without finishers.
+// too, the last one kept first. They see the status and the exact body and
+// may set the headers the status declares. Each runs once: an error turns
+// the response into a failure, and the finishers not run yet see that
+// failure instead.
 func (c *call) finished(w http.ResponseWriter, x reply, body []byte) bool {
 	if len(c.finish) == 0 {
 		return true
@@ -295,10 +299,8 @@ func (c *call) finished(w http.ResponseWriter, x reply, body []byte) bool {
 	}
 
 	out := &Outgoing{Status: x.status, Body: body, header: w.Header(), declared: declared}
-	finish := c.finish
-	c.finish = nil
-	for _, f := range finish {
-		if err := f(c.ctx, out); err != nil {
+	for len(c.finish) > 0 {
+		if err := c.finishLast(out); err != nil {
 			h := w.Header()
 			for k := range declared {
 				h.Del(k)
@@ -312,6 +314,28 @@ func (c *call) finished(w http.ResponseWriter, x reply, body []byte) bool {
 	}
 
 	return true
+}
+
+// finishLast runs the last finisher kept and drops it.
+func (c *call) finishLast(out *Outgoing) error {
+	p := c.finish[len(c.finish)-1]
+	c.finish = c.finish[:len(c.finish)-1]
+	err := p.finish(c.ctx, out)
+	if err != nil && p.step != "" {
+		c.emit(Event{Kind: EventStepFailed, Field: p.step, Err: err})
+	}
+
+	return err
+}
+
+// unwind runs the finishers that a response did not reach: it went out as
+// a plain 500, or the service panicked. Steps clean up there, such as a
+// lock; nothing can change the response any more.
+func (c *call) unwind() {
+	out := &Outgoing{Status: c.status, Body: c.sent, header: http.Header{}}
+	for len(c.finish) > 0 {
+		_ = c.finishLast(out)
+	}
 }
 
 // checkOf turns a typed guard into the check of a route: it reads the input

@@ -138,7 +138,7 @@ Check(ctx context.Context, in In, cred oas.Credential) (Who, error)
   too: a header declared on a 400 or a `default` is open to `Set` on that
   failure. `out.Declares(name)` says whether the status declares the
   header, so one `Finish` serves all statuses. An error turns the response
-  into a failure without finishers.
+  into a failure; the finishers that have not run yet see that failure.
 - A request without the credentials of any branch gets 401 before parsing.
 - An empty requirement `{}` is tried last. A caller with valid credentials
   of another branch is known to the handler; a caller without them, or
@@ -162,6 +162,70 @@ Check(ctx context.Context, in In, cred oas.Credential) (Who, error)
 
 `-compat` keeps the v1 interface: one method per scheme on
 `SecuritySchemas`, a check before parsing, and no root `security`.
+
+## Steps
+
+New in v2. A step is code of the service that runs around the handler, such
+as a lock, a cache or an audit line. The spec says where it runs; the
+service writes it once.
+
+```yaml
+x-go-steps:            # every operation runs these
+  - Trail
+paths:
+  /shelves/{shelf}:
+    put:
+      x-go-steps:
+        - Hold: [shelves]  # arguments of the step on this operation
+  /books/{id}:
+    get:
+      x-go-steps:
+        - Trail: false     # this operation does not run Trail
+        - Cache
+components:
+  x-go-steps:
+    Trail: {}
+    Hold: {x-go-type: string}
+    Cache: {at: beforeSecurity, x-go-type: string}
+```
+
+```go
+Before(ctx context.Context, in In, args []string) (R, error)
+```
+
+- `Steps` is a struct with one field for each declared step that an
+  operation lists. Its fields have the type `oas.Step[<Step>StepInput, R]`.
+  `oas.StepFunc` turns a function into a step. `Mount` refuses a nil step.
+- `R` is the `x-go-type` of the step, `struct{}` by default. The handler
+  reads it in `req.Steps.<Step>`.
+- `<Step>StepInput` is what every operation with the step gives it: the
+  getters a guard input has. A step at `afterSecurity`, the default, also
+  gets `Security<Scheme>() (Who, bool)` for each scheme that all these
+  operations have. A step at `beforeSecurity` runs on the parsed request
+  before the guards, so it has no such getters. A step that needs what one
+  of its operations lacks does not compile.
+- Steps run in the order of the list: the steps of the spec root, then the
+  steps of the operation. `Before` ends in one of three ways:
+  - `return r, nil`: the request goes on.
+  - `return zero, err`: the request fails. The classifier of `Mount` gives
+    the class, `oas.Internal` when it gives none. The observer gets
+    `EventStepFailed` with the name of the step in `Field`.
+  - `return zero, oas.Answer(status, header, body)`: the step answers
+    instead of the handler. The status, the headers and the `Content-Type`
+    must be ones the operation declares, otherwise the client gets 500.
+    An answer at `beforeSecurity` goes out without the guards, so use that
+    point only for data that any caller with credentials may see.
+- A step that also implements `oas.Finisher[R]` sees the response, as a
+  guard does. `Finish` runs once for each `Before` that passed, the last
+  step first. It runs on failures too, and also when the response is a
+  plain 500 or the handler panics; then it can only clean up.
+- A request that does not parse runs no steps, also under
+  `oas.PassBadRequests`. A request that a guard rejects runs no
+  `afterSecurity` steps.
+- Generation stops when an operation lists a step that `components`
+  does not declare, lists a step twice, or turns off with `false` a step
+  that the spec root does not list. Steps need typed security, so they do
+  not work with `-compat`.
 
 ## Logs and traces
 

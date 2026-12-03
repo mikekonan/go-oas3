@@ -33,6 +33,8 @@ type Generator struct {
 	parseHelpers map[string]bool
 	// inputs are the security schemes in use without -compat, by spec key.
 	inputs map[string]*schemeInput
+	// steps are the steps of x-go-steps that operations use, by name.
+	steps map[string]*stepDecl
 }
 
 // errVar returns the identifier for the package-level error variable

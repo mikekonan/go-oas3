@@ -74,6 +74,8 @@ type route struct {
 	fails    []FailStatus
 	pass     bool
 	branches [][]scheme
+	// answers are the statuses the steps of the route may answer with.
+	answers []statusSpec
 	// guarded are the schemes with a typed guard. A route with guards checks
 	// security after parsing; one without uses the CheckFunc of each scheme.
 	guarded []SecurityScheme
@@ -92,7 +94,7 @@ type call struct {
 	op     *Operation
 	rt     *route
 	m      *Mux
-	finish []func(ctx context.Context, out *Outgoing) error
+	finish []pass
 	// What EventDone reports: the marked values, the span, the start, the
 	// status on the wire and the first failure.
 	f      *values
@@ -249,6 +251,10 @@ func Handle[Req any, K any, P interface {
 			if c.f != nil {
 				take(c.f, P(&req), h.in, false)
 			}
+
+			if !h.stepsAt(c, w, &req, BeforeSecurity) {
+				return
+			}
 		case !rt.pass:
 			fs = append(fs, badRequest(meta.ProcessingResult))
 		}
@@ -266,6 +272,10 @@ func Handle[Req any, K any, P interface {
 
 		if results != nil {
 			meta.SecurityCheckResults = results
+		}
+
+		if !p.failed && !h.stepsAt(c, w, &req, AfterSecurity) {
+			return
 		}
 
 		c.respond(w, serve(c.ctx, req).r)

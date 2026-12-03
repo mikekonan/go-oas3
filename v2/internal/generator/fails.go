@@ -37,13 +37,8 @@ func (generator *Generator) failStatuses(o operation) []failStatus {
 			}
 		}
 
-		fs := failStatus{code: code}
 		resp := entry.Value.Value
-		for _, name := range sortedMapKeys(resp.Headers) {
-			if l := strings.ToLower(name); l != "set-cookie" && l != "content-encoding" {
-				fs.headers = append(fs.headers, name)
-			}
-		}
+		fs := failStatus{code: code, headers: declaredHeaders(resp)}
 
 		cts := sortedMapKeys(resp.Content)
 		if slices.Contains(cts, "application/json") {

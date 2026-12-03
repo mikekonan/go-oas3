@@ -179,12 +179,22 @@ func (generator *Generator) securityField(o operation) jen.Code {
 	return jen.Id("Security").Struct(fields...)
 }
 
-// getters let the request implement the input of each of its schemes.
+// getters let the request implement the input of each of its schemes and
+// steps.
 func (generator *Generator) getters(o operation, request string) []jen.Code {
+	var lists [][]sharedParam
+	for _, key := range o.schemes() {
+		lists = append(lists, generator.inputs[key].shared)
+	}
+
+	for _, u := range o.steps {
+		lists = append(lists, generator.steps[u.name].shared)
+	}
+
 	seen := map[string]string{}
 	var code []jen.Code
-	for _, key := range o.schemes() {
-		for _, p := range generator.inputs[key].shared {
+	for _, list := range lists {
+		for _, p := range list {
 			if prev, ok := seen[p.getter]; ok {
 				if prev != p.key {
 					panic(fmt.Sprintf("operation %s: %s reads both %s and %s", o.name, p.getter, prev, p.key))

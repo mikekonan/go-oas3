@@ -1,0 +1,18 @@
+# category: steps
+# want: x-go-steps of the spec: step Trail: false turns a step off only on an operation
+openapi: 3.0.0
+info:
+  title: genfail
+  version: 1.0.0
+  x-audience: company-internal
+x-go-steps: [Trail: false]
+paths:
+  /things:
+    get:
+
+      responses:
+        "204":
+          description: done
+components:
+  x-go-steps:
+    Trail: {}

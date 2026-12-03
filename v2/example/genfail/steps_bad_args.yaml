@@ -1,0 +1,17 @@
+# category: steps
+# want: step Hold: 3 is not a list of strings or false
+openapi: 3.0.0
+info:
+  title: genfail
+  version: 1.0.0
+  x-audience: company-internal
+paths:
+  /things:
+    get:
+      x-go-steps: [Hold: 3]
+      responses:
+        "204":
+          description: done
+components:
+  x-go-steps:
+    Hold: {}

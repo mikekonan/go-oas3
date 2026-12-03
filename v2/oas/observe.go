@@ -53,6 +53,10 @@ const (
 	// Err the first failure, Fields the values marked by x-log. The final
 	// log line and the end of the span come from it.
 	EventDone
+	// EventStepFailed: a step of x-go-steps failed, in Before or in Finish,
+	// or answered with what the operation does not declare. Field is the
+	// name of the step, Err the cause. A service sends alerts from it.
+	EventStepFailed
 )
 
 // Event is one step of processing a request. Only the fields that belong to

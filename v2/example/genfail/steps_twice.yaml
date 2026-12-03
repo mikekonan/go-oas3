@@ -1,0 +1,18 @@
+# category: steps
+# want: GET /things: x-go-steps: step Trail is listed twice
+openapi: 3.0.0
+info:
+  title: genfail
+  version: 1.0.0
+  x-audience: company-internal
+x-go-steps: [Trail]
+paths:
+  /things:
+    get:
+      x-go-steps: [Trail]
+      responses:
+        "204":
+          description: done
+components:
+  x-go-steps:
+    Trail: {}

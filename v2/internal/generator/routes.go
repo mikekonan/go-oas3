@@ -32,6 +32,7 @@ type operation struct {
 	audience string
 	op       *openapi3.Operation
 	security *openapi3.SecurityRequirements
+	steps    []stepUse
 }
 
 // variant is one request shape of an operation: one per request content
@@ -71,15 +72,25 @@ func (generator *Generator) routes(swagger *openapi3.T) jen.Code {
 	}
 
 	bodies := generator.errorBodies(ops)
-	generator.inputs = nil
+	generator.inputs, generator.steps = nil, nil
 	if generator.typed() {
 		generator.inputs = generator.schemeInputs(swagger, ops)
+		generator.steps = generator.usedSteps(swagger, ops)
+	}
+
+	steppedTags := map[string]bool{}
+	for tag, list := range tags {
+		steppedTags[tag] = stepped(list)
 	}
 
 	transforms, transformed := generator.transformsOf(swagger, ops)
 	code := []jen.Code{
-		generator.mount(sortedMapKeys(tags), secured, guarded, len(bodies) > 0, transformed),
+		generator.mount(sortedMapKeys(tags), secured, guarded, len(bodies) > 0, transformed, steppedTags),
 		generator.failuresInterface(bodies),
+	}
+
+	if len(generator.steps) > 0 {
+		code = append(code, generator.stepsCode())
 	}
 
 	if len(transforms) > 0 {
@@ -96,7 +107,7 @@ func (generator *Generator) routes(swagger *openapi3.T) jen.Code {
 	}
 
 	for _, tag := range sortedMapKeys(tags) {
-		code = append(code, generator.service(swagger, tag, tags[tag], len(bodies) > 0, transformed[tag]))
+		code = append(code, generator.service(swagger, tag, tags[tag], len(bodies) > 0, transformed[tag], steppedTags[tag]))
 	}
 
 	for _, o := range ops {
@@ -136,7 +147,10 @@ func (generator *Generator) operations(swagger *openapi3.T) []operation {
 
 			name := generator.normalizer.normalizeOperationName(pathEntry.Key, opEntry.Key)
 			audience, _ := generator.audience(swagger, opEntry.Value)
+			// stepRules reports a broken list; here it binds nothing.
+			steps, _ := stepsOf(swagger, opEntry.Value)
 			ops = append(ops, operation{
+				steps:    steps,
 				security: generator.securityOf(swagger, opEntry.Value),
 				name:     name,
 				response: generator.responseName(name),
@@ -224,7 +238,7 @@ func (generator *Generator) declare(name string, source string) {
 
 // mount is Services and Mount. With -compat, Mount passes bad requests to
 // the services, as v1 did.
-func (generator *Generator) mount(tags []string, secured bool, guarded map[string]bool, errorBodies bool, transformed map[string]bool) jen.Code {
+func (generator *Generator) mount(tags []string, secured bool, guarded map[string]bool, errorBodies bool, transformed map[string]bool, stepped map[string]bool) jen.Code {
 	opts := jen.Id("opts").Op("...")
 	if generator.config.Compat {
 		opts = jen.Append(jen.Index().Qual(oasPkg, "Option").Values(jen.Qual(oasPkg, "PassBadRequests").Call()), jen.Id("opts").Op("...")).Op("...")
@@ -245,6 +259,11 @@ func (generator *Generator) mount(tags []string, secured bool, guarded map[strin
 		fields = append(fields, jen.Id("Transforms").Id("Transforms"))
 	}
 
+	if len(generator.steps) > 0 {
+		fields = append(fields, jen.Id("Steps").Id("Steps"))
+		calls = append(calls, jen.Id("requireSteps").Call(jen.Id("m"), jen.Id("s").Dot("Steps")))
+	}
+
 	for _, tag := range tags {
 		fields = append(fields, jen.Id(tag).Id(tag+"Service"))
 		args := []jen.Code{jen.Id("m"), jen.Id("s").Dot(tag)}
@@ -258,6 +277,10 @@ func (generator *Generator) mount(tags []string, secured bool, guarded map[strin
 
 		if transformed[tag] {
 			args = append(args, jen.Id("s").Dot("Transforms"))
+		}
+
+		if stepped[tag] {
+			args = append(args, jen.Id("s").Dot("Steps"))
 		}
 
 		calls = append(calls, jen.Id("mount"+tag).Call(args...))
@@ -278,7 +301,7 @@ func (generator *Generator) mount(tags []string, secured bool, guarded map[strin
 
 // service is the interface of a tag, its v1-style Handler and the mount
 // function that Mount and the Handler share.
-func (generator *Generator) service(swagger *openapi3.T, tag string, ops []operation, errorBodies bool, transformed bool) jen.Code {
+func (generator *Generator) service(swagger *openapi3.T, tag string, ops []operation, errorBodies bool, transformed bool, steps bool) jen.Code {
 	var methods, handles []jen.Code
 	secured := false
 	for _, o := range ops {
@@ -294,7 +317,7 @@ func (generator *Generator) service(swagger *openapi3.T, tag string, ops []opera
 				jen.Id("s").Dot(v.name),
 			}, generator.failArgs(o)...)...)
 			if generator.typed() {
-				handle.Add(generator.secure(o, v.name+"Request"))
+				handle.Add(generator.secure(o, v.name+"Request")).Add(generator.stepChain(o, v.name+"Request"))
 			}
 
 			handles = append(handles, handle.Add(generator.telemetryChain(swagger, o, v)))
@@ -327,6 +350,13 @@ func (generator *Generator) service(swagger *openapi3.T, tag string, ops []opera
 		mountArgs = append(mountArgs, jen.Id("transforms"))
 		mountParams = append(mountParams, jen.Id("t").Id("Transforms"))
 		require.Op("||").Op("!").Id("m").Dot("Require").Call(jen.Lit("Transforms"), jen.Id("t").Op("!=").Nil())
+	}
+
+	if steps {
+		params = append(params, jen.Id("steps").Id("Steps"))
+		body = append(body, jen.Id("requireSteps").Call(jen.Id("m"), jen.Id("steps")))
+		mountArgs = append(mountArgs, jen.Id("steps"))
+		mountParams = append(mountParams, jen.Id("st").Id("Steps"))
 	}
 
 	body = append(body,
@@ -625,7 +655,15 @@ func (generator *Generator) request(o operation, v variant) jen.Code {
 	var code []jen.Code
 	if o.secured() && generator.typed() {
 		fields = append(fields, generator.securityField(o))
+	}
+
+	if generator.typed() {
 		code = append(code, generator.getters(o, name)...)
+		code = append(code, generator.securityGetters(o, name)...)
+	}
+
+	if f := generator.stepsField(o); f != nil {
+		fields = append(fields, f)
 	}
 
 	groups := paramGroups(o.op)

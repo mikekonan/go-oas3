@@ -371,6 +371,8 @@ func (c *call) end() {
 		}
 	}
 
+	c.unwind()
+
 	e := Event{Kind: EventDone, Status: c.status, Duration: time.Since(c.began), Class: c.class, Err: c.err}
 	if c.f != nil {
 		for _, b := range c.rt.bodies {

@@ -1,0 +1,17 @@
+# category: steps
+# want: GET /things: x-go-steps: step Audit is not declared in components.x-go-steps
+openapi: 3.0.0
+info:
+  title: genfail
+  version: 1.0.0
+  x-audience: company-internal
+paths:
+  /things:
+    get:
+      x-go-steps: [Audit]
+      responses:
+        "204":
+          description: done
+components:
+  x-go-steps:
+    Trail: {}

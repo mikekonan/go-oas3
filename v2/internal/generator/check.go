@@ -30,6 +30,7 @@ func (generator *Generator) Check(swagger *openapi3.T) error {
 	errs := flattenParamAllOf(ops)
 	errs = append(errs, fieldMarksRules(swagger, ops)...)
 	errs = append(errs, generator.telemetryRules(swagger, ops)...)
+	errs = append(errs, generator.stepRules(swagger, ops)...)
 	for _, o := range ops {
 		if _, err := generator.audience(swagger, o.op); err != nil {
 			errs = append(errs, fmt.Errorf("%s %s: %w", o.method, o.path, err))

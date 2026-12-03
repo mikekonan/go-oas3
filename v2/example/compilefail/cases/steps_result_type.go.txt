@@ -1,0 +1,16 @@
+// category: steps
+// want: cannot use .* as oas\.Step\[steps\.HoldStepInput, string\] value
+// A step returns the x-go-type its declaration gives.
+package cases
+
+import (
+	"context"
+
+	"example/steps"
+
+	"github.com/mikekonan/go-oas3/v2/oas"
+)
+
+var _ = steps.Steps{Hold: oas.StepFunc[steps.HoldStepInput, int](func(context.Context, steps.HoldStepInput, []string) (int, error) {
+	return 1, nil
+})}

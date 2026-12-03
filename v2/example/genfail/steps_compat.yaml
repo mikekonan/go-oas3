@@ -1,0 +1,18 @@
+# flags: -compat
+# category: steps
+# want: x-go-steps needs typed security: generate without -compat
+openapi: 3.0.0
+info:
+  title: genfail
+  version: 1.0.0
+  x-audience: company-internal
+paths:
+  /things:
+    get:
+      x-go-steps: [Trail]
+      responses:
+        "204":
+          description: done
+components:
+  x-go-steps:
+    Trail: {}

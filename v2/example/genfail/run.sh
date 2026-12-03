@@ -15,8 +15,10 @@ failed=0
 for c in *.yaml; do
   want=$(sed -n 's|^# want: ||p' "$c")
   [[ -n $want ]] || { echo "FAIL $c: no # want: line"; failed=1; continue; }
+  # A "# flags:" line adds flags of the generator.
+  read -ra flags <<<"$(sed -n 's|^# flags: ||p' "$c")"
   rm -rf "$tmp"
-  if out=$("$bin" -swagger-addr "$c" -package example/genfail -path "$tmp" 2>&1); then
+  if out=$("$bin" -swagger-addr "$c" -package example/genfail -path "$tmp" "${flags[@]}" 2>&1); then
     echo "FAIL $c: generates"
     failed=1
   elif ! grep -qE -- "$want" <<<"$out"; then

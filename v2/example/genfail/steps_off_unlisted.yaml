@@ -1,0 +1,17 @@
+# category: steps
+# want: GET /things: x-go-steps: Trail: false turns off a step of the spec, and the spec does not list it
+openapi: 3.0.0
+info:
+  title: genfail
+  version: 1.0.0
+  x-audience: company-internal
+paths:
+  /things:
+    get:
+      x-go-steps: [Trail: false]
+      responses:
+        "204":
+          description: done
+components:
+  x-go-steps:
+    Trail: {}
