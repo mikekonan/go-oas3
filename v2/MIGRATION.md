@@ -577,6 +577,11 @@ unless the item says otherwise.
   its schema is not checked. v1 answered 400, because it could not decode
   the empty body. A required JSON body that is empty fails with "request
   body is required".
+- A JSON or XML request body with data after its value fails as a bad
+  request: `{"a":1}{"a":2}` or `{"a":1} x`. Spaces may follow, and in XML
+  also comments and processing instructions. v1 read the first value and
+  dropped the rest, so a proxy that reads the whole text could see another
+  request than the service.
 - A request body is read up to 10 MiB, also with `-compat`. A larger body
   fails as a bad request. `oas.BodyLimit(n)` sets another limit, and `0`
   turns it off. v1 read a body of any size into memory.

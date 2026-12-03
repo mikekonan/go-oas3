@@ -205,14 +205,55 @@ func Match(re *regexp.Regexp) Check {
 	}
 }
 
-// JSON decodes a JSON body.
+// errTrailing: the body has more after its value. dst is decoded, and
+// LaxBody lets the rest go, as v1 did.
+var errTrailing = errors.New("the body has data after its value")
+
+// JSON decodes a JSON body. A body with anything but spaces after the value
+// fails: a proxy that reads the second value, or the whole text, would see
+// another request than the service.
 func JSON[B any](r io.Reader, dst *B) error {
-	return json.NewDecoder(r).Decode(dst)
+	d := json.NewDecoder(r)
+	if err := d.Decode(dst); err != nil {
+		return err
+	}
+
+	rest, err := io.ReadAll(io.MultiReader(d.Buffered(), r))
+	if err != nil {
+		return err
+	}
+
+	if len(bytes.TrimSpace(rest)) > 0 {
+		return errTrailing
+	}
+
+	return nil
 }
 
-// XML decodes an XML body.
+// XML decodes an XML body. After the root element only spaces, comments
+// and processing instructions may come, as XML allows.
 func XML[B any](r io.Reader, dst *B) error {
-	return xml.NewDecoder(r).Decode(dst)
+	d := xml.NewDecoder(r)
+	if err := d.Decode(dst); err != nil {
+		return err
+	}
+
+	for {
+		tok, err := d.Token()
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+
+		if err != nil {
+			return fmt.Errorf("%w: %w", errTrailing, err)
+		}
+
+		_, start := tok.(xml.StartElement)
+		text, isText := tok.(xml.CharData)
+		if start || isText && len(bytes.TrimSpace(text)) > 0 {
+			return errTrailing
+		}
+	}
 }
 
 // Bytes reads a body as it is: bytes, or text such as text/plain.
@@ -392,6 +433,10 @@ func (p *Parser) Body[B any](dst *B, decode Decoder[B]) {
 	err := p.bodyErr
 	if err == nil {
 		err = decode(p.body, &body)
+		if errors.Is(err, errTrailing) && p.c.m.laxBody {
+			err = nil
+		}
+
 		if err != nil && len(p.meta.body) == 0 && !p.c.m.laxBody {
 			// A required body that is empty and that the decoder cannot
 			// read as empty, such as JSON. Empty bytes are a body.

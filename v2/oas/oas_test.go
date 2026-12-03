@@ -494,21 +494,30 @@ func TestRequestBody(t *testing.T) {
 	tests := []struct {
 		name     string
 		required bool
+		lax      bool
 		ct       string
 		body     string
 		want     string
 	}{
-		{"optional missing", false, "", "", "<nil>"},
-		{"required missing", true, "", "", "request body is required"},
-		{"wrong content type", false, "text/plain", `{"title":"t"}`, `content type "text/plain" is not application/json`},
-		{"no content type", false, "", `{"title":"t"}`, `content type "" is not application/json`},
-		{"charset", true, "application/json; charset=utf-8", `{"title":"t"}`, "<nil>"},
-		{"too large", false, "application/json", `{"title":"far too long"}`, "http: request body too large"},
+		{"optional missing", false, false, "", "", "<nil>"},
+		{"required missing", true, false, "", "", "request body is required"},
+		{"wrong content type", false, false, "text/plain", `{"title":"t"}`, `content type "text/plain" is not application/json`},
+		{"no content type", false, false, "", `{"title":"t"}`, `content type "" is not application/json`},
+		{"charset", true, false, "application/json; charset=utf-8", `{"title":"t"}`, "<nil>"},
+		{"too large", false, false, "application/json", `{"title":"far too long"}`, "http: request body too large"},
+		{"spaces after", true, false, "application/json", "{\"title\":\"t\"} \n", "<nil>"},
+		{"data after", true, false, "application/json", `{"title":"t"}{}`, "the body has data after its value"},
+		{"data after, lax", true, true, "application/json", `{"title":"t"}{}`, "<nil>"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			mux := http.NewServeMux()
-			m := oas.NewMux(stdRouter{mux}, (*http.Request).PathValue, nil, oas.BodyLimit(16), oas.PassBadRequests())
+			opts := []oas.Option{oas.BodyLimit(16), oas.PassBadRequests()}
+			if tt.lax {
+				opts = append(opts, oas.LaxBody())
+			}
+
+			m := oas.NewMux(stdRouter{mux}, (*http.Request).PathValue, nil, opts...)
 			op := oas.Operation{Name: "Post", Method: http.MethodPost, Pattern: "/p", ContentType: "application/json", BodyRequired: tt.required}
 			parse := func(r *putRequest, p *oas.Parser) {
 				p.Body(&r.Body, oas.JSON)
@@ -531,6 +540,29 @@ func TestRequestBody(t *testing.T) {
 				t.Fatalf("got %v, want %s", got, tt.want)
 			}
 		})
+	}
+}
+
+// TestXMLEnd: after the root element only spaces, comments and processing
+// instructions may come.
+func TestXMLEnd(t *testing.T) {
+	tests := []struct {
+		body string
+		ok   bool
+	}{
+		{"<a>t</a>\n", true},
+		{"<a>t</a><!-- c --><?p x?>", true},
+		{"<a>t</a>x", false},
+		{"<a>t</a><b/>", false},
+		{"<a>t</a></b>", false},
+	}
+	for _, tt := range tests {
+		var v struct {
+			Text string `xml:",chardata"`
+		}
+		if err := oas.XML(strings.NewReader(tt.body), &v); (err == nil) != tt.ok || v.Text != "t" {
+			t.Errorf("%q: got %q, %v", tt.body, v.Text, err)
+		}
 	}
 }
 
