@@ -16,6 +16,39 @@ bad requests itself and checks more input; the lists are in "Failures" and
 the flag: v1.0.81 and v2 `-compat` answer the same requests with the same
 status, headers, body and hook calls.
 
+## go-oas3 migrate
+
+`go-oas3 migrate` rewrites the code that uses the v1 generated package.
+Regenerate the package with v2 first, then run it in the module of the
+service:
+
+```bash
+go-oas3 -swagger-addr api.yaml -package api -path ./api -compat
+go-oas3 migrate -path ./api            # all .go files under ., or name files and directories
+go build ./... && go test ./...
+```
+
+It changes three things:
+
+- A response chain becomes the status variable:
+  `GetItemsResponseBuilder().StatusCode200().ApplicationJson().Body(b).Build()`
+  becomes `GetItems200.Body(b)`. A builder kept in a variable is followed
+  into its chains, closures included, and its declaration is removed.
+- `NewResponse[B]()` in a method of an `x-go-generics` operation becomes
+  `<Op>Custom`, and the result `*Response[B]` becomes `<Op>Response`.
+- A name that moved to `oas`, such as `Hooks` or `RequestProcessingResult`,
+  becomes `oas.<Name>`, and the import is added.
+
+It does not guess. A name that the v2 package does not declare, and a
+builder used outside a chain, stay as they are. Each such place is printed
+as `file:line:col: message`, and the exit code is 1. A second run changes
+nothing. migrate reads the source, not the types, so the compiler finds
+the rest, such as `req.GetHeader()`.
+
+`<Tag>Handler` keeps its v1 signature, so the wiring compiles as it is; move
+to `Mount` when you want its checks. `example/difftest` runs the v1 service
+of the diff test through migrate, and the migrated code answers as v1 does.
+
 ## Responses
 
 The builder cascade is gone. Every declared status is a variable named

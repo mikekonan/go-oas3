@@ -11,10 +11,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"example/difftest/v1gen"
-
-	"github.com/go-chi/chi/v5"
 )
 
 // diffCase is one request sent to both versions.
@@ -180,9 +176,9 @@ var changedByDefault = map[string]string{
 	"skip-none":            afterParse,
 	"skip-good":            skipRuns,
 	"skip-bad":             skipRuns,
-	"limit-zero":    "A required number fails at `0` when its bounds do not allow zero",
-	"limit-not-int": "parameter that is not a number is read as `0`, as in v1, so it fails too",
-	"tag-short":     "Every item of a list is checked against the item schema",
+	"limit-zero":           "A required number fails at `0` when its bounds do not allow zero",
+	"limit-not-int":        "parameter that is not a number is read as `0`, as in v1, so it fails too",
+	"tag-short":            "Every item of a list is checked against the item schema",
 }
 
 func TestDiffGetItem(t *testing.T) {
@@ -259,11 +255,16 @@ func failedInV1(a answer) bool {
 // run sends each case to v1.0.81 and v2 -compat; the answers must match.
 func run(t *testing.T, cases []diffCase) {
 	t.Helper()
-	v1, v2 := newV1(), newV2(t)
+	v1, v2, mig := newV1(), newV2(t), newMig()
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			for _, d := range compare(v1.serve(c), v2.serve(c)) {
+			want := v1.serve(c)
+			for _, d := range compare(want, v2.serve(c)) {
 				t.Error(d)
+			}
+
+			for _, d := range compare(want, mig.serve(c)) {
+				t.Error("migrated: " + d)
 			}
 		})
 	}
@@ -321,18 +322,6 @@ type server struct {
 	handler http.Handler
 	trace   *trace
 	pkg     string
-}
-
-func newV1() server {
-	tr := &trace{}
-	r := chi.NewRouter()
-	hooks := v1Hooks(tr)
-	v1gen.AuthHandler(v1Service{}, r, hooks, v1Security{})
-	v1gen.BlobsHandler(v1Service{}, r, hooks)
-	v1gen.ItemsHandler(v1Service{}, r, hooks, v1Security{})
-	v1gen.ShelvesHandler(v1Service{}, r, hooks)
-
-	return server{handler: r, trace: tr, pkg: "v1gen."}
 }
 
 func (s server) serve(c diffCase) answer {

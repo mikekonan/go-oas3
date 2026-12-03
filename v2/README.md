@@ -13,7 +13,9 @@ and lets the compiler check the rest against the spec:
 - a spec that the generated code cannot serve correctly stops generation.
 
 Coming from v1? Read [MIGRATION.md](MIGRATION.md). The `-compat` flag keeps
-the v1.0.81 behaviour on the wire.
+the v1.0.81 behaviour on the wire, and
+[`go-oas3 migrate`](MIGRATION.md#go-oas3-migrate) rewrites the v1 response
+chains and moved names in your code.
 
 ## Install
 

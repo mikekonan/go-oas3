@@ -10,6 +10,7 @@ import (
 	"github.com/mikekonan/go-oas3/v2/internal/configurator"
 	"github.com/mikekonan/go-oas3/v2/internal/generator"
 	"github.com/mikekonan/go-oas3/v2/internal/loader"
+	"github.com/mikekonan/go-oas3/v2/internal/migrate"
 	"github.com/mikekonan/go-oas3/v2/internal/writer"
 )
 
@@ -38,6 +39,10 @@ func getVersion() string {
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "migrate" {
+		os.Exit(migrate.Main(os.Args[2:], os.Stdout, os.Stderr))
+	}
+
 	// Check for version flag before confita processes flags
 	for _, arg := range os.Args[1:] {
 		if arg == "-version" || arg == "--version" {
