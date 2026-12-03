@@ -168,6 +168,29 @@ func extRules(swagger *openapi3.T, ops []operation) []error {
 	return errs
 }
 
+// siblingRules: an extension that the generator reads, written beside a
+// $ref, stops generation without -compat. OpenAPI ignores what stands
+// beside a $ref, and so did v1: the mark, such as x-go-pointer or x-log,
+// was lost without a word. An allOf of the $ref carries it. x-go-omitempty
+// beside a $ref is read, as in v1.
+func siblingRules(swagger *openapi3.T, ops []operation) []error {
+	var errs []error
+	for _, v := range eachSchema(swagger, ops) {
+		if v.ref.Ref == "" {
+			continue
+		}
+
+		for _, key := range sortedMapKeys(v.ref.Extensions) {
+			if key != goOmitempty && (strings.HasPrefix(key, "x-go-") || key == xLog || key == xTrace) {
+				errs = append(errs, fmt.Errorf("%s: %s beside $ref is not read, as OpenAPI ignores what stands beside a $ref: "+
+					"write allOf: [{$ref: '%s'}] and put %s beside the allOf", v.where, key, v.ref.Ref, key))
+			}
+		}
+	}
+
+	return errs
+}
+
 // extValue checks one extension value; keys that are not x-go-* or that
 // other checks read pass.
 func extValue(key string, v any) error {

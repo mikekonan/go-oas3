@@ -43,11 +43,16 @@ func (generator *Generator) Check(swagger *openapi3.T) error {
 	ops := generator.operations(swagger)
 	// The other checks read the extensions as their types, and the schema
 	// of each parameter.
-	if errs := append(extRules(swagger, ops), generator.paramRules(ops)...); len(errs) > 0 {
+	errs := append(extRules(swagger, ops), generator.paramRules(ops)...)
+	if generator.typed() {
+		errs = append(errs, siblingRules(swagger, ops)...)
+	}
+
+	if len(errs) > 0 {
 		return errors.Join(errs...)
 	}
 
-	errs := generator.flattenAllOf(swagger, ops)
+	errs = generator.flattenAllOf(swagger, ops)
 	errs = append(errs, generator.pathRules(ops)...)
 	errs = append(errs, generator.contentRules(ops)...)
 	errs = append(errs, generator.xmlRules(ops)...)

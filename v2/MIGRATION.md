@@ -588,6 +588,12 @@ behaviour.
 These change what the server accepts and sends. `-compat` turns them off,
 unless the item says otherwise.
 
+- An `x-go-*` extension other than `x-go-omitempty`, and `x-log` or
+  `x-trace`, written beside a `$ref` stops generation. OpenAPI ignores
+  what stands beside a `$ref`, and so did v1, so the mark was lost: a field
+  meant to be a pointer was a value, and a field meant to skip its checks
+  was checked. Write `allOf: [{$ref: ...}]` and put the extension beside
+  the `allOf`.
 - A body is read and written by the kind of its content type. v1 knew only
   `application/xml` and `application/octet-stream` by their exact names and
   used JSON for the rest.

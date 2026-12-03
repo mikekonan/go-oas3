@@ -1,0 +1,33 @@
+# category: spec-shape
+# want: components.schemas.Crate.properties.lid: x-go-pointer beside \$ref is not read.*allOf
+openapi: 3.0.0
+info:
+  title: t
+  version: 1.0.0
+  x-audience: company-internal
+paths:
+  /crates:
+    post:
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Crate'
+      responses:
+        "204":
+          description: done
+components:
+  schemas:
+    Lid:
+      type: object
+      properties:
+        color: {type: string}
+    Crate:
+      type: object
+      properties:
+        lid:
+          $ref: '#/components/schemas/Lid'
+          x-go-pointer: true
+        label:
+          $ref: '#/components/schemas/Lid'
+          x-go-omitempty: true
