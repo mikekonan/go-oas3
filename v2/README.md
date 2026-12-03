@@ -127,7 +127,7 @@ func main() {
 		log.Fatal(err)
 	}
 
-	r.Get("/openapi.json", api.SpecFor(oas.CompanyInternal))
+	r.Get("/openapi.json", api.SpecFor(oas.CompanyInternal, nil))
 	log.Fatal(http.ListenAndServe(":8080", r))
 }
 ```
@@ -161,7 +161,7 @@ So a handler that tries to return it does not compile.
 | `Services` | one field per tag, and `SecuritySchemas`, `Steps` and `Transforms` when the spec needs them |
 | `Mount(r, services, failures, opts...)` | registers every operation on any router with `Method(method, pattern, handler)`, such as `chi.Router` |
 | `Failures` | the failure strategy: `Respond` and one method per error body type |
-| `Spec`, `SpecFor(audience)` | handlers that serve the whole spec, or the part one audience may see |
+| `Spec`, `SpecFor(audience, show)` | handlers that serve the whole spec, or the part one audience may see, with only the extensions `show` lets through |
 
 ## Failures
 
@@ -224,7 +224,7 @@ field, and a missing piece is a compile error or a `Mount` error.
 | Security | `securitySchemes`, `security` | a guard per scheme in `SecuritySchemas`; the handler reads who called in `req.Security` | [Security](MIGRATION.md#security) |
 | Steps | `x-go-steps` | a step in `Steps` runs code around the handler: a lock, a cache, an audit line | [Steps](MIGRATION.md#steps) |
 | Idempotency | `x-go-idempotency` | `oas.Idempotency` with your `Key` and `Store`; a retry gets the kept response | [Idempotency](MIGRATION.md#idempotency) |
-| Spec by audience | `x-audience` | `SpecFor(oas.ExternalPartner)` serves only what a partner may see | [Spec by audience](MIGRATION.md#spec-by-audience) |
+| Spec by audience | `x-audience` | `SpecFor(oas.ExternalPartner, nil)` serves only what a partner may see | [Spec by audience](MIGRATION.md#spec-by-audience) |
 | Logs and traces | `x-log`, `x-trace` | `oas.LogHandler`, `oas.LogDone`, `oas.Trace`; nothing goes out unless the spec marks it | [Logs and traces](MIGRATION.md#logs-and-traces) |
 | Middleware | | `oas.Wrap` per operation, `oas.RouteBy` picks a router per operation | [Wiring](MIGRATION.md#wiring) |
 

@@ -8,6 +8,8 @@ import (
 	"github.com/dave/jennifer/jen"
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/tdewolff/minify/v2/minify"
+
+	"github.com/mikekonan/go-oas3/v2/internal/ext"
 )
 
 // componentKinds are the sections of components that the served spec
@@ -36,21 +38,18 @@ func (generator *Generator) specForCode(swagger *openapi3.T) jen.Code {
 		byAudience[audienceConst(a)] = jen.Id(name)
 	}
 
-	w, r := jen.Id("w").Qual("net/http", "ResponseWriter"), jen.Id("_").Op("*").Qual("net/http", "Request")
-
 	return code.Line().Line().
 		Var().Id("specs").Op("=").Map(jen.Qual(oasPkg, "Audience")).Index().Byte().Values(byAudience).Line().Line().
 		Comment("SpecFor serves the spec that a reader of the audience may see: the").Line().
-		Comment("operations whose x-audience is the same or wider, the components and").Line().
-		Comment("tags they use, without x-go-*, x-log, x-trace and x-audience. It panics").Line().
+		Comment("operations whose x-audience is the same or wider, and the components").Line().
+		Comment("and tags they use. x-go-*, x-log, x-trace and x-audience are never").Line().
+		Comment("there; show lets other extensions through, nil shows none. It panics").Line().
 		Comment("on an audience that is not one of the oas constants.").Line().
-		Func().Id("SpecFor").Params(jen.Id("a").Qual(oasPkg, "Audience")).Qual("net/http", "HandlerFunc").Block(
+		Func().Id("SpecFor").Params(jen.Id("a").Qual(oasPkg, "Audience"), jen.Id("show").Func().Params(jen.Id("ext").String()).Bool()).
+		Qual("net/http", "HandlerFunc").Block(
 		jen.List(jen.Id("b"), jen.Id("ok")).Op(":=").Id("specs").Index(jen.Id("a")),
 		jen.If(jen.Op("!").Id("ok")).Block(jen.Panic(jen.Lit("unknown audience ").Op("+").String().Call(jen.Id("a")))).Line(),
-		jen.Return(jen.Func().Params(w, r).Block(
-			jen.Id("w").Dot("Header").Call().Dot("Set").Call(jen.Lit("Content-Type"), jen.Lit("application/json")),
-			jen.Id("w").Dot("Write").Call(jen.Id("b")),
-		)),
+		jen.Return(jen.Qual(oasPkg, "ServeSpec").Call(jen.Id("b"), jen.Id("show"))),
 	)
 }
 
@@ -68,7 +67,7 @@ func (generator *Generator) audienceSpec(swagger *openapi3.T, reader int) string
 	}
 
 	tags := generator.keepOperations(swagger, doc, reader)
-	strip(doc, false)
+	ext.Strip(doc, ours)
 	prune(doc)
 	keepTags(doc, tags)
 
@@ -114,26 +113,10 @@ func (generator *Generator) keepOperations(swagger *openapi3.T, doc map[string]a
 	return tags
 }
 
-// strip deletes the extensions of the generator at every depth. names is
-// true in a properties or headers object, whose keys are names of fields
-// and headers.
-func strip(v any, names bool) {
-	switch v := v.(type) {
-	case map[string]any:
-		for k, e := range v {
-			if !names && (strings.HasPrefix(k, "x-go-") || k == "x-log" || k == "x-trace" || k == xAudience) {
-				delete(v, k)
-
-				continue
-			}
-
-			strip(e, !names && (k == "properties" || k == "headers"))
-		}
-	case []any:
-		for _, e := range v {
-			strip(e, false)
-		}
-	}
+// ours are the extensions of the generator. The served spec never has
+// them: a reader does not need them.
+func ours(key string) bool {
+	return strings.HasPrefix(key, "x-go-") || key == "x-log" || key == "x-trace" || key == xAudience
 }
 
 // prune deletes the components that nothing outside components reaches,

@@ -320,13 +320,15 @@ paths:
 
 ## Spec by audience
 
-New in v2. `SpecFor(a oas.Audience)` returns a handler that serves the spec a
-reader of that audience may see. `Spec` stays as it was: the whole spec with
-every extension.
+New in v2. `SpecFor(a oas.Audience, show func(ext string) bool)` returns a
+handler that serves the spec a reader of that audience may see. `Spec`
+stays as it was: the whole spec with every extension.
 
 ```go
-r.Get("/openapi.json", api.SpecFor(oas.ExternalPartner))
-r.Get("/internal/openapi.json", api.SpecFor(oas.CompanyInternal))
+r.Get("/openapi.json", api.SpecFor(oas.ExternalPartner, nil))
+r.Get("/internal/openapi.json", api.SpecFor(oas.CompanyInternal, func(ext string) bool {
+	return ext == "x-rate-limit"
+}))
 ```
 
 - A reader sees the operations whose `x-audience` is the same as theirs or
@@ -336,13 +338,17 @@ r.Get("/internal/openapi.json", api.SpecFor(oas.CompanyInternal))
   operations. A company team sees all operations except the
   `business-unit-internal` and `component-internal` ones.
 - The served spec has no `x-go-*`, `x-log`, `x-trace` and `x-audience`. The
-  generator reads them; a reader does not need them. Other extensions stay.
+  generator reads them; a reader does not need them. Other extensions are
+  gone too, unless `show` lets them through; `nil` shows none. A key that
+  is a name stays: a property or a header called `x-trace` is not an
+  extension. So do examples and defaults.
 - Components that the kept operations do not reach are gone: schemas,
   responses, parameters, security schemes and the rest. So are the tags no
   kept operation has, and paths without operations.
 - The specs are built at generation time. Audiences with the same spec
-  share one copy. An audience that is not one of the `oas` constants
-  panics in `SpecFor`, at start.
+  share one copy. `SpecFor` applies `show` once, when it is called. An
+  audience that is not one of the `oas` constants panics in `SpecFor`, at
+  start.
 - `-compat` does not generate `SpecFor`.
 
 ## Logs and traces

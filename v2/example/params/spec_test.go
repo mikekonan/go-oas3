@@ -27,6 +27,7 @@ func TestSpecFor(t *testing.T) {
 	all := []string{"get /books", "get /books/{id}", "get /shelves/{shelf}", "post /books", "post /members/{member}", "put /shelves/{shelf}"}
 	cases := []struct {
 		audience oas.Audience
+		show     func(ext string) bool
 		ops      []string
 		schemas  []string
 		schemes  []string
@@ -35,13 +36,14 @@ func TestSpecFor(t *testing.T) {
 	}{
 		{
 			audience: oas.ComponentInternal,
+			show:     func(ext string) bool { return ext == "x-rate-limit" || ext == "x-go-type" },
 			ops:      all,
 			schemas:  []string{"Book", "Kind", "Member", "Problem", "Seen", "Title"},
 			schemes:  []string{"Session", "Token"},
 			tags:     []string{"books", "shelves", "members"},
-			has:      []string{`"x-rate-limit"`, `"x-owner"`, `"x-trace":{"description":"a header`},
+			has:      []string{`"x-rate-limit"`, `"x-sign"`, `"x-trace":{"description":"a header`},
 		},
-		{audience: oas.CompanyInternal, ops: all},
+		{audience: oas.CompanyInternal, ops: all, has: []string{`"x-sign"`}},
 		{
 			audience: oas.ExternalPartner,
 			ops:      []string{"get /books/{id}"},
@@ -53,7 +55,7 @@ func TestSpecFor(t *testing.T) {
 	for _, c := range cases {
 		t.Run(string(c.audience), func(t *testing.T) {
 			rec := httptest.NewRecorder()
-			SpecFor(c.audience)(rec, httptest.NewRequest("GET", "/spec", nil))
+			SpecFor(c.audience, c.show)(rec, httptest.NewRequest("GET", "/spec", nil))
 			body := rec.Body.String()
 			if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
 				t.Errorf("content type %q", ct)
@@ -80,9 +82,16 @@ func TestSpecFor(t *testing.T) {
 				t.Errorf("operations %v, want %v", ops, c.ops)
 			}
 
-			for _, own := range []string{`"x-go-`, `"x-log"`, `"x-trace":{"fields"`, `"x-audience"`} {
-				if strings.Contains(body, own) {
-					t.Errorf("the spec has %s", own)
+			// Ours are never there, even when show lets them through; the
+			// others only when show does.
+			hidden := []string{`"x-go-`, `"x-log"`, `"x-trace":{"fields"`, `"x-audience"`, `"x-owner"`}
+			if c.show == nil {
+				hidden = append(hidden, `"x-rate-limit"`)
+			}
+
+			for _, ext := range hidden {
+				if strings.Contains(body, ext) {
+					t.Errorf("the spec has %s", ext)
 				}
 			}
 
@@ -123,5 +132,5 @@ func TestSpecForUnknown(t *testing.T) {
 		}
 	}()
 
-	SpecFor("everyone")
+	SpecFor("everyone", nil)
 }

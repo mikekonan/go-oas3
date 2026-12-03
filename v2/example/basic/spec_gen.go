@@ -27,17 +27,15 @@ var specs = map[oas.Audience][]byte{
 }
 
 // SpecFor serves the spec that a reader of the audience may see: the
-// operations whose x-audience is the same or wider, the components and
-// tags they use, without x-go-*, x-log, x-trace and x-audience. It panics
+// operations whose x-audience is the same or wider, and the components
+// and tags they use. x-go-*, x-log, x-trace and x-audience are never
+// there; show lets other extensions through, nil shows none. It panics
 // on an audience that is not one of the oas constants.
-func SpecFor(a oas.Audience) http.HandlerFunc {
+func SpecFor(a oas.Audience, show func(ext string) bool) http.HandlerFunc {
 	b, ok := specs[a]
 	if !ok {
 		panic("unknown audience " + string(a))
 	}
 
-	return func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.Write(b)
-	}
+	return oas.ServeSpec(b, show)
 }
