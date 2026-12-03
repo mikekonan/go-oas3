@@ -52,12 +52,14 @@ type Request[K any] struct {
 // first failure: every later call does nothing, so the generated parse code
 // is a flat list of calls.
 type Parser struct {
-	c      *call
-	meta   *RequestMeta
-	path   PathFunc
-	body   io.Reader
-	query  url.Values
-	failed bool
+	c    *call
+	meta *RequestMeta
+	path PathFunc
+	body io.Reader
+	// bodyErr fails the body before it is decoded.
+	bodyErr error
+	query   url.Values
+	failed  bool
 }
 
 var (
@@ -333,7 +335,7 @@ func (p *Parser) Ptr[T any](in In, name string, dst **T, conv Conv[T], checks ..
 
 // Validate runs the schema check of a parameter group or of the body.
 func (p *Parser) Validate(in In, validate func() error) {
-	if p.failed {
+	if p.failed || in == InBody && p.noBody() {
 		return
 	}
 
@@ -349,14 +351,24 @@ func (p *Parser) Validate(in In, validate func() error) {
 }
 
 // Body decodes the request body into dst. dst keeps its zero value when
-// decoding fails.
+// decoding fails, and when an optional body is not sent.
 func (p *Parser) Body[B any](dst *B, decode Decoder[B]) {
-	if p.failed {
+	if p.failed || p.noBody() {
 		return
 	}
 
 	var body B
-	if err := decode(p.body, &body); err != nil {
+	err := p.bodyErr
+	if err == nil {
+		err = decode(p.body, &body)
+		if err != nil && len(p.meta.body) == 0 && !p.c.m.laxBody {
+			// A required body that is empty and that the decoder cannot
+			// read as empty, such as JSON. Empty bytes are a body.
+			err = errBodyRequired
+		}
+	}
+
+	if err != nil {
 		p.fail(Event{Kind: EventParseFailed, In: InBody}, BodyUnmarshalFailed, err)
 
 		return
@@ -408,6 +420,11 @@ func (p *Parser) queryValues() url.Values {
 	}
 
 	return p.query
+}
+
+// noBody: the body is optional and the client sent none.
+func (p *Parser) noBody() bool {
+	return len(p.meta.body) == 0 && p.bodyErr == nil && !p.c.op.BodyRequired && !p.c.m.laxBody
 }
 
 func (p *Parser) fail(e Event, t ResultType, err error) {

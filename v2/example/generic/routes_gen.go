@@ -88,20 +88,22 @@ func mountWidgets(m *oas.Mux, s WidgetsService, e Failures, g SecuritySchemas) {
 	}
 
 	oas.Handle(m, oas.Operation{
-		Audience:    oas.CompanyInternal,
-		ContentType: "application/json",
-		Method:      "POST",
-		Name:        "PostClassicWidgets",
-		Pattern:     "/classic-widgets",
-		Tags:        []string{"widgets"},
+		Audience:     oas.CompanyInternal,
+		BodyRequired: true,
+		ContentType:  "application/json",
+		Method:       "POST",
+		Name:         "PostClassicWidgets",
+		Pattern:      "/classic-widgets",
+		Tags:         []string{"widgets"},
 	}, (*PostClassicWidgetsRequest).parse, s.PostClassicWidgets, oas.Fails(400).Body("application/json", e, Failures.ErrorBody), oas.Fails(500).Body("application/json", e, Failures.ErrorBody))
 	oas.Handle(m, oas.Operation{
-		Audience:    oas.CompanyInternal,
-		ContentType: "application/json",
-		Method:      "POST",
-		Name:        "PostWidgets",
-		Pattern:     "/widgets",
-		Tags:        []string{"widgets"},
+		Audience:     oas.CompanyInternal,
+		BodyRequired: true,
+		ContentType:  "application/json",
+		Method:       "POST",
+		Name:         "PostWidgets",
+		Pattern:      "/widgets",
+		Tags:         []string{"widgets"},
 	}, (*PostWidgetsRequest).parse, s.PostWidgets, oas.Fails(400).Body("application/json", e, Failures.ErrorBody), oas.Fails(500).Body("application/json", e, Failures.ErrorBody)).
 		Answers(oas.Status(200, "application/json"), oas.Status(400, "application/json"), oas.Status(500, "application/json"))
 	oas.Handle(m, oas.Operation{

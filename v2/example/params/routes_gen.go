@@ -119,20 +119,22 @@ func mountBooks(m *oas.Mux, s BooksService, e Failures) {
 		Tags:       []string{"books"},
 	}, (*GetBooksRequest).parse, s.GetBooks, oas.Fails(0).Body("application/json", e, Failures.Problem))
 	oas.Handle(m, oas.Operation{
-		Audience:    oas.CompanyInternal,
-		ContentType: "application/json",
-		Method:      "POST",
-		Name:        "PostBooksApplicationJson",
-		Pattern:     "/books",
-		Tags:        []string{"books"},
+		Audience:     oas.CompanyInternal,
+		BodyRequired: true,
+		ContentType:  "application/json",
+		Method:       "POST",
+		Name:         "PostBooksApplicationJson",
+		Pattern:      "/books",
+		Tags:         []string{"books"},
 	}, (*PostBooksApplicationJsonRequest).parse, s.PostBooksApplicationJson)
 	oas.Handle(m, oas.Operation{
-		Audience:    oas.CompanyInternal,
-		ContentType: "application/xml",
-		Method:      "POST",
-		Name:        "PostBooksApplicationXml",
-		Pattern:     "/books",
-		Tags:        []string{"books"},
+		Audience:     oas.CompanyInternal,
+		BodyRequired: true,
+		ContentType:  "application/xml",
+		Method:       "POST",
+		Name:         "PostBooksApplicationXml",
+		Pattern:      "/books",
+		Tags:         []string{"books"},
 	}, (*PostBooksApplicationXmlRequest).parse, s.PostBooksApplicationXml)
 	oas.Handle(m, oas.Operation{
 		Audience: oas.ExternalPublic,
@@ -167,12 +169,13 @@ func mountMembers(m *oas.Mux, s MembersService, e Failures, t Transforms) {
 	}
 
 	oas.Handle(m, oas.Operation{
-		Audience:    oas.CompanyInternal,
-		ContentType: "application/json",
-		Method:      "POST",
-		Name:        "PostMembersMember",
-		Pattern:     "/members/{member}",
-		Tags:        []string{"members"},
+		Audience:     oas.CompanyInternal,
+		BodyRequired: true,
+		ContentType:  "application/json",
+		Method:       "POST",
+		Name:         "PostMembersMember",
+		Pattern:      "/members/{member}",
+		Tags:         []string{"members"},
 	}, (*PostMembersMemberRequest).parse, s.PostMembersMember, oas.Fails(404).Body("application/json", e, Failures.Problem)).
 		Fields(
 			oas.On(func(r *PostMembersMemberRequest) (string, bool) {
@@ -254,14 +257,15 @@ func mountShelves(m *oas.Mux, s ShelvesService, e Failures, g SecuritySchemas) {
 			return r, &r.Security.Token
 		})
 	oas.Handle(m, oas.Operation{
-		Audience:    oas.CompanyInternal,
-		ContentType: "application/json",
-		Method:      "PUT",
-		Name:        "PutShelvesShelf",
-		Pattern:     "/shelves/{shelf}",
-		Scopes:      map[oas.SecurityScheme][]string{SecuritySchemeToken: {"shelves:write"}},
-		Security:    [][]oas.SecurityScheme{{SecuritySchemeToken}, {SecuritySchemeSession}},
-		Tags:        []string{"shelves"},
+		Audience:     oas.CompanyInternal,
+		BodyRequired: true,
+		ContentType:  "application/json",
+		Method:       "PUT",
+		Name:         "PutShelvesShelf",
+		Pattern:      "/shelves/{shelf}",
+		Scopes:       map[oas.SecurityScheme][]string{SecuritySchemeToken: {"shelves:write"}},
+		Security:     [][]oas.SecurityScheme{{SecuritySchemeToken}, {SecuritySchemeSession}},
+		Tags:         []string{"shelves"},
 	}, (*PutShelvesShelfRequest).parse, s.PutShelvesShelf, oas.Fails(400).Body("application/json", e, Failures.Problem).Headers("x-sign"), oas.Fails(401).Body("application/json", e, Failures.Problem), oas.Fails(403).Body("application/json", e, Failures.Problem)).
 		SecureOptional(SecuritySchemeSession, g.Session, func(r *PutShelvesShelfRequest) (SessionInput, **string) {
 			return r, &r.Security.Session

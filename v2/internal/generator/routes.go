@@ -244,7 +244,8 @@ func (generator *Generator) declare(name string, source string) {
 func (generator *Generator) mount(tags []string, secured bool, guarded map[string]bool, errorBodies bool, transformed map[string]bool, stepped map[string]bool) jen.Code {
 	opts := jen.Id("opts").Op("...")
 	if generator.config.Compat {
-		opts = jen.Append(jen.Index().Qual(oasPkg, "Option").Values(jen.Qual(oasPkg, "PassBadRequests").Call()), jen.Id("opts").Op("...")).Op("...")
+		v1 := []jen.Code{jen.Qual(oasPkg, "PassBadRequests").Call(), jen.Qual(oasPkg, "LaxBody").Call()}
+		opts = jen.Append(jen.Index().Qual(oasPkg, "Option").Values(v1...), jen.Id("opts").Op("...")).Op("...")
 	}
 
 	fields := make([]jen.Code, 0, len(tags)+2)
@@ -328,8 +329,12 @@ func (generator *Generator) service(swagger *openapi3.T, tag string, ops []opera
 	}
 
 	params := []jen.Code{jen.Id("impl").Id(tag + "Service"), jen.Id("r").Qual(chiPkg, "Router"), jen.Id("hooks").Op("*").Qual(oasPkg, "Hooks")}
-	body := []jen.Code{jen.Id("m").Op(":=").Qual(oasPkg, "NewMux").Call(jen.Id("r"), jen.Qual(chiPkg, "URLParam"), jen.Nil(),
-		jen.Qual(oasPkg, "PassBadRequests").Call(), jen.Qual(oasPkg, "Observe").Call(jen.Id("hooks")))}
+	v1 := []jen.Code{jen.Id("r"), jen.Qual(chiPkg, "URLParam"), jen.Nil(), jen.Qual(oasPkg, "PassBadRequests").Call()}
+	if generator.config.Compat {
+		v1 = append(v1, jen.Qual(oasPkg, "LaxBody").Call())
+	}
+
+	body := []jen.Code{jen.Id("m").Op(":=").Qual(oasPkg, "NewMux").Call(append(v1, jen.Qual(oasPkg, "Observe").Call(jen.Id("hooks")))...)}
 	if secured {
 		params = append(params, jen.Id("securitySchemas").Id("SecuritySchemas"))
 		body = append(body, jen.Id("mountSecurity").Call(jen.Id("m"), jen.Id("securitySchemas")))
@@ -399,6 +404,9 @@ func (generator *Generator) operationLiteral(o operation, v variant) jen.Code {
 
 	if v.ct != "" {
 		fields[jen.Id("ContentType")] = jen.Lit(v.ct)
+		if o.op.RequestBody.Value.Required {
+			fields[jen.Id("BodyRequired")] = jen.True()
+		}
 	}
 
 	if o.audience != "" {

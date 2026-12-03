@@ -13,6 +13,7 @@ import (
 	"mime"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -33,6 +34,9 @@ type Operation struct {
 	Tags    []string
 	// ContentType is the content type of the request body, or "".
 	ContentType string
+	// BodyRequired is true when the spec requires the request body. An
+	// optional body that the client did not send stays zero.
+	BodyRequired bool
 	// Security lists the requirement branches: any branch passes when all
 	// of its schemes pass.
 	Security [][]SecurityScheme
@@ -66,6 +70,8 @@ type Mux struct {
 	passAll    bool
 	schemes    map[SecurityScheme]scheme
 	tracer     Tracer
+	bodyLimit  int64
+	laxBody    bool
 	routes     []*route
 	errs       []error
 }
@@ -115,13 +121,18 @@ type call struct {
 var (
 	errNilResponse      = errors.New("service returned a nil response")
 	errStatusUndeclared = errors.New("the status is not declared")
+	errBodyRequired     = errors.New("request body is required")
 )
+
+// defaultBodyLimit is the size of a request body that BodyLimit does not
+// change.
+const defaultBodyLimit = 10 << 20
 
 // NewMux starts a mux on r. path reads path parameters. failures answers
 // failed requests; nil answers with the first failure as it is, which only
 // suits handlers that send failures without a body.
 func NewMux(r Router, path PathFunc, failures FailureResponder, opts ...Option) *Mux {
-	m := &Mux{router: r, path: path, failures: failures, schemes: map[SecurityScheme]scheme{}, pass: map[string]bool{}}
+	m := &Mux{router: r, path: path, failures: failures, schemes: map[SecurityScheme]scheme{}, pass: map[string]bool{}, bodyLimit: defaultBodyLimit}
 	for _, opt := range opts {
 		opt(m)
 	}
@@ -154,6 +165,26 @@ func Wrap(wrap func(op Operation, next http.Handler) http.Handler) Option {
 func RouteBy(pick func(op Operation) Router) Option {
 	return func(m *Mux) {
 		m.routeBy = pick
+	}
+}
+
+// BodyLimit sets the largest request body in bytes; 0 or less means no
+// limit. The default is 10 MiB. The mux reads the body before security,
+// because a guard may sign it, so without a limit anyone can make the
+// service hold any amount of data. A larger body fails as Invalid; its
+// error is *http.MaxBytesError.
+func BodyLimit(n int64) Option {
+	return func(m *Mux) {
+		m.bodyLimit = n
+	}
+}
+
+// LaxBody reads request bodies as go-oas3 v1 did: under any content type,
+// and an empty body is decoded like any other, so an optional body that is
+// not sent fails to decode. The generator passes it with -compat.
+func LaxBody() Option {
+	return func(m *Mux) {
+		m.laxBody = true
 	}
 }
 
@@ -299,15 +330,8 @@ func (m *Mux) begin(c *call, rt *route, meta *RequestMeta) *Parser {
 	meta.raw, meta.op = c.r, c.op
 	p := &Parser{c: c, meta: meta, path: m.path, body: c.r.Body}
 	if rt.op.ContentType != "" {
-		data, err := io.ReadAll(c.r.Body)
-		c.r.Body = io.NopCloser(bytes.NewReader(data))
-		meta.body = data
-		p.body = bytes.NewReader(data)
-		if err != nil {
-			// The decoder gets the error, as it did when it read the body
-			// itself, so the client and the observer see a body error.
-			p.body = io.MultiReader(p.body, errReader{err})
-		}
+		meta.body, p.bodyErr = m.readBody(c, rt.op.ContentType)
+		p.body = bytes.NewReader(meta.body)
 	}
 
 	if len(rt.op.Security) == 0 || len(rt.guarded) > 0 {
@@ -325,6 +349,54 @@ func (m *Mux) begin(c *call, rt *route, meta *RequestMeta) *Parser {
 	c.emit(Event{Kind: EventSecurityPassed})
 
 	return p
+}
+
+// readBody reads the request body up to the limit. bodyErr is what the
+// parser reports for the body: the read failed, or a body came with a
+// content type that the operation does not declare. A browser sends a
+// form or text/plain to any site without asking it first, so a JSON body
+// under another content type is how a page forges a request.
+func (m *Mux) readBody(c *call, want string) (body []byte, bodyErr error) {
+	r := io.Reader(c.r.Body)
+	if m.bodyLimit > 0 {
+		r = http.MaxBytesReader(c.w, c.r.Body, m.bodyLimit)
+	}
+
+	data, err := io.ReadAll(r)
+	c.r.Body = io.NopCloser(bytes.NewReader(data))
+	got := c.r.Header.Get("Content-Type")
+	switch {
+	case err != nil:
+		bodyErr = err
+	case len(data) > 0 && !m.laxBody && !accepts(want, got):
+		bodyErr = fmt.Errorf("content type %q is not %s", got, want)
+	}
+
+	return data, bodyErr
+}
+
+// accepts tells whether a body of content type got may go to an operation
+// that declares want, such as application/json or application/*.
+func accepts(want string, got string) bool {
+	w, _, err := mime.ParseMediaType(want)
+	if err != nil {
+		w = strings.ToLower(want)
+	}
+
+	if w == "*/*" {
+		return true
+	}
+
+	g, _, err := mime.ParseMediaType(got)
+	if err != nil {
+		return false
+	}
+
+	if t, ok := strings.CutSuffix(w, "/*"); ok {
+		return strings.HasPrefix(g, t+"/")
+	}
+
+	return g == w
 }
 
 // resolve turns the scheme names of an operation into schemes.
@@ -386,9 +458,9 @@ func (m *Mux) byContentType(rts []*route) http.Handler {
 	}
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ct, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+		ct := r.Header.Get("Content-Type")
 		for i, rt := range rts {
-			if rt.op.ContentType == ct {
+			if accepts(rt.op.ContentType, ct) {
 				handlers[i].ServeHTTP(w, r)
 
 				return
@@ -670,12 +742,6 @@ func badRequest(res RequestProcessingResult) Failure {
 // failed is a reply that answers failures.
 func failed(fs ...Failure) reply {
 	return reply{set: true, fails: fs}
-}
-
-type errReader struct{ err error }
-
-func (e errReader) Read([]byte) (int, error) {
-	return 0, e.err
 }
 
 // clone copies the operation with its slices and maps. Every request

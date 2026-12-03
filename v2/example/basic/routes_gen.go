@@ -172,13 +172,14 @@ func mountCallbacks(m *oas.Mux, s CallbacksService, e Failures, g SecuritySchema
 	}
 
 	oas.Handle(m, oas.Operation{
-		Audience:    oas.CompanyInternal,
-		ContentType: "application/octet-stream",
-		Method:      "POST",
-		Name:        "PostCallbacksCallbackType",
-		Pattern:     "/callbacks/{callbackType}",
-		Security:    [][]oas.SecurityScheme{{SecuritySchemeCookie}},
-		Tags:        []string{"callbacks"},
+		Audience:     oas.CompanyInternal,
+		BodyRequired: true,
+		ContentType:  "application/octet-stream",
+		Method:       "POST",
+		Name:         "PostCallbacksCallbackType",
+		Pattern:      "/callbacks/{callbackType}",
+		Security:     [][]oas.SecurityScheme{{SecuritySchemeCookie}},
+		Tags:         []string{"callbacks"},
 	}, (*PostCallbacksCallbackTypeRequest).parse, s.PostCallbacksCallbackType).
 		Secure(SecuritySchemeCookie, g.Cookie, func(r *PostCallbacksCallbackTypeRequest) (CookieInput, *string) {
 			return r, &r.Security.Cookie

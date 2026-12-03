@@ -111,10 +111,11 @@ var postItemCases = []diffCase{
 }
 
 var putItemCases = []diffCase{
-	{name: "ok", body: `{"title":"abcd"}`},
-	{name: "skip-validation", body: `{"title":"a"}`},
-	{name: "empty", body: ""},
-	{name: "broken", body: `{"title":`},
+	{name: "ok", header: asJSON(nil), body: `{"title":"abcd"}`},
+	{name: "skip-validation", header: asJSON(nil), body: `{"title":"a"}`},
+	{name: "optional-missing", body: ""},
+	{name: "no-content-type", body: `{"title":"abcd"}`},
+	{name: "broken", header: asJSON(nil), body: `{"title":`},
 }
 
 var securityCases = []diffCase{
@@ -138,11 +139,13 @@ var securityCases = []diffCase{
 	{name: "basic-bearer", target: "/basic", header: map[string]string{"Authorization": "Bearer good"}},
 }
 
+var octets = map[string]string{"Content-Type": "application/octet-stream"}
+
 var responseCases = []diffCase{
-	{name: "blob-echo", method: http.MethodPost, target: "/blobs/one", body: "raw bytes"},
-	{name: "blob-zeros", method: http.MethodPost, target: "/blobs/zero", body: "a\x00b\x00"},
+	{name: "blob-echo", method: http.MethodPost, target: "/blobs/one", header: octets, body: "raw bytes"},
+	{name: "blob-zeros", method: http.MethodPost, target: "/blobs/zero", header: octets, body: "a\x00b\x00"},
 	{name: "blob-empty", method: http.MethodPost, target: "/blobs/none"},
-	{name: "blob-redirect", method: http.MethodPost, target: "/blobs/go", body: "x"},
+	{name: "blob-redirect", method: http.MethodPost, target: "/blobs/go", header: octets, body: "x"},
 	{name: "shelf-ok", target: "/shelves/7"},
 	{name: "shelf-404", target: "/shelves/404"},
 	{name: "shelf-418", target: "/shelves/418"},
@@ -183,6 +186,9 @@ var changedByDefault = map[string]string{
 	"shelf-not-int":        "An integer parameter must be a whole number",
 	"tag-short":            "Every item of a list is checked against the item schema",
 	"shelf-418":            "The free response `<Op>Custom` of x-go-generics",
+	"text-plain":           "A request body must come with a content type that the operation declares",
+	"no-content-type":      "A request body must come with a content type that the operation declares",
+	"optional-missing":     "An optional request body that the client does not send",
 }
 
 func TestDiffGetItem(t *testing.T) {

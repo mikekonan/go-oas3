@@ -488,6 +488,52 @@ func TestContentTypePicksOperation(t *testing.T) {
 	}
 }
 
+// TestRequestBody: an optional body may be missing and a required one may
+// not; a body must have the declared content type and fit the limit.
+func TestRequestBody(t *testing.T) {
+	tests := []struct {
+		name     string
+		required bool
+		ct       string
+		body     string
+		want     string
+	}{
+		{"optional missing", false, "", "", "<nil>"},
+		{"required missing", true, "", "", "request body is required"},
+		{"wrong content type", false, "text/plain", `{"title":"t"}`, `content type "text/plain" is not application/json`},
+		{"no content type", false, "", `{"title":"t"}`, `content type "" is not application/json`},
+		{"charset", true, "application/json; charset=utf-8", `{"title":"t"}`, "<nil>"},
+		{"too large", false, "application/json", `{"title":"far too long"}`, "http: request body too large"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mux := http.NewServeMux()
+			m := oas.NewMux(stdRouter{mux}, (*http.Request).PathValue, nil, oas.BodyLimit(16), oas.PassBadRequests())
+			op := oas.Operation{Name: "Post", Method: http.MethodPost, Pattern: "/p", ContentType: "application/json", BodyRequired: tt.required}
+			parse := func(r *putRequest, p *oas.Parser) {
+				p.Body(&r.Body, oas.JSON)
+				p.Validate(oas.InBody, r.Body.Validate)
+			}
+			var got error
+			oas.Handle(m, op, parse, func(_ context.Context, req putRequest) putResponse {
+				got = req.ProcessingResult.Err()
+
+				return oas.NewResponse[opPut]().Status(200).TextHtml().Body("ok").Build()
+			}).Free()
+			if err := m.Done(); err != nil {
+				t.Fatal(err)
+			}
+
+			r := httptest.NewRequest(http.MethodPost, "/p", strings.NewReader(tt.body))
+			r.Header.Set("Content-Type", tt.ct)
+			mux.ServeHTTP(httptest.NewRecorder(), r)
+			if fmt.Sprint(got) != tt.want {
+				t.Fatalf("got %v, want %s", got, tt.want)
+			}
+		})
+	}
+}
+
 // TestRawRequest: the service always gets the request and the body bytes,
 // and the body can be read again from the request.
 func TestRawRequest(t *testing.T) {

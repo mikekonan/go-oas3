@@ -98,7 +98,8 @@ Tests can read a response without reflect: `Status()`, `ContentType()`,
 
 `Mount` accepts any router with `Method(method, pattern string, h http.Handler)`;
 `chi.Router` has it. Other options: `oas.Wrap` adds middleware per operation,
-`oas.RouteBy` picks a router per operation.
+`oas.RouteBy` picks a router per operation, `oas.BodyLimit` sets the
+largest request body.
 
 ## Failures
 
@@ -433,6 +434,8 @@ behaviour.
 - A request body with several content types: v1 registered one handler per
   content type on the same route, and the last one won. v2 picks the
   operation by the request `Content-Type`; the last one is the fallback.
+  Without `-compat` the body must still have the type of that operation,
+  see "Stricter checks".
 - A string parameter with a `format` other than `uuid`,
   `iso4217-currency-code` or `iso3166-alpha-2`: v1 parsed it and left the
   field empty. v2 fills the field.
@@ -465,7 +468,24 @@ behaviour.
 
 ## Stricter checks
 
-These change what the server accepts. `-compat` turns them off.
+These change what the server accepts. `-compat` turns them off, unless the
+item says otherwise.
+
+- A request body must come with a content type that the operation declares.
+  A body of another type, or a body without `Content-Type`, gets 400.
+  Parameters such as `charset` do not matter; `*/*` or `image/*` in the
+  spec accept any type that matches. v1 read any body as the declared type.
+  A page on another site can send a form or a plain-text body without a
+  CORS preflight, so it could call a JSON operation with the cookies of the
+  user. With `-compat` this stays open: protect such routes in another way,
+  for example with a CSRF token.
+- An optional request body that the client does not send stays zero, and
+  its schema is not checked. v1 answered 400, because it could not decode
+  the empty body. A required JSON body that is empty fails with "request
+  body is required".
+- A request body is read up to 10 MiB, also with `-compat`. A larger body
+  fails as a bad request. `oas.BodyLimit(n)` sets another limit, and `0`
+  turns it off. v1 read a body of any size into memory.
 
 - The free response `<Op>Custom` of x-go-generics may send only what the
   operation declares: the status, the headers of that status and one of its

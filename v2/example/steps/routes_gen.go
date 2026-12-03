@@ -240,13 +240,14 @@ func mountLoans(m *oas.Mux, s LoansService, e Failures, g SecuritySchemas, st St
 	}
 
 	oas.Handle(m, oas.Operation{
-		Audience:    oas.CompanyInternal,
-		ContentType: "application/json",
-		Method:      "POST",
-		Name:        "PostLoans",
-		Pattern:     "/loans",
-		Security:    [][]oas.SecurityScheme{{SecuritySchemeToken}},
-		Tags:        []string{"loans"},
+		Audience:     oas.CompanyInternal,
+		BodyRequired: true,
+		ContentType:  "application/json",
+		Method:       "POST",
+		Name:         "PostLoans",
+		Pattern:      "/loans",
+		Security:     [][]oas.SecurityScheme{{SecuritySchemeToken}},
+		Tags:         []string{"loans"},
 	}, (*PostLoansRequest).parse, s.PostLoans, oas.Fails(409).Body("application/json", e, Failures.Problem), oas.Fails(422).Body("application/json", e, Failures.Problem)).
 		Secure(SecuritySchemeToken, g.Token, func(r *PostLoansRequest) (TokenInput, *Reader) {
 			return r, &r.Security.Token
@@ -259,13 +260,14 @@ func mountLoans(m *oas.Mux, s LoansService, e Failures, g SecuritySchemas, st St
 		}).
 		Answers(oas.Status(201, "application/json").Headers("x-loan"), oas.Status(409, "application/json"), oas.Status(422, "application/json"))
 	oas.Handle(m, oas.Operation{
-		Audience:    oas.CompanyInternal,
-		ContentType: "application/json",
-		Method:      "POST",
-		Name:        "PostRenewals",
-		Pattern:     "/renewals",
-		Security:    [][]oas.SecurityScheme{{SecuritySchemeToken}},
-		Tags:        []string{"loans"},
+		Audience:     oas.CompanyInternal,
+		BodyRequired: true,
+		ContentType:  "application/json",
+		Method:       "POST",
+		Name:         "PostRenewals",
+		Pattern:      "/renewals",
+		Security:     [][]oas.SecurityScheme{{SecuritySchemeToken}},
+		Tags:         []string{"loans"},
 	}, (*PostRenewalsRequest).parse, s.PostRenewals, oas.Fails(400).Body("application/json", e, Failures.Problem), oas.Fails(429).Body("application/json", e, Failures.Problem)).
 		Secure(SecuritySchemeToken, g.Token, func(r *PostRenewalsRequest) (TokenInput, *Reader) {
 			return r, &r.Security.Token

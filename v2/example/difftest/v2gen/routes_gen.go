@@ -27,7 +27,7 @@ type Services struct {
 // When f, a service, a security scheme or Transforms is missing, it registers
 // nothing and returns an error.
 func Mount(r oas.Router, s Services, f Failures, opts ...oas.Option) error {
-	m := oas.NewMux(r, chi.URLParam, f, append([]oas.Option{oas.PassBadRequests()}, opts...)...)
+	m := oas.NewMux(r, chi.URLParam, f, append([]oas.Option{oas.PassBadRequests(), oas.LaxBody()}, opts...)...)
 	m.Require("Failures", f != nil)
 	mountSecurity(m, s.SecuritySchemas)
 	mountAuth(m, s.Auth, f)
@@ -83,7 +83,7 @@ type AuthService interface {
 // panics when a service, a security scheme or Transforms is missing. New code
 // uses Mount.
 func AuthHandler(impl AuthService, r chi.Router, hooks *oas.Hooks, securitySchemas SecuritySchemas) http.Handler {
-	m := oas.NewMux(r, chi.URLParam, nil, oas.PassBadRequests(), oas.Observe(hooks))
+	m := oas.NewMux(r, chi.URLParam, nil, oas.PassBadRequests(), oas.LaxBody(), oas.Observe(hooks))
 	mountSecurity(m, securitySchemas)
 	mountAuth(m, impl, nil)
 	if err := m.Done(); err != nil {
@@ -134,7 +134,7 @@ type BlobsService interface {
 // panics when a service, a security scheme or Transforms is missing. New code
 // uses Mount.
 func BlobsHandler(impl BlobsService, r chi.Router, hooks *oas.Hooks) http.Handler {
-	m := oas.NewMux(r, chi.URLParam, nil, oas.PassBadRequests(), oas.Observe(hooks))
+	m := oas.NewMux(r, chi.URLParam, nil, oas.PassBadRequests(), oas.LaxBody(), oas.Observe(hooks))
 	mountBlobs(m, impl, nil)
 	if err := m.Done(); err != nil {
 		panic(err)
@@ -149,12 +149,13 @@ func mountBlobs(m *oas.Mux, s BlobsService, e Failures) {
 	}
 
 	oas.Handle(m, oas.Operation{
-		Audience:    oas.CompanyInternal,
-		ContentType: "application/octet-stream",
-		Method:      "POST",
-		Name:        "PostBlobsName",
-		Pattern:     "/blobs/{name}",
-		Tags:        []string{"blobs"},
+		Audience:     oas.CompanyInternal,
+		BodyRequired: true,
+		ContentType:  "application/octet-stream",
+		Method:       "POST",
+		Name:         "PostBlobsName",
+		Pattern:      "/blobs/{name}",
+		Tags:         []string{"blobs"},
 	}, (*PostBlobsNameRequest).parse, s.PostBlobsName, oas.Fails(400).Body("application/json", e, Failures.Echo))
 }
 
@@ -170,7 +171,7 @@ type ItemsService interface {
 // panics when a service, a security scheme or Transforms is missing. New code
 // uses Mount.
 func ItemsHandler(impl ItemsService, r chi.Router, hooks *oas.Hooks, securitySchemas SecuritySchemas) http.Handler {
-	m := oas.NewMux(r, chi.URLParam, nil, oas.PassBadRequests(), oas.Observe(hooks))
+	m := oas.NewMux(r, chi.URLParam, nil, oas.PassBadRequests(), oas.LaxBody(), oas.Observe(hooks))
 	mountSecurity(m, securitySchemas)
 	mountItems(m, impl, nil)
 	if err := m.Done(); err != nil {
@@ -186,12 +187,13 @@ func mountItems(m *oas.Mux, s ItemsService, e Failures) {
 	}
 
 	oas.Handle(m, oas.Operation{
-		Audience:    oas.CompanyInternal,
-		ContentType: "application/json",
-		Method:      "POST",
-		Name:        "PostItems",
-		Pattern:     "/items",
-		Tags:        []string{"items"},
+		Audience:     oas.CompanyInternal,
+		BodyRequired: true,
+		ContentType:  "application/json",
+		Method:       "POST",
+		Name:         "PostItems",
+		Pattern:      "/items",
+		Tags:         []string{"items"},
 	}, (*PostItemsRequest).parse, s.PostItems, oas.Fails(400).Body("application/json", e, Failures.Echo))
 	oas.Handle(m, oas.Operation{
 		Audience: oas.CompanyInternal,
@@ -228,7 +230,7 @@ type ShelvesService interface {
 // panics when a service, a security scheme or Transforms is missing. New code
 // uses Mount.
 func ShelvesHandler(impl ShelvesService, r chi.Router, hooks *oas.Hooks) http.Handler {
-	m := oas.NewMux(r, chi.URLParam, nil, oas.PassBadRequests(), oas.Observe(hooks))
+	m := oas.NewMux(r, chi.URLParam, nil, oas.PassBadRequests(), oas.LaxBody(), oas.Observe(hooks))
 	mountShelves(m, impl, nil)
 	if err := m.Done(); err != nil {
 		panic(err)

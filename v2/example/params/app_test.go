@@ -111,7 +111,7 @@ func TestParams(t *testing.T) {
 }
 
 // TestBody covers the request body: the content type picks the
-// operation, the last one is the fallback, list items are checked and a
+// operation, a body of another type fails, list items are checked and a
 // required value that its minimum excludes fails at zero.
 func TestBody(t *testing.T) {
 	srv := newServer(t)
@@ -125,7 +125,8 @@ func TestBody(t *testing.T) {
 		{"json", "application/json", `{"title":"Go","copies":2}`, `"op":"json","page":2,"ratio":0,"since":"","tags":null,"title":"Go"}`},
 		{"json with charset", "application/json; charset=utf-8", `{"copies":1}`, `"op":"json"`},
 		{"xml", "application/xml", `<Book><Copies>3</Copies></Book>`, `"op":"xml","page":3,`},
-		{"no content type falls back to the last", "", `<Book><Copies>4</Copies></Book>`, `"op":"xml","page":4,`},
+		{"no content type fails", "", `<Book><Copies>4</Copies></Book>`, `"op":"xml error"`},
+		{"other content type fails", "text/plain", `{"copies":1}`, `"op":"xml error"`},
 		{"copies zero", "application/json", `{"copies":0}`, `"op":"json error"`},
 		{"page item zero", "application/json", `{"copies":1,"pages":[1,0]}`, `"op":"json error"`},
 		{"nested item empty", "application/json", `{"copies":1,"shelves":[["a"],[""]]}`, `"op":"json error"`},

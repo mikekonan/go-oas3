@@ -185,12 +185,13 @@ func mountBlobs(m *oas.Mux, s BlobsService, e Failures) {
 	}
 
 	oas.Handle(m, oas.Operation{
-		Audience:    oas.CompanyInternal,
-		ContentType: "application/octet-stream",
-		Method:      "POST",
-		Name:        "PostBlobsName",
-		Pattern:     "/blobs/{name}",
-		Tags:        []string{"blobs"},
+		Audience:     oas.CompanyInternal,
+		BodyRequired: true,
+		ContentType:  "application/octet-stream",
+		Method:       "POST",
+		Name:         "PostBlobsName",
+		Pattern:      "/blobs/{name}",
+		Tags:         []string{"blobs"},
 	}, (*PostBlobsNameRequest).parse, s.PostBlobsName, oas.Fails(400).Body("application/json", e, Failures.Echo))
 }
 
@@ -222,12 +223,13 @@ func mountItems(m *oas.Mux, s ItemsService, e Failures, g SecuritySchemas) {
 	}
 
 	oas.Handle(m, oas.Operation{
-		Audience:    oas.CompanyInternal,
-		ContentType: "application/json",
-		Method:      "POST",
-		Name:        "PostItems",
-		Pattern:     "/items",
-		Tags:        []string{"items"},
+		Audience:     oas.CompanyInternal,
+		BodyRequired: true,
+		ContentType:  "application/json",
+		Method:       "POST",
+		Name:         "PostItems",
+		Pattern:      "/items",
+		Tags:         []string{"items"},
 	}, (*PostItemsRequest).parse, s.PostItems, oas.Fails(400).Body("application/json", e, Failures.Echo))
 	oas.Handle(m, oas.Operation{
 		Audience: oas.CompanyInternal,
