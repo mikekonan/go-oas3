@@ -1,0 +1,21 @@
+# category: spec-shape
+# A parameter allOf that adds a rule to a $ref lost the rule.
+# want: GET /boxes: parameter tag: only an allOf of one \$ref and words is supported
+openapi: 3.0.3
+info: {title: t, version: 1.0.0, x-audience: company-internal}
+paths:
+  /boxes:
+    get:
+      parameters:
+        - name: tag
+          in: query
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Name"
+              - maxLength: 4
+      responses:
+        "204": {description: done}
+components:
+  schemas:
+    Name:
+      type: string

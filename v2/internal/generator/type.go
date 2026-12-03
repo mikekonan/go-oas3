@@ -142,6 +142,7 @@ func (typ *Type) zeroIsNull(s *openapi3.Schema) bool {
 // element of its items, named the same way, inside a wrapper element when
 // the spec asks for one.
 func xmlTag(s *openapi3.Schema, name string) string {
+	s = view(s)
 	own := xmlName(s, name)
 	switch {
 	case s.XML != nil && s.XML.Attribute:
@@ -149,9 +150,9 @@ func xmlTag(s *openapi3.Schema, name string) string {
 	case !isSchemaType(s.Type, "array") || s.Items == nil || s.Items.Value == nil:
 		return own
 	case s.XML != nil && s.XML.Wrapped:
-		return own + ">" + xmlName(s.Items.Value, name)
+		return own + ">" + xmlName(view(s.Items.Value), name)
 	default:
-		return xmlName(s.Items.Value, name)
+		return xmlName(view(s.Items.Value), name)
 	}
 }
 

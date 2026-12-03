@@ -127,7 +127,7 @@ func (generator *Generator) xmlRules(ops []operation) []error {
 		}
 
 		seen[s] = true
-		if err := xmlShape(s); err != nil {
+		if err := xmlShape(view(s)); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", where, err))
 			return
 		}
@@ -141,8 +141,12 @@ func (generator *Generator) xmlRules(ops []operation) []error {
 			walk(where+".properties."+name, p)
 		}
 
+		// A part with words only has no shape of its own: its xml is in
+		// view.
 		for i, part := range s.AllOf {
-			walk(fmt.Sprintf("%s.allOf[%d]", where, i), part)
+			if part.Value == nil || part.Ref != "" || !describes(part.Value) {
+				walk(fmt.Sprintf("%s.allOf[%d]", where, i), part)
+			}
 		}
 
 		if s.Items != nil {

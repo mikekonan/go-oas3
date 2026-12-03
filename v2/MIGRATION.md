@@ -406,7 +406,7 @@ x-log:                        # the whole spec
   the `Cookie` header. `hash` has no key, so anyone who hashes common
   values finds a password or a short code; a transform can use a keyed
   hash instead. Two response bodies may use one key: a response has one body.
-- A parameter schema that is an `allOf` around a `$ref` becomes the
+- A parameter schema that is an `allOf` of one `$ref` and words becomes the
   referenced schema, as in v1. Its own `x-log` and `x-trace` would be lost,
   so generation stops: put them on the parameter.
 - A transform is a method of the generated `Transforms` interface. The
@@ -486,6 +486,22 @@ behaviour.
   rules of the property: a `minLength` still turns `null` away, so use
   `x-go-pointer` where `null` and the zero differ. v1 answered `null` with
   "is required".
+- An `allOf` of objects, such as a `$ref` and an object in place, gives one
+  type with the properties, the required names and the rules of all parts.
+  v1 did not declare the type, so the code did not compile. A part that
+  only describes is left out, and an `allOf` of one `$ref` keeps the type
+  of the `$ref`, as before. A property in two parts is one property: when
+  one part only describes it or both give it the same rules, it keeps
+  those rules, and two objects give one object with the properties of
+  both. `writeOnly`, the `xml` name and extensions such as `x-log` stay
+  from both parts, so a secret stays a secret for the logs. The parts may
+  come in any order, and one part may extend another. Any other `allOf`
+  stops generation, in a parameter too: a part that is not an object, such
+  as a string with a `maxLength`, a property with other rules in two parts,
+  parts that refer to each other, or `allOf` beside `oneOf`, `anyOf` or
+  `additionalProperties`. v1 took the type of the first `$ref` and lost
+  the rules of the other parts. The served spec keeps the `allOf` as
+  written.
 - An operation that names one security scheme in several branches of its
   `security`, such as `[{token: [read]}, {token: [read], key: []}]`,
   compiles. v1 put the scheme twice in one map, so the code did not
@@ -561,8 +577,9 @@ unless the item says otherwise.
   - JSON: `application/json`, `text/json`, a `+json` suffix such as
     `application/problem+json`, and `*/*`.
   - XML: `application/xml`, `text/xml` and a `+xml` suffix. An element
-    has the `xml.name` of its schema, else the name of the property;
-    `xml.attribute` and `xml.wrapped` work. A type with `xml.name` checks
+    has the `xml.name` of its schema, also from a part of an `allOf` that
+    only describes, else the name of the property; `xml.attribute` and
+    `xml.wrapped` work. A type with `xml.name` checks
     the name of the root element; a type without it writes its Go name and
     reads any root. A required element is checked, as a required JSON key
     is. An XML body with a string schema goes as it is. Elements go out in
@@ -670,6 +687,16 @@ unless the item says otherwise.
   generated file as it was, so a spec, or a file it refers to, could put
   any code there. `x-go-map-type` stops generation: v1 never read it. Name
   a Go map type in `x-go-type` instead.
+- A property, a list item or a body that is an `allOf` of one `$ref` and
+  words, such as a `$ref` with a `description` beside it, has the rules of
+  the `$ref`: `maxLength`, `pattern`, the bounds of a number. Its
+  `nullable`, `writeOnly`, `xml` and extensions stay. A schema of
+  components of that shape is an alias of the type of the `$ref`, such as
+  `type PlainCopy = Plain`, so it keeps the `Validate` and the JSON decoder
+  of that type. v1 checked none of these rules, and its new type had no
+  methods. A rule beside such an `allOf`, such as a `maxLength` or a
+  `required` name, is one more part of the `allOf`: objects merge, and
+  another type stops generation. v1 lost that rule too.
 - A parameter is read in its default style: `simple` in a path or a
   header, `form` in a query. Another style stops generation: v1 read
   `matrix`, `label`, `spaceDelimited` and `pipeDelimited` as the default,

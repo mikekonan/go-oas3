@@ -501,6 +501,28 @@ components:
           type: string
           nullable: true
           x-go-pointer: true
+    Pack:
+      description: an allOf of a $ref and an object in place
+      allOf:
+        - $ref: '#/components/schemas/Plain'
+        - description: a part that only describes
+        - type: object
+          required: [count]
+          properties:
+            count:
+              type: integer
+              maximum: 10
+            short:
+              description: a $ref with words beside it keeps its rules
+              allOf: [{$ref: '#/components/schemas/Short'}]
+            shorts:
+              type: array
+              items: {allOf: [{$ref: '#/components/schemas/Short'}], description: one of them}
+            copy: {$ref: '#/components/schemas/PlainCopy'}
+    Short: {type: string, maxLength: 3}
+    PlainCopy:
+      description: Plain under another name keeps its checks
+      allOf: [{$ref: '#/components/schemas/Plain'}]
     Plain:
       description: its v1 helper type has the name of the local copy
       type: object

@@ -18,6 +18,7 @@ import (
 var (
 	errCodeIsRequired                                    = errors.New("code is required")
 	errCopiesIsRequired                                  = errors.New("copies is required")
+	errCountIsRequired                                   = errors.New("count is required")
 	errEmailIsRequired                                   = errors.New("email is required")
 	errInvalidKindEnumValue                              = errors.New("invalid Kind enum value")
 	errInvalidLabelFitEnumEnumValue                      = errors.New("invalid LabelFitEnum enum value")
@@ -374,6 +375,72 @@ func (body Note) Validate() error {
 	return nil
 }
 
+type Pack struct {
+	Copy   PlainCopy `json:"copy" xml:"copy"`
+	Count  int       `json:"count" xml:"count"`
+	Short  Short     `json:"short" xml:"short"`
+	Shorts []Short   `json:"shorts,omitzero" xml:"shorts,omitempty"`
+	Text   string    `json:"text" xml:"text"`
+}
+
+func (body *Pack) UnmarshalJSON(data []byte) error {
+	type plain Pack
+	type pack struct {
+		plain
+		Count *int    `json:"count" xml:"count"`
+		Text  *string `json:"text" xml:"text"`
+	}
+
+	var value pack
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if err := cmp.Or(
+		oas.Take(value.Count, &value.plain.Count, errCountIsRequired),
+		oas.Take(value.Text, &value.plain.Text, errTextIsRequired),
+	); err != nil {
+		return err
+	}
+
+	*body = Pack(value.plain)
+
+	return nil
+}
+
+func (body *Pack) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	type plain Pack
+	type pack struct {
+		plain
+		Count *int    `json:"count" xml:"count"`
+		Text  *string `json:"text" xml:"text"`
+	}
+
+	var value pack
+	if err := d.DecodeElement(&value, &start); err != nil {
+		return err
+	}
+
+	if err := cmp.Or(
+		oas.Take(value.Count, &value.plain.Count, errCountIsRequired),
+		oas.Take(value.Text, &value.plain.Text, errTextIsRequired),
+	); err != nil {
+		return err
+	}
+
+	*body = Pack(value.plain)
+
+	return nil
+}
+
+func (body Pack) Validate() error {
+	return validation.ValidateStruct(&body,
+		validation.Field(&body.Copy, validation.Skip.When(reflect.ValueOf(body.Copy).IsZero())),
+		validation.Field(&body.Short, validation.Skip.When(body.Short == ""), validation.RuneLength(0, 3)),
+		validation.Field(&body.Shorts, validation.Each(validation.RuneLength(0, 3))),
+		validation.Field(&body.Count, validation.Max(10)))
+}
+
 type Plain struct {
 	Text string `json:"text" xml:"text"`
 }
@@ -424,6 +491,8 @@ func (body Plain) Validate() error {
 	return nil
 }
 
+type PlainCopy = Plain
+
 type Problem struct {
 	Error string `json:"error" xml:"error"`
 }
@@ -449,6 +518,8 @@ type Seen struct {
 func (body Seen) Validate() error {
 	return nil
 }
+
+type Short = string
 
 type Slot struct {
 	Mark  *string `json:"mark" xml:"mark"`

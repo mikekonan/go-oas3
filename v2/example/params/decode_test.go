@@ -3,6 +3,7 @@ package params
 import (
 	"encoding/json"
 	"encoding/xml"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -100,5 +101,43 @@ func TestSlotNull(t *testing.T) {
 	// The error of a wrong type names the property.
 	if err := json.Unmarshal([]byte(`{"place":5,"mark":null}`), &s); err == nil || !strings.Contains(err.Error(), "place") {
 		t.Errorf("got %v", err)
+	}
+}
+
+// TestPackAllOf: an allOf of a $ref and an object in place has the
+// properties and the rules of both parts, and the served spec keeps the
+// allOf.
+func TestPackAllOf(t *testing.T) {
+	tests := []struct {
+		name string
+		body string
+		ok   bool
+	}{
+		{"both parts", `{"text":"a","count":3}`, true},
+		{"first part missing", `{"count":3}`, false},
+		{"second part missing", `{"text":"a"}`, false},
+		{"rule of second part", `{"text":"a","count":11}`, false},
+		{"rule of a $ref with words", `{"text":"a","count":3,"short":"abcd"}`, false},
+		{"rule of an item that is a $ref with words", `{"text":"a","count":3,"shorts":["abc","abcd"]}`, false},
+		{"rule of a type under another name", `{"text":"a","count":3,"copy":{}}`, false},
+		{"all rules kept", `{"text":"a","count":3,"short":"abc","shorts":["abc"],"copy":{"text":"b"}}`, true},
+	}
+
+	for _, tt := range tests {
+		var p Pack
+		err := json.Unmarshal([]byte(tt.body), &p)
+		if err == nil {
+			err = p.Validate()
+		}
+
+		if (err == nil) != tt.ok {
+			t.Errorf("%s: got %v", tt.name, err)
+		}
+	}
+
+	rec := httptest.NewRecorder()
+	Spec(rec, httptest.NewRequest("GET", "/spec", nil))
+	if !strings.Contains(rec.Body.String(), `"Pack":{"allOf":[`) {
+		t.Error("the served spec lost the allOf of Pack")
 	}
 }

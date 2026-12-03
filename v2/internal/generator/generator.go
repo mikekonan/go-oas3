@@ -41,6 +41,11 @@ type Generator struct {
 	inputs map[string]*schemeInput
 	// steps are the steps of x-go-steps that operations use, by name.
 	steps map[string]*stepDecl
+	// written put back what Check changed, see keep.
+	written []func()
+	// flattening are the schemas that flatten works on now, to find an
+	// allOf that is its own part.
+	flattening map[*openapi3.Schema]bool
 }
 
 // errVar returns the identifier for the package-level error variable
@@ -801,6 +806,16 @@ func (generator *Generator) componentFromSchema(name string, parentSchema *opena
 	}
 
 	if len(parentSchema.Value.Properties) == 0 {
+		// Without -compat an allOf of one $ref and words is an alias of the
+		// type of the $ref, so it keeps the methods of that type: Validate
+		// and the JSON decoder among them. v1 declared a new type without
+		// them, so its values were not checked.
+		if generator.typed() && !generator.typee.hasXGoType(parentSchema.Value) && generator.wrapper(parentSchema.Value) != nil {
+			generator.typee.fillGoType(typeDeclaration.Op("="), "", name, parentSchema, false, false)
+
+			return typeDeclaration
+		}
+
 		// An enum written in place is an enum type under this name.
 		if len(parentSchema.Value.Enum) > 0 && parentSchema.Ref == "" {
 			return generator.enumFromSchema(name, parentSchema)
@@ -1084,6 +1099,8 @@ func (generator *Generator) propertyEnums(prefix string, schema *openapi3.Schema
 }
 
 func (generator *Generator) specCode(swagger *openapi3.T) jen.Code {
+	defer generator.asWritten()()
+
 	specJson, err := json.Marshal(swagger)
 	if err != nil {
 		panic(err)

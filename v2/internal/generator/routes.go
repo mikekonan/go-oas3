@@ -179,29 +179,40 @@ func (generator *Generator) responseName(op string) string {
 	return op + "Response"
 }
 
-// flattenParamAllOf replaces a parameter schema that is an allOf with a $ref
-// by the referenced schema, as v1 did before generating anything for it.
-// x-log and x-trace of the replaced schema would be lost, so they are an
-// error: they belong on the parameter.
-func flattenParamAllOf(ops []operation) []error {
+// flattenParamAllOf replaces a parameter schema that is an allOf of one $ref
+// and words by the referenced schema, as v1 did before generating anything
+// for it. Any other allOf stops generation: v1 took the first $ref and lost
+// the rules of the other parts. x-log and x-trace of the replaced schema
+// would be lost, so they are an error: they belong on the parameter.
+func (generator *Generator) flattenParamAllOf(ops []operation) []error {
 	var errs []error
 	for _, o := range ops {
 		for _, p := range o.op.Parameters {
-			for _, s := range p.Value.Schema.Value.AllOf {
-				if s.Ref == "" {
-					continue
-				}
-
-				for _, ext := range extensions {
-					if _, ok := p.Value.Schema.Value.Extensions[ext]; ok {
-						errs = append(errs, fmt.Errorf("%s %s: parameter %s has %s on its allOf schema: put it on the parameter", o.method, o.path, p.Value.Name, ext))
-					}
-				}
-
-				p.Value.Schema = &openapi3.SchemaRef{Ref: s.Ref, Value: s.Value}
-
-				break
+			s := p.Value.Schema.Value
+			if len(s.AllOf) == 0 {
+				continue
 			}
+
+			ref := generator.wrapper(s)
+			if ref == nil {
+				errs = append(errs, fmt.Errorf("%s %s: parameter %s: only an allOf of one $ref and words is supported: write its rules in one schema", o.method, o.path, p.Value.Name))
+				continue
+			}
+
+			for _, ext := range extensions {
+				if _, ok := s.Extensions[ext]; ok {
+					errs = append(errs, fmt.Errorf("%s %s: parameter %s has %s on its allOf schema: put it on the parameter", o.method, o.path, p.Value.Name, ext))
+				}
+			}
+
+			keep(generator, &p.Value.Schema)
+			if generator.typed() {
+				// The rules of the $ref, and the marks of the words.
+				p.Value.Schema = &openapi3.SchemaRef{Ref: ref.Ref, Value: view(s)}
+				continue
+			}
+
+			p.Value.Schema = &openapi3.SchemaRef{Ref: ref.Ref, Value: ref.Value}
 		}
 	}
 

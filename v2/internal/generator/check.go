@@ -45,10 +45,11 @@ func (generator *Generator) Check(swagger *openapi3.T) error {
 		return errors.Join(errs...)
 	}
 
-	errs := generator.pathRules(ops)
+	errs := generator.flattenAllOf(swagger, ops)
+	errs = append(errs, generator.pathRules(ops)...)
 	errs = append(errs, generator.contentRules(ops)...)
 	errs = append(errs, generator.xmlRules(ops)...)
-	errs = append(errs, flattenParamAllOf(ops)...)
+	errs = append(errs, generator.flattenParamAllOf(ops)...)
 	errs = append(errs, generator.paramValueRules(ops)...)
 	errs = append(errs, generator.nestTypes(swagger)...)
 	errs = append(errs, fieldMarksRules(swagger, ops)...)

@@ -162,6 +162,14 @@ components:
           type: string
           enum: [air, sea]
           xml: {attribute: true}
+        seals:
+          type: array
+          items:
+            allOf:
+              - $ref: "#/components/schemas/Seal"
+              - xml: {name: seal}
+          x-go-omitempty: true
+    Seal: {type: string, maxLength: 8}
     Line:
       type: object
       required: [qty]

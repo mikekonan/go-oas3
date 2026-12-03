@@ -79,6 +79,7 @@ type Manifest struct {
 	ID      int              `json:"id,omitempty" xml:"id,attr,omitempty"`
 	Lines   []Line           `json:"lines,omitempty" xml:"line,omitempty"`
 	Mode    ManifestModeEnum `json:"mode,omitzero" xml:"mode,attr,omitempty"`
+	Seals   []Seal           `json:"seals,omitempty" xml:"seal,omitempty"`
 	Stops   []string         `json:"stops,omitempty" xml:"stops>stop,omitempty"`
 }
 
@@ -129,8 +130,11 @@ func (body *Manifest) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error
 func (body Manifest) Validate() error {
 	return validation.ValidateStruct(&body,
 		validation.Field(&body.Lines),
+		validation.Field(&body.Seals, validation.Each(validation.RuneLength(0, 8))),
 		validation.Field(&body.Ref, validation.RuneLength(0, 4)))
 }
+
+type Seal = string
 
 type PostCodesRequestBody = []string
 
