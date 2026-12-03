@@ -99,7 +99,7 @@ paths:
           description: uuid
           x-go-type: "github.com/satori/go.uuid.UUID"
           x-go-type-string-parse: "github.com/satori/go.uuid.FromString"
-        - in: path
+        - in: query
           name: regexParam
           required: true
           schema:

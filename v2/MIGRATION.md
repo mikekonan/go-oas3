@@ -472,6 +472,9 @@ behaviour.
   of its own: `by-air` and `by_air` both give `ByAir`. Other values stop
   generation; v1 stopped with a panic, or wrote code that did not compile.
   A `null` value is allowed and gets no constant.
+- A parameter `in: path` whose `{name}` the path does not have, and a path
+  with one `{name}` twice, stop generation. v1 wrote an operation that
+  turned every request away as bad, or one that chi refused to mount.
 - A parameter or a response header described with `content` instead of
   `schema` stops generation. v1 stopped with a panic.
 - A response header that is a list goes out as its items joined by commas,
@@ -606,6 +609,8 @@ unless the item says otherwise.
   generated file as it was, so a spec, or a file it refers to, could put
   any code there. `x-go-map-type` stops generation: v1 never read it. Name
   a Go map type in `x-go-type` instead.
+- Each `{name}` of a path is declared as a parameter `in: path`, else
+  generation stops. v1 gave the service no field for it.
 - An integer parameter must be a whole number. v1 read `abc` as `0` and
   `1.5` as `1`, so the handler got a value the client did not send; v2
   answers 400. A number parameter does not accept `NaN` or infinity, also

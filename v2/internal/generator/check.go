@@ -3,6 +3,7 @@ package generator
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -13,6 +14,9 @@ import (
 )
 
 const xAudience = "x-audience"
+
+// pathVar is a {name} of a path template.
+var pathVar = regexp.MustCompile(`{([^{}]*)}`)
 
 // audiences are the values of rule #219 of the Zalando RESTful API
 // Guidelines.
@@ -37,7 +41,8 @@ func (generator *Generator) Check(swagger *openapi3.T) error {
 		return errors.Join(errs...)
 	}
 
-	errs := generator.contentRules(ops)
+	errs := generator.pathRules(ops)
+	errs = append(errs, generator.contentRules(ops)...)
 	errs = append(errs, generator.xmlRules(ops)...)
 	errs = append(errs, flattenParamAllOf(ops)...)
 	errs = append(errs, generator.nestTypes(swagger)...)
@@ -126,6 +131,46 @@ func (generator *Generator) paramRules(ops []operation) []error {
 				case generator.typed() && !generator.headerValue(h.Value.Schema.Value, true):
 					errs = append(errs, fmt.Errorf("%s %s: response %s: header %s: a header is a string, a number, a boolean or a list of them", o.method, o.path, status, name))
 				}
+			}
+		}
+	}
+
+	return errs
+}
+
+// pathRules: each {name} of the path is a parameter in: path, once, and
+// each such parameter is in the path. The router has no value for a
+// parameter that the path lacks, so the request always failed as a bad
+// one, and it stops at a name twice; v1 did the same, so these hold with
+// -compat. A {name} without a parameter worked in v1, the service read it
+// from the raw request, so it stops generation only without -compat.
+func (generator *Generator) pathRules(ops []operation) []error {
+	var errs []error
+	for _, o := range ops {
+		names := map[string]bool{}
+		for _, m := range pathVar.FindAllStringSubmatch(o.path, -1) {
+			if names[m[1]] {
+				errs = append(errs, fmt.Errorf("%s %s: the path has {%s} twice", o.method, o.path, m[1]))
+			}
+
+			names[m[1]] = true
+		}
+
+		declared := map[string]bool{}
+		for _, p := range o.op.Parameters {
+			if p.Value == nil || p.Value.In != openapi3.ParameterInPath {
+				continue
+			}
+
+			declared[p.Value.Name] = true
+			if !names[p.Value.Name] {
+				errs = append(errs, fmt.Errorf("%s %s: parameter %s is in: path, but the path has no {%s}", o.method, o.path, p.Value.Name, p.Value.Name))
+			}
+		}
+
+		for _, name := range sortedMapKeys(names) {
+			if generator.typed() && !declared[name] {
+				errs = append(errs, fmt.Errorf("%s %s: {%s} of the path is not declared: add a parameter in: path named %s", o.method, o.path, name, name))
 			}
 		}
 	}

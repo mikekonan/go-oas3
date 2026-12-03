@@ -481,12 +481,7 @@ func (header DeleteTransactionsUUIDRequestHeader) Validate() error {
 }
 
 type DeleteTransactionsUUIDRequestPath struct {
-	RegexParam string
-	UUID       string
-}
-
-func (path DeleteTransactionsUUIDRequestPath) GetRegexParam() string {
-	return path.RegexParam
+	UUID string
 }
 
 func (path DeleteTransactionsUUIDRequestPath) GetUUID() string {
@@ -494,12 +489,16 @@ func (path DeleteTransactionsUUIDRequestPath) GetUUID() string {
 }
 
 func (path DeleteTransactionsUUIDRequestPath) Validate() error {
-	return validation.ValidateStruct(&path,
-		validation.Field(&path.RegexParam, validation.Required, validation.RuneLength(5, 0), validation.Match(oas.Regexp("^[.?\\d]+$"))))
+	return nil
 }
 
 type DeleteTransactionsUUIDRequestQuery struct {
-	TimeParam time.Time
+	RegexParam string
+	TimeParam  time.Time
+}
+
+func (query DeleteTransactionsUUIDRequestQuery) GetRegexParam() string {
+	return query.RegexParam
 }
 
 func (query DeleteTransactionsUUIDRequestQuery) GetTimeParam() time.Time {
@@ -507,7 +506,8 @@ func (query DeleteTransactionsUUIDRequestQuery) GetTimeParam() time.Time {
 }
 
 func (query DeleteTransactionsUUIDRequestQuery) Validate() error {
-	return nil
+	return validation.ValidateStruct(&query,
+		validation.Field(&query.RegexParam, validation.Required, validation.RuneLength(5, 0), validation.Match(oas.Regexp("^[.?\\d]+$"))))
 }
 
 type DeleteTransactionsUUIDRequest struct {
@@ -526,8 +526,8 @@ func (r *DeleteTransactionsUUIDRequest) parse(p *oas.Parser) {
 	p.Header("x-fingerprint", &r.Header.XFingerprint, oas.Str, oas.Required, oas.Match(oas.Regexp("[0-9a-fA-F]+")))
 	p.Validate(oas.InHeader, r.Header.Validate)
 	p.Path("uuid", &r.Path.UUID, oas.Str, oas.Required)
-	p.Path("regexParam", &r.Path.RegexParam, oas.Str, oas.Required, oas.Match(oas.Regexp("^[.?\\d]+$")))
 	p.Validate(oas.InPath, r.Path.Validate)
+	p.Query("regexParam", &r.Query.RegexParam, oas.Str, oas.Required, oas.Match(oas.Regexp("^[.?\\d]+$")))
 	p.Query("timeParam", &r.Query.TimeParam, func(raw string) (time.Time, error) {
 		return cast.ToTimeE(raw)
 	}, oas.Optional)

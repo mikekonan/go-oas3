@@ -1,0 +1,20 @@
+# category: path-template
+# want: GET /parcels/\{id\}/items/\{id\}: the path has \{id\} twice
+# flags: -compat
+openapi: 3.0.0
+info:
+  title: genfail
+  version: 1.0.0
+paths:
+  /parcels/{id}/items/{id}:
+    get:
+      security: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: done
