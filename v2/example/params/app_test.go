@@ -61,10 +61,10 @@ func do(t *testing.T, req *http.Request) (int, string) {
 	return resp.StatusCode, string(bytes.TrimSpace(raw))
 }
 
-// TestT10Params covers parameter parsing: lists in query and header, the
+// TestParams covers parameter parsing: lists in query and header, the
 // check of every list item, boolean, number, date-time, x-go-pointer, an
 // optional enum $ref and a minimum that excludes zero.
-func TestT10Params(t *testing.T) {
+func TestParams(t *testing.T) {
 	srv := newServer(t)
 	base := "names=ab,cd&page=1"
 
@@ -107,10 +107,10 @@ func TestT10Params(t *testing.T) {
 	}
 }
 
-// TestT10Body covers the request body: the content type picks the
+// TestBody covers the request body: the content type picks the
 // operation, the last one is the fallback, list items are checked and a
 // required value that its minimum excludes fails at zero.
-func TestT10Body(t *testing.T) {
+func TestBody(t *testing.T) {
 	srv := newServer(t)
 
 	cases := []struct {
@@ -145,10 +145,10 @@ func TestT10Body(t *testing.T) {
 	}
 }
 
-// TestT07Mount: one call mounts every service, a missing service is an
+// TestMount: one call mounts every service, a missing service is an
 // error at start, every wrapper sees the operation with its x-* keys, and
 // RouteBy puts an operation on its own router.
-func TestT07Mount(t *testing.T) {
+func TestMount(t *testing.T) {
 	if err := Mount(chi.NewRouter(), Services{}, failures{}); err == nil {
 		t.Fatal("mounted without the books service")
 	}
@@ -212,10 +212,10 @@ func (undeclaredService) PostBooksApplicationJson(context.Context, PostBooksAppl
 	return oas.Pick(http.StatusNotFound, PostBooks200).Body(Seen{})
 }
 
-// TestT01UndeclaredStatus: a status computed at run time is checked against
+// TestUndeclaredStatus: a status computed at run time is checked against
 // the spec; an undeclared one gives the client 500 and the observer an
 // event with the status. The compile-time half lives in compilefail.
-func TestT01UndeclaredStatus(t *testing.T) {
+func TestUndeclaredStatus(t *testing.T) {
 	var got oas.Event
 	obs := oas.ObserverFunc(func(_ context.Context, e oas.Event) {
 		if e.Kind == oas.EventUndeclared {
@@ -240,9 +240,9 @@ func TestT01UndeclaredStatus(t *testing.T) {
 	}
 }
 
-// TestT06Observe: one observer gets every event of a request, with the
+// TestObserve: one observer gets every event of a request, with the
 // cause of a failure, and the v1 hooks plug in next to it.
-func TestT06Observe(t *testing.T) {
+func TestObserve(t *testing.T) {
 	var kinds []oas.EventKind
 	var failed oas.Event
 	obs := oas.ObserverFunc(func(_ context.Context, e oas.Event) {

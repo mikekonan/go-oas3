@@ -252,10 +252,10 @@ func TestGenericRedirect(t *testing.T) {
 	}
 }
 
-// TestT08DirectCall calls the service without HTTP. The zero request is
+// TestDirectCall calls the service without HTTP. The zero request is
 // valid, and the test reads status, headers, cookies and body without
 // reflect.
-func TestT08DirectCall(t *testing.T) {
+func TestDirectCall(t *testing.T) {
 	resp := widgetsService{}.GetWidgetsEcho(t.Context(), GetWidgetsEchoRequest{})
 	w, ok := resp.Body().(Widget)
 	if resp.Status() != http.StatusOK || resp.ContentType() != "application/json" || !ok || w.ID != "echo-1" {

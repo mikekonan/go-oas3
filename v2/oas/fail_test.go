@@ -157,9 +157,9 @@ func lastEvent(events []oas.Event, kind oas.EventKind) (oas.Event, bool) {
 	return events[i], true
 }
 
-// TestT02ClassToStatus: the classifier gives the class, the class the first
+// TestClassToStatus: the classifier gives the class, the class the first
 // declared status, then "default", then an undeclared 500.
-func TestT02ClassToStatus(t *testing.T) {
+func TestClassToStatus(t *testing.T) {
 	internal := oas.Operation{Name: "PutThing", Method: http.MethodPut, Pattern: "/things/{name}", Audience: oas.ComponentInternal}
 	tests := []struct {
 		name   string
@@ -218,9 +218,9 @@ func TestT02ClassToStatus(t *testing.T) {
 	})
 }
 
-// TestT03BadRequest: a request that does not parse or does not pass
+// TestBadRequest: a request that does not parse or does not pass
 // security never reaches the service, unless PassBadRequests names it.
-func TestT03BadRequest(t *testing.T) {
+func TestBadRequest(t *testing.T) {
 	internal := putOp
 	internal.Audience = oas.ComponentInternal
 	fails := append(failsOf(400), oas.Fails(401))
@@ -267,9 +267,9 @@ func TestT03BadRequest(t *testing.T) {
 	})
 }
 
-// TestT05Responder: the service decides what a failure shows and which
+// TestResponder: the service decides what a failure shows and which
 // status it gets; the observer always gets the cause.
-func TestT05Responder(t *testing.T) {
+func TestResponder(t *testing.T) {
 	badStatus := func() *http.Request {
 		return goodRequest(func(r *http.Request) { r.URL.RawQuery = "status=bad&tag=ab" })
 	}

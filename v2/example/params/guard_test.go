@@ -51,12 +51,12 @@ func (sc shelfCase) serve(t *testing.T) (*http.Response, string, *observed) {
 	return resp, string(raw), obs
 }
 
-// TestT04GuardOfScheme: the Token guard reads the shelf through TokenInput,
+// TestGuardOfScheme: the Token guard reads the shelf through TokenInput,
 // the scopes of the operation through the credential, and gives the handler
 // a Reader. A guard error gets its class from the classifier of the
 // service; a request without credentials is turned away before parsing.
 // body is the error body, or the op that the handler saw.
-func TestT04GuardOfScheme(t *testing.T) {
+func TestGuardOfScheme(t *testing.T) {
 	for _, sc := range []shelfCase{
 		{"own shelf", http.MethodGet, "/shelves/ab", "t-alice", "", 200, "get alice", true},
 		{"unknown token", http.MethodGet, "/shelves/ab", "t-eve", "", 401, `{"error":"unknown token"}`, true},
@@ -84,10 +84,10 @@ func TestT04GuardOfScheme(t *testing.T) {
 	}
 }
 
-// TestT13SignedResponse: the Token guard is also a Finisher. It signs the
+// TestSignedResponse: the Token guard is also a Finisher. It signs the
 // exact bytes of a 200 for its reader; a response let in by Session is not
 // signed.
-func TestT13SignedResponse(t *testing.T) {
+func TestSignedResponse(t *testing.T) {
 	resp, body, _ := shelfCase{method: http.MethodGet, path: "/shelves/aa", token: "t-bob"}.serve(t)
 	if got := resp.Header.Get("x-sign"); got == "" || got != sign("bob", []byte(body)) {
 		t.Fatalf("x-sign %q for %s", got, body)

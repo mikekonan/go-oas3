@@ -267,9 +267,9 @@ func kinds(events []oas.Event) []oas.EventKind {
 	return out
 }
 
-// TestT04GuardSeesTypedRequest: the guard gets the typed input, the raw
+// TestGuardSeesTypedRequest: the guard gets the typed input, the raw
 // body, the operation and the scopes; the handler gets Who without a map.
-func TestT04GuardSeesTypedRequest(t *testing.T) {
+func TestGuardSeesTypedRequest(t *testing.T) {
 	var seen signed
 	g := defaultGuards()
 	g.bearer = signature[bearerInput]{keys: map[string]string{"k1": "alice"}, scopes: []string{"things:write"}, seen: &seen}
@@ -292,10 +292,10 @@ func TestT04GuardSeesTypedRequest(t *testing.T) {
 	}
 }
 
-// TestT04Rejected: a failed guard never reaches the handler; the class
+// TestRejected: a failed guard never reaches the handler; the class
 // comes from the classifier, Unauthorized by default. Without credentials
 // the request is turned away before parsing.
-func TestT04Rejected(t *testing.T) {
+func TestRejected(t *testing.T) {
 	tests := []struct {
 		name   string
 		opts   []oas.Option
@@ -332,10 +332,10 @@ func TestT04Rejected(t *testing.T) {
 	}
 }
 
-// TestT04ParseAndGuard: a request that does not parse still meets its
+// TestParseAndGuard: a request that does not parse still meets its
 // guards, and the responder gets both failures in order. It decides which
 // one the client sees.
-func TestT04ParseAndGuard(t *testing.T) {
+func TestParseAndGuard(t *testing.T) {
 	var got [][]oas.Class
 	tokenFirst := respondFunc(func(_ context.Context, _ oas.Operation, fs []oas.Failure) oas.Failure {
 		classes := make([]oas.Class, 0, len(fs))
@@ -373,9 +373,9 @@ func TestT04ParseAndGuard(t *testing.T) {
 	}
 }
 
-// TestT04Branches: the first branch whose every guard passes wins; a branch
+// TestBranches: the first branch whose every guard passes wins; a branch
 // that fails half way leaves nothing in the request.
-func TestT04Branches(t *testing.T) {
+func TestBranches(t *testing.T) {
 	session := func(r *http.Request) { r.AddCookie(&http.Cookie{Name: "sid", Value: "s1"}) }
 	badKey := func(r *http.Request) { r.Header.Set("X-Key", "bad") }
 	w, got, _ := signCase{}.serve(t, signedRequest("k1", badKey, session))
@@ -393,9 +393,9 @@ func TestT04Branches(t *testing.T) {
 	})
 }
 
-// TestT04GuardRequired: an operation under a scheme without a guard does
+// TestGuardRequired: an operation under a scheme without a guard does
 // not mount.
-func TestT04GuardRequired(t *testing.T) {
+func TestGuardRequired(t *testing.T) {
 	m := oas.NewMux(stdRouter{http.NewServeMux()}, (*http.Request).PathValue, show{})
 	m.Scheme("Bearer", oas.HTTPAuth("", "Bearer "), nil)
 	m.Scheme("Key", oas.APIKeyHeader("X-Key"), nil)
@@ -407,9 +407,9 @@ func TestT04GuardRequired(t *testing.T) {
 	}
 }
 
-// TestT13FinisherSignsWireBytes: the guard signs the exact body the client
+// TestFinisherSignsWireBytes: the guard signs the exact body the client
 // gets, and may set only a header the status declares.
-func TestT13FinisherSignsWireBytes(t *testing.T) {
+func TestFinisherSignsWireBytes(t *testing.T) {
 	w, _, _ := signCase{}.serve(t, signedRequest("k1"))
 	if got := w.Header().Get("X-Signature"); w.Code != 200 || got != digest("k1", w.Body.Bytes()) {
 		t.Fatalf("status %d, signature %q of %q", w.Code, got, w.Body.String())
@@ -495,9 +495,9 @@ func (meddler) Finish(_ context.Context, _ caller, out *oas.Outgoing) error {
 	return nil
 }
 
-// TestT13GuardWithoutHTTP: the guard is an ordinary type; a test calls it
+// TestGuardWithoutHTTP: the guard is an ordinary type; a test calls it
 // with its own input, no generated package and no server.
-func TestT13GuardWithoutHTTP(t *testing.T) {
+func TestGuardWithoutHTTP(t *testing.T) {
 	g := signature[fakeInput]{keys: map[string]string{"k1": "alice"}}
 	in := fakeInput{id: digest("k1", []byte("x")), body: []byte("x")}
 	who, err := g.Check(t.Context(), in, oas.Credential{Value: "k1"})

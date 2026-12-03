@@ -46,10 +46,10 @@ func (fc failCase) run(t *testing.T) *observed {
 	return obs
 }
 
-// TestT02FailByClass: the service returns its error, the classifier gives
+// TestFailByClass: the service returns its error, the classifier gives
 // the class and the operation the status. A class without a declared
 // status gives 500 and an undeclared event.
-func TestT02FailByClass(t *testing.T) {
+func TestFailByClass(t *testing.T) {
 	t.Run("declared status", func(t *testing.T) {
 		obs := failCase{path: "/books/404", status: 404, body: `{"error":"Not Found"}`}.run(t)
 		if e, _ := obs.kind(oas.EventFailed); e.Class != oas.NotFound || !errors.Is(e.Err, errNoBook) {
@@ -65,9 +65,9 @@ func TestT02FailByClass(t *testing.T) {
 	})
 }
 
-// TestT03BadRequestNotServed: a path that does not parse or check gets the
+// TestBadRequestNotServed: a path that does not parse or check gets the
 // declared 400 from Mount; the service and the parsed event never happen.
-func TestT03BadRequestNotServed(t *testing.T) {
+func TestBadRequestNotServed(t *testing.T) {
 	for _, fc := range []failCase{
 		{"not a number", "/books/x", 400, `{"error":"Bad Request"}`},
 		{"below minimum", "/books/0", 400, `{"error":"Bad Request"}`},
@@ -85,10 +85,10 @@ func TestT03BadRequestNotServed(t *testing.T) {
 	}
 }
 
-// TestT05AudienceOfOperation: info makes GetBooks company-internal, so the
+// TestAudienceOfOperation: info makes GetBooks company-internal, so the
 // client sees the cause; GetBooksID is external-public, so the client sees
 // the status text and the observer still gets the cause.
-func TestT05AudienceOfOperation(t *testing.T) {
+func TestAudienceOfOperation(t *testing.T) {
 	failCase{path: "/books?page=1", status: 400, body: `{"error":"names is empty"}`}.run(t)
 
 	obs := failCase{path: "/books/x", status: 400, body: `{"error":"Bad Request"}`}.run(t)

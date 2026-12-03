@@ -112,14 +112,14 @@ func has(t *testing.T, what string, got map[string]any, want map[string]any, abs
 	}
 }
 
-// TestT12Fields: the line of the handler carries the request fields that
+// TestFields: the line of the handler carries the request fields that
 // x-log marks, the final line adds the body, the headers and the response,
 // and the span carries what x-trace marks. A field without a mark does not
 // go out; the email goes out masked to the log and only as a hash to the
 // span, because the operation swaps its value for a hash in x-trace. The
 // name goes to both under one key, cut in the log and whole in the span,
 // and the body size and the response field reach the span as well.
-func TestT12Fields(t *testing.T) {
+func TestFields(t *testing.T) {
 	m := postMember(t, "/members/m1?note=private", memberBody)
 	if m.status != http.StatusOK || len(m.lines) != 2 {
 		t.Fatalf("status %d, lines %v", m.status, m.lines)
@@ -146,12 +146,12 @@ func TestT12Fields(t *testing.T) {
 	}
 }
 
-// TestT12Done: the final event has the status on the wire, for a failure
+// TestDone: the final event has the status on the wire, for a failure
 // of the service and for a request that did not parse. The operation
 // declares no 400, so a bad body gets an undeclared 500 of class invalid.
 // The raw fields go out even then, to the log and to the span; the parsed
 // ones do not.
-func TestT12Done(t *testing.T) {
+func TestDone(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		path   string

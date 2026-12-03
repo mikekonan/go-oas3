@@ -488,9 +488,9 @@ func TestContentTypePicksOperation(t *testing.T) {
 	}
 }
 
-// TestT09RawRequest: the service always gets the request and the body bytes,
+// TestRawRequest: the service always gets the request and the body bytes,
 // and the body can be read again from the request.
-func TestT09RawRequest(t *testing.T) {
+func TestRawRequest(t *testing.T) {
 	var rec recorder
 	r := goodRequest()
 	rec.serve(t, r, echo)

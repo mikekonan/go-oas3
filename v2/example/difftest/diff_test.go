@@ -202,9 +202,9 @@ func TestDiffResponse(t *testing.T) {
 	run(t, withDefaults(http.MethodGet, "", responseCases))
 }
 
-// TestT11Defaults: without -compat, v2 answers like v1.0.81 except in the
+// TestDefaults: without -compat, v2 answers like v1.0.81 except in the
 // cases of changedByDefault, and MIGRATION.md describes each of them.
-func TestT11Defaults(t *testing.T) {
+func TestDefaults(t *testing.T) {
 	doc, err := os.ReadFile("../../MIGRATION.md")
 	if err != nil {
 		t.Fatalf("read MIGRATION.md: %v", err)
