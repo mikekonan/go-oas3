@@ -74,3 +74,17 @@ func TestScopesOnce(t *testing.T) {
 		}
 	}
 }
+
+// TestHTTPSchemeName: an http scheme is read by its own name in any case;
+// v1 read "Bearer" and "digest" as basic.
+func TestHTTPSchemeName(t *testing.T) {
+	cfg := &configurator.Config{Package: "p", ComponentsPackage: "p", Compat: true}
+	n := NewNormalizer()
+	g := New(n, NewType(n, cfg), cfg)
+	for scheme, want := range map[string]string{"bearer": `"Bearer "`, "Bearer": `"Bearer "`, "digest": `"Digest "`, "basic": `"Basic "`} {
+		got := fmt.Sprintf("%#v", g.extractor(&openapi3.SecurityScheme{Type: "http", Scheme: scheme}))
+		if !strings.Contains(got, want) {
+			t.Errorf("%s: %s", scheme, got)
+		}
+	}
+}

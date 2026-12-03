@@ -62,14 +62,32 @@ func APIKeyQuery(name string) Extractor {
 	}
 }
 
-// HTTPAuth reads an http scheme from the Authorization header. prefix is
-// "Bearer " or "Basic "; the value is what follows it.
+// HTTPAuth reads an http scheme from the Authorization header, as v1 did.
+// prefix is the scheme name and a space, such as "Bearer ", in this case
+// only; the value is what follows it.
 func HTTPAuth(name string, prefix string) Extractor {
 	return func(r *http.Request) (string, string, bool) {
 		value, found := strings.CutPrefix(r.Header.Get("Authorization"), prefix)
 		if !found {
 			return "", "", false
 		}
+
+		return name, value, value != ""
+	}
+}
+
+// HTTPScheme reads an http scheme, such as "Bearer", from the
+// Authorization header. The scheme name matches in any case and may have
+// more than one space after it, as RFC 9110 says; the value is what
+// follows them.
+func HTTPScheme(name string, scheme string) Extractor {
+	return func(r *http.Request) (string, string, bool) {
+		got, value, found := strings.Cut(r.Header.Get("Authorization"), " ")
+		if !found || !strings.EqualFold(got, scheme) {
+			return "", "", false
+		}
+
+		value = strings.TrimLeft(value, " ")
 
 		return name, value, value != ""
 	}

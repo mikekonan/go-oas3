@@ -90,9 +90,9 @@ type SessionInput interface {
 
 func mountSecurity(m *oas.Mux, s SecuritySchemas) {
 	m.Require("SecuritySchemas.Basic", s.Basic != nil)
-	m.Scheme(SecuritySchemeBasic, oas.HTTPAuth("", "Basic "), nil)
+	m.Scheme(SecuritySchemeBasic, oas.HTTPScheme("", "Basic"), nil)
 	m.Require("SecuritySchemas.Bearer", s.Bearer != nil)
-	m.Scheme(SecuritySchemeBearer, oas.HTTPAuth("", "Bearer "), nil)
+	m.Scheme(SecuritySchemeBearer, oas.HTTPScheme("", "Bearer"), nil)
 	m.Require("SecuritySchemas.Key", s.Key != nil)
 	m.Scheme(SecuritySchemeKey, oas.APIKeyHeader("X-Key"), nil)
 	m.Require("SecuritySchemas.Session", s.Session != nil)

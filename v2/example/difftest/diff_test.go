@@ -185,6 +185,7 @@ var changedByDefault = map[string]string{
 	"delete-bearer-good":   afterParse,
 	"delete-cookie-good":   afterParse,
 	"delete-bad-then-good": afterParse,
+	"delete-bearer-lower":  "The scheme name in the `Authorization` header matches in any case",
 	"keys-good":            afterParse,
 	"basic-good":           afterParse,
 	"skip-none":            afterParse,

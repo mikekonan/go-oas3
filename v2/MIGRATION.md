@@ -507,6 +507,10 @@ behaviour.
   compiles. v1 put the scheme twice in one map, so the code did not
   compile. With `-compat`, whose guards get no scopes, a scheme with other
   scopes in another branch has none in `Scopes`.
+- An `http` security scheme is read by its own name, in any case:
+  `scheme: Bearer` reads a bearer token, and `digest` or `negotiate` read
+  their own credentials. v1 knew only `bearer` in lower case and read any
+  other scheme as basic, so a request with a valid token got 401.
 - With `-compat`, an `application/octet-stream` body whose schema is not a
   string, such as an object, is `[]byte` in the request and in the
   response, read and written as it is. v1 gave the body the type of the
@@ -697,6 +701,9 @@ unless the item says otherwise.
   methods. A rule beside such an `allOf`, such as a `maxLength` or a
   `required` name, is one more part of the `allOf`: objects merge, and
   another type stops generation. v1 lost that rule too.
+- The scheme name in the `Authorization` header matches in any case and
+  may have more than one space after it, as RFC 9110 says: v1 answered
+  `bearer t1` with 401. The service still checks the token.
 - A required property with `readOnly: true` is required in responses
   only, as OpenAPI says: a request may leave it off, and its rules hold
   when it is sent. Its field keeps no `omitempty`, so a response always

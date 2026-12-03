@@ -84,7 +84,7 @@ func mountSecurity(m *oas.Mux, s SecuritySchemas) {
 	m.Require("SecuritySchemas.Session", s.Session != nil)
 	m.Scheme(SecuritySchemeSession, oas.APIKeyCookie("sid"), nil)
 	m.Require("SecuritySchemas.Token", s.Token != nil)
-	m.Scheme(SecuritySchemeToken, oas.HTTPAuth("", "Bearer "), nil)
+	m.Scheme(SecuritySchemeToken, oas.HTTPScheme("", "Bearer"), nil)
 }
 
 type BooksService interface {

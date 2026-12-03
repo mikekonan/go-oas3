@@ -16,7 +16,7 @@ type Credential struct {
 	// Name is the header, cookie or query parameter of an apiKey scheme.
 	Name string
 	// Value is the API key, or the token of an http scheme without its
-	// "Bearer " or "Basic " prefix.
+	// scheme name, such as "Bearer ".
 	Value string
 	// Scopes are the scopes the operation requires of the scheme.
 	Scopes []string

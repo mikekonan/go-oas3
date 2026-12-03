@@ -1,6 +1,7 @@
 package generator
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -485,7 +486,7 @@ func (generator *Generator) security(schemes openapi3.SecuritySchemes) jen.Code 
 			jen.Id("value").String(),
 		).Error())
 
-		if extract := extractor(entry.Value.Value); extract != nil {
+		if extract := generator.extractor(entry.Value.Value); extract != nil {
 			registers = append(registers, jen.Id("m").Dot("Scheme").Call(jen.Id(name), extract, jen.Id("s").Dot(name)))
 		}
 	}
@@ -496,15 +497,25 @@ func (generator *Generator) security(schemes openapi3.SecuritySchemes) jen.Code 
 		Func().Id("mountSecurity").Params(jen.Id("m").Op("*").Qual(oasPkg, "Mux"), jen.Id("s").Id("SecuritySchemas")).Block(registers...)
 }
 
+// httpAuth reads the http scheme of that name from the Authorization
+// header: in any case, or with -compat, as v1 did, in this case only.
+func (generator *Generator) httpAuth(name string, scheme string) jen.Code {
+	if generator.typed() {
+		return jen.Qual(oasPkg, "HTTPScheme").Call(jen.Lit(name), jen.Lit(scheme))
+	}
+
+	return jen.Qual(oasPkg, "HTTPAuth").Call(jen.Lit(name), jen.Lit(scheme+" "))
+}
+
 // extractor reads the credential of a scheme. Schemes without one (oauth2,
 // openIdConnect) are left unregistered, so Done reports the operations that
 // use them.
-func extractor(s *openapi3.SecurityScheme) jen.Code {
+func (generator *Generator) extractor(s *openapi3.SecurityScheme) jen.Code {
 	switch {
-	case s.Type == "http" && s.Scheme == "bearer":
-		return jen.Qual(oasPkg, "HTTPAuth").Call(jen.Lit(s.Name), jen.Lit("Bearer "))
 	case s.Type == "http":
-		return jen.Qual(oasPkg, "HTTPAuth").Call(jen.Lit(s.Name), jen.Lit("Basic "))
+		// The scheme by its own name. v1 read any scheme but "bearer", in
+		// this case only, as basic.
+		return generator.httpAuth(s.Name, title(strings.ToLower(cmp.Or(s.Scheme, "basic"))))
 	case s.Type == "apiKey" && s.In == "header":
 		return jen.Qual(oasPkg, "APIKeyHeader").Call(jen.Lit(s.Name))
 	case s.Type == "apiKey" && s.In == "cookie":

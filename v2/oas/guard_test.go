@@ -553,3 +553,31 @@ func TestOperationNotShared(t *testing.T) {
 		t.Fatalf("handler got %+v %q", o, got.RawBody())
 	}
 }
+
+// TestHTTPScheme: the scheme name matches in any case and may have
+// more than one space after it, as RFC 9110 says.
+func TestHTTPScheme(t *testing.T) {
+	tests := []struct {
+		header string
+		value  string
+		ok     bool
+	}{
+		{"Bearer t1", "t1", true},
+		{"bearer t1", "t1", true},
+		{"BEARER   t1", "t1", true},
+		{"Bearer", "", false},
+		{"Bearer ", "", false},
+		{"Bearert1", "", false},
+		{"Basic t1", "", false},
+		{"", "", false},
+	}
+
+	extract := oas.HTTPScheme("Authorization", "Bearer")
+	for _, tt := range tests {
+		r := httptest.NewRequest(http.MethodGet, "/", nil)
+		r.Header.Set("Authorization", tt.header)
+		if _, value, ok := extract(r); value != tt.value || ok != tt.ok {
+			t.Errorf("%q: got %q, %v", tt.header, value, ok)
+		}
+	}
+}
