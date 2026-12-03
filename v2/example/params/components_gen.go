@@ -33,6 +33,7 @@ var (
 	errNameIsRequired                                    = errors.New("name is required")
 	errPlaceIsRequired                                   = errors.New("place is required")
 	errTextIsRequired                                    = errors.New("text is required")
+	errTitleIsRequired                                   = errors.New("title is required")
 	errYearIsRequired                                    = errors.New("year is required")
 )
 
@@ -99,6 +100,58 @@ func (body Book) Validate() error {
 		validation.Field(&body.Shelves, validation.Each(validation.Each(validation.Required, validation.RuneLength(1, 0)))),
 		validation.Field(&body.Title, validation.Skip.When(body.Title == ""), validation.RuneLength(2, 0), validation.Match(oas.Regexp("^[A-Z]"))),
 		validation.Field(&body.Copies, validation.Required, validation.Min(1)))
+}
+
+type Card struct {
+	ID    string `json:"id" xml:"id"`
+	Title string `json:"title" xml:"title"`
+}
+
+func (body *Card) UnmarshalJSON(data []byte) error {
+	type plain Card
+	type card struct {
+		plain
+		Title *string `json:"title" xml:"title"`
+	}
+
+	var value card
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if err := oas.Take(value.Title, &value.plain.Title, errTitleIsRequired); err != nil {
+		return err
+	}
+
+	*body = Card(value.plain)
+
+	return nil
+}
+
+func (body *Card) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	type plain Card
+	type card struct {
+		plain
+		Title *string `json:"title" xml:"title"`
+	}
+
+	var value card
+	if err := d.DecodeElement(&value, &start); err != nil {
+		return err
+	}
+
+	if err := oas.Take(value.Title, &value.plain.Title, errTitleIsRequired); err != nil {
+		return err
+	}
+
+	*body = Card(value.plain)
+
+	return nil
+}
+
+func (body Card) Validate() error {
+	return validation.ValidateStruct(&body,
+		validation.Field(&body.ID, validation.Skip.When(body.ID == ""), validation.RuneLength(3, 0)))
 }
 
 type Copy struct {

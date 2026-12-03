@@ -697,6 +697,12 @@ unless the item says otherwise.
   methods. A rule beside such an `allOf`, such as a `maxLength` or a
   `required` name, is one more part of the `allOf`: objects merge, and
   another type stops generation. v1 lost that rule too.
+- A required property with `readOnly: true` is required in responses
+  only, as OpenAPI says: a request may leave it off, and its rules hold
+  when it is sent. Its field keeps no `omitempty`, so a response always
+  has it. A value that a client sends still reaches the service: a
+  service that must not take it from a client clears it. v1 turned away a
+  request without it.
 - A parameter is read in its default style: `simple` in a path or a
   header, `form` in a query. Another style stops generation: v1 read
   `matrix`, `label`, `spaceDelimited` and `pipeDelimited` as the default,

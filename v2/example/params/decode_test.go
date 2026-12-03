@@ -141,3 +141,34 @@ func TestPackAllOf(t *testing.T) {
 		t.Error("the served spec lost the allOf of Pack")
 	}
 }
+
+// TestCardReadOnly: a request may leave a required readOnly property off,
+// its rules still hold when it is sent, and a response always has it.
+func TestCardReadOnly(t *testing.T) {
+	tests := []struct {
+		name string
+		body string
+		ok   bool
+	}{
+		{"no id", `{"title":"a"}`, true},
+		{"id", `{"id":"abc","title":"a"}`, true},
+		{"short id", `{"id":"ab","title":"a"}`, false},
+		{"no title", `{"id":"abc"}`, false},
+	}
+
+	for _, tt := range tests {
+		var c Card
+		err := json.Unmarshal([]byte(tt.body), &c)
+		if err == nil {
+			err = c.Validate()
+		}
+
+		if (err == nil) != tt.ok {
+			t.Errorf("%s: got %v", tt.name, err)
+		}
+	}
+
+	if out, err := json.Marshal(Card{Title: "a"}); err != nil || string(out) != `{"id":"","title":"a"}` {
+		t.Errorf("got %s, %v", out, err)
+	}
+}

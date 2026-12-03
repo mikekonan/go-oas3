@@ -501,6 +501,17 @@ components:
           type: string
           nullable: true
           x-go-pointer: true
+    Card:
+      description: a readOnly property is required in responses only
+      type: object
+      required: [id, title]
+      properties:
+        id:
+          type: string
+          readOnly: true
+          minLength: 3
+        title:
+          type: string
     Pack:
       description: an allOf of a $ref and an object in place
       allOf:

@@ -858,8 +858,12 @@ func (generator *Generator) componentFromSchema(name string, parentSchema *opena
 			schema := parentSchema.Value.Properties[property]
 			field := title(generator.normalizer.normalize(property))
 			pointer := generator.typee.getXGoPointer(schema.Value)
+			// The decoder and Validate read requests only. A readOnly
+			// property is required in responses only, so a request may
+			// leave it off; its field stays, so a response always has it.
+			mustSend := isRequired && !(generator.typed() && view(schema.Value).ReadOnly)
 			// A nil pointer is null, which a nullable property may be.
-			mustSet := isRequired && !(schema.Value.Nullable && pointer)
+			mustSet := mustSend && !(schema.Value.Nullable && pointer)
 			if rule := generator.fieldValidationRuleFromSchema("body", field, schema, mustSet); rule != nil {
 				fieldValidationRules = append(fieldValidationRules, jen.Line().Add(rule))
 			}
@@ -873,7 +877,7 @@ func (generator *Generator) componentFromSchema(name string, parentSchema *opena
 				trims = append(trims, jen.Qual(oasPkg, "Trim").Call(at))
 			}
 
-			if !isRequired {
+			if !mustSend {
 				continue
 			}
 
