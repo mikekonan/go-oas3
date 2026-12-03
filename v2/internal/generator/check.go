@@ -60,6 +60,7 @@ func (generator *Generator) Check(swagger *openapi3.T) error {
 	errs = append(errs, generator.enumRules(swagger, ops)...)
 	errs = append(errs, generator.formatRules(swagger, ops)...)
 	errs = append(errs, generator.defaultRules(swagger, ops)...)
+	errs = append(errs, generator.choiceRules(ops)...)
 	for _, o := range ops {
 		if _, err := generator.audience(swagger, o.op); err != nil {
 			errs = append(errs, fmt.Errorf("%s %s: %w", o.method, o.path, err))
@@ -390,6 +391,65 @@ func (generator *Generator) defaultRules(swagger *openapi3.T, ops []operation) [
 
 			if _, err := generator.propertyDefault(v.ref.Value.Properties[name], jen.Null); err != nil {
 				errs = append(errs, fmt.Errorf("%s.properties.%s: %w", v.where, name, err))
+			}
+		}
+	}
+
+	return errs
+}
+
+// choiceRules: the generated code gives a value of oneOf or anyOf as any
+// and checks none of oneOf, anyOf and not, so a request could carry any
+// value there. A type that x-go-type names is the service's own and
+// checks the value while decoding. A response is the service's own value,
+// so it may have them. v1 let any value in.
+func (generator *Generator) choiceRules(ops []operation) []error {
+	if !generator.typed() {
+		return nil
+	}
+
+	var errs []error
+	seen := map[*openapi3.Schema]bool{}
+	var walk func(where string, ref *openapi3.SchemaRef)
+	walk = func(where string, ref *openapi3.SchemaRef) {
+		if ref == nil || ref.Value == nil || seen[ref.Value] || generator.typee.hasXGoType(ref.Value) {
+			return
+		}
+
+		s := ref.Value
+		seen[s] = true
+		if s.OneOf != nil || s.AnyOf != nil || s.Not != nil {
+			errs = append(errs, fmt.Errorf("%s: oneOf, anyOf and not are not checked in a request: "+
+				"give the schema an x-go-type of your own type that checks the value while decoding", where))
+
+			return
+		}
+
+		for _, name := range sortedMapKeys(s.Properties) {
+			walk(where+".properties."+name, s.Properties[name])
+		}
+
+		for i, part := range s.AllOf {
+			walk(fmt.Sprintf("%s.allOf[%d]", where, i), part)
+		}
+
+		walk(where+".items", s.Items)
+		walk(where+".additionalProperties", s.AdditionalProperties.Schema)
+	}
+
+	for _, o := range ops {
+		where := o.method + " " + o.path
+		for _, p := range o.op.Parameters {
+			if p.Value != nil {
+				walk(where+" parameter "+p.Value.Name, p.Value.Schema)
+			}
+		}
+
+		if b := o.op.RequestBody; b != nil && b.Value != nil {
+			for _, ct := range sortedMapKeys(b.Value.Content) {
+				if mt := b.Value.Content[ct]; mt != nil && !generator.asIs(ct, mt.Schema) {
+					walk(where+" request "+ct, mt.Schema)
+				}
 			}
 		}
 	}

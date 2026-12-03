@@ -722,6 +722,12 @@ unless the item says otherwise.
   everywhere: to write it, marshal a conversion to a type of your own,
   such as `type full Member`. v1 sent it back, so a service that answered
   with the value it got also sent the password.
+- `oneOf`, `anyOf` or `not` in a request stops generation: in a parameter,
+  in the body, or in any property or item under it. The generated code
+  does not check them. The field is a Go `any`, so v1 let a value of any
+  shape reach the service. Give such a schema an `x-go-type` of your own
+  type that checks the value while it is read, for example in its
+  `UnmarshalJSON`. A response may keep them, and its field stays `any`.
 - An `integer` bound that is not whole rounds inward, as the spec means:
   `minimum: 2.5` asks for 3 or more, and `maximum: -2.5` for -3 or less.
   v1 cut the bound toward zero, so it let 2 and -2 in, and an exclusive
