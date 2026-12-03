@@ -439,12 +439,8 @@ func (generator *Generator) nullEnum(v *openapi3.Schema) jen.Code {
 // the pattern of the schema without -compat, as v1 ignored pattern. An
 // expression that Go cannot compile stops generation.
 func (generator *Generator) regex(v *openapi3.Schema) jen.Code {
-	expr := getXGoRegexFromSchema(v)
-	if expr == "" && v != nil && !generator.config.Compat {
-		expr = v.Pattern
-	}
-
-	if expr == "" || generator.typee.getXGoSkipValidation(v) {
+	expr := generator.pattern(v)
+	if expr == "" {
 		return nil
 	}
 
@@ -456,6 +452,34 @@ func (generator *Generator) regex(v *openapi3.Schema) jen.Code {
 	}
 
 	return jen.Qual(oasPkg, "Regexp").Call(jen.Lit(expr))
+}
+
+// pattern is the expression a string of v must match: x-go-regex, else
+// pattern without -compat. It is "" when there is none or the check is off.
+func (generator *Generator) pattern(v *openapi3.Schema) string {
+	expr := getXGoRegexFromSchema(v)
+	if expr == "" && v != nil && !generator.config.Compat {
+		expr = v.Pattern
+	}
+
+	if generator.typee.getXGoSkipValidation(v) {
+		return ""
+	}
+
+	return expr
+}
+
+// emptyFails: "" is not a valid string of v, by minLength or, without
+// -compat, by a pattern that does not match it. ozzo skips "" in both
+// RuneLength and Match, so such a value needs Required.
+func (generator *Generator) emptyFails(v *openapi3.Schema, minLength int) bool {
+	if minLength > 0 {
+		return true
+	}
+
+	re, err := regexp.Compile(generator.pattern(v))
+
+	return generator.typed() && err == nil && !re.MatchString("")
 }
 
 // getXGoRegexFromSchema reads the x-go-regex extension directly off a Schema
@@ -577,7 +601,7 @@ func (generator *Generator) stringRules(field *jen.Statement, v *openapi3.Schema
 
 	var rules []jen.Code
 	switch {
-	case minLength > 0 && (required || generator.presentZero(v)):
+	case generator.emptyFails(v, minLength) && (required || generator.presentZero(v)):
 		rules = append(rules, generator.notEmpty(required))
 	case required || generator.typee.getXGoPointer(v):
 		// ozzo does not call Validate through a nil pointer.

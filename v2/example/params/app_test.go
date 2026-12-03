@@ -160,6 +160,8 @@ func TestBody(t *testing.T) {
 		{"weight off the step", "application/json", `{"copies":1,"weight":0.35}`, `"op":"json error"`},
 		{"stock off the step", "application/json", `{"copies":1,"stock":7}`, `"op":"json error"`},
 		{"none not empty", "application/json", `{"copies":1,"none":["a"]}`, `"op":"json error"`},
+		{"code empty", "application/json", `{"copies":1,"codes":["ABC",""]}`, `"op":"json error"`},
+		{"codes valid", "application/json", `{"copies":1,"codes":["ABC"]}`, `"op":"json","page":1,`},
 		{"attrs valid", "application/json", `{"copies":1,"attrs":{"color":"red","size":5}}`, `"op":"json","page":1,`},
 		{"attrs without color", "application/json", `{"copies":1,"attrs":{"size":5}}`, `"op":"json error"`},
 		{"attrs color too short", "application/json", `{"copies":1,"attrs":{"color":"r"}}`, `"op":"json error"`},

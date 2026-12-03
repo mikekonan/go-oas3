@@ -307,7 +307,7 @@ func (header GetBooksRequestHeader) GetXTags() []string {
 
 func (header GetBooksRequestHeader) Validate() error {
 	return validation.ValidateStruct(&header,
-		validation.Field(&header.XTags, validation.Each(validation.Match(oas.Regexp("^[a-z]+$")))))
+		validation.Field(&header.XTags, validation.Each(validation.Required, validation.Match(oas.Regexp("^[a-z]+$")))))
 }
 
 type GetBooksRequestQuery struct {

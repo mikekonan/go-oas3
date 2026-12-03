@@ -440,6 +440,9 @@ components:
           type: array
           maxItems: 0
           items: {type: string}
+        codes:
+          type: array
+          items: {type: string, pattern: '^[A-Z]{3}$'}
         attrs:
           type: object
           required: [color]

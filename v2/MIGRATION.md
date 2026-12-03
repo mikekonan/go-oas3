@@ -671,6 +671,9 @@ unless the item says otherwise.
   generation, also with `-compat`; v1 compiled it at start and panicked.
   An optional parameter that is not sent, or sent empty, is not matched:
   v1 matched `""` against `x-go-regex`, so such a request failed.
+- A required string, a list item and a sent `x-go-pointer` value fail at
+  `""` when `pattern` or `x-go-regex` does not match `""`. v1 skipped the
+  match for `""`, so `""` passed `^[A-Z]{3}$`.
 - Every item of a list is checked against the item schema: length, bounds,
   `pattern`, nested lists. An empty item fails when the item bounds do not
   allow it, for example `0` with `minimum: 1`.

@@ -42,6 +42,7 @@ type Book struct {
 	Attrs    BookAttrs          `json:"attrs,omitzero" xml:"attrs,omitempty"`
 	Author   BookAuthor         `json:"author,omitzero" xml:"author,omitempty"`
 	ByLang   map[string]Edition `json:"byLang,omitzero" xml:"byLang,omitempty"`
+	Codes    []string           `json:"codes,omitzero" xml:"codes,omitempty"`
 	Copies   int                `json:"copies" xml:"copies"`
 	Editions []Edition          `json:"editions,omitzero" xml:"editions,omitempty"`
 	Labels   map[string]string  `json:"labels,omitzero" xml:"labels,omitempty"`
@@ -121,6 +122,7 @@ func (body Book) Validate() error {
 		validation.Field(&body.Attrs, validation.Skip.When(reflect.ValueOf(body.Attrs).IsZero())),
 		validation.Field(&body.Author, validation.Skip.When(reflect.ValueOf(body.Author).IsZero())),
 		validation.Field(&body.ByLang),
+		validation.Field(&body.Codes, validation.Each(validation.Required, validation.Match(oas.Regexp("^[A-Z]{3}$")))),
 		validation.Field(&body.Editions, validation.By(oas.Unique)),
 		validation.Field(&body.Labels, validation.Skip.When(body.Labels == nil), validation.Required, validation.Length(1, 2), validation.Each(validation.RuneLength(0, 3))),
 		validation.Field(&body.None, validation.Empty),
