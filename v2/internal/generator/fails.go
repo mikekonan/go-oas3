@@ -132,7 +132,7 @@ func audienceConst(audience string) jen.Code {
 func audienceName(audience string) string {
 	parts := strings.Split(audience, "-")
 	for i, p := range parts {
-		parts[i] = strings.Title(p)
+		parts[i] = title(p)
 	}
 
 	return strings.Join(parts, "")

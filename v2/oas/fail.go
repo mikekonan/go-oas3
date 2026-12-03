@@ -209,33 +209,37 @@ func (c Class) statuses() []int {
 func pickFail(fails []FailStatus, class Class) (FailStatus, int, bool) {
 	statuses := class.statuses()
 	for _, status := range statuses {
-		if i := slices.IndexFunc(fails, func(f FailStatus) bool { return f.status == status }); i >= 0 {
-			return fails[i], status, true
+		if f, ok := failAt(fails, status); ok {
+			return f, status, true
 		}
 	}
 
-	if i := slices.IndexFunc(fails, func(f FailStatus) bool { return f.status == 0 }); i >= 0 {
-		return fails[i], statuses[0], true
-	}
+	f, ok := failAt(fails, 0)
 
-	return FailStatus{}, statuses[0], false
+	return f, statuses[0], ok
 }
 
 // declaredFail is the failure status that answers status: the status
 // itself, else "default" for a failure status. ok is false when the
 // operation declares neither.
 func declaredFail(fails []FailStatus, status int) (FailStatus, bool) {
-	if i := slices.IndexFunc(fails, func(f FailStatus) bool { return f.status == status }); i >= 0 {
-		return fails[i], true
+	if f, ok := failAt(fails, status); ok {
+		return f, true
 	}
 
 	if status < 400 || status > 599 {
 		return FailStatus{}, false
 	}
 
-	if i := slices.IndexFunc(fails, func(f FailStatus) bool { return f.status == 0 }); i >= 0 {
-		return fails[i], true
+	return failAt(fails, 0)
+}
+
+// failAt is the failure the operation declares for status; 0 is "default".
+func failAt(fails []FailStatus, status int) (FailStatus, bool) {
+	i := slices.IndexFunc(fails, func(f FailStatus) bool { return f.status == status })
+	if i < 0 {
+		return FailStatus{}, false
 	}
 
-	return FailStatus{}, false
+	return fails[i], true
 }

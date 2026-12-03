@@ -254,7 +254,7 @@ Run from `v2/`:
 ```bash
 go build -o go-oas3 .
 example/gen.sh ./go-oas3            # regenerate the fixtures
-go test ./oas/
+go test ./oas/ ./internal/...
 (cd example && go test ./...)
 bash example/compilefail/run.sh     # code that must not compile
 example/genfail/run.sh ./go-oas3    # specs that must stop generation

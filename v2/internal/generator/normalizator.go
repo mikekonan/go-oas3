@@ -113,7 +113,42 @@ func (normalizer *Normalizer) contentType(str string) string {
 	}
 	var sb strings.Builder
 	for _, part := range strings.FieldsFunc(str, split) {
-		sb.WriteString(strings.Title(part))
+		sb.WriteString(title(part))
 	}
 	return sb.String()
+}
+
+// title is strings.Title, which is deprecated because it does not handle
+// Unicode word breaks: each letter that starts a word becomes upper case.
+// A separator is what strings.Title takes for one.
+func title(s string) string {
+	prev := ' '
+
+	return strings.Map(func(r rune) rune {
+		start := isSeparator(prev)
+		prev = r
+		if start {
+			return unicode.ToTitle(r)
+		}
+
+		return r
+	}, s)
+}
+
+// isSeparator is the word break of strings.Title.
+func isSeparator(r rune) bool {
+	if r <= unicode.MaxASCII {
+		switch {
+		case '0' <= r && r <= '9', 'a' <= r && r <= 'z', 'A' <= r && r <= 'Z', r == '_':
+			return false
+		}
+
+		return true
+	}
+
+	if unicode.IsLetter(r) || unicode.IsDigit(r) {
+		return false
+	}
+
+	return unicode.IsSpace(r)
 }

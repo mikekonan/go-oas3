@@ -293,7 +293,7 @@ func (t text[T]) value(v T, ok bool) (slog.Value, bool) {
 	if t.mask > 0 {
 		hidden := []rune("***")
 		if len(r) > 2*t.mask {
-			hidden = append(append(append([]rune{}, r[:t.mask]...), hidden...), r[len(r)-t.mask:]...)
+			hidden = slices.Concat(r[:t.mask], hidden, r[len(r)-t.mask:])
 		}
 
 		r = hidden

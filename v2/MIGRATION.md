@@ -144,6 +144,12 @@ bad requests reach the service, and `x-audience` is optional.
   field, and an outsider learns nothing about the fields. A guard sees the
   zero value of a field that did not parse.
 - The observer always gets the cause in an `EventFailed` event.
+- When the response itself cannot go out, the client gets a plain 500
+  `internal server error` and `Failures` is not called. This happens when
+  the status is not declared or the body does not encode. `Failures` could
+  fail in the same way, so the mux does not call it again. The observer
+  gets the event with the cause. A panic of the handler goes up to the
+  middleware of the service, as in v1.
 
 ## Security
 
@@ -421,6 +427,8 @@ The runtime needs no logging or tracing library:
 ## Behaviour that changed
 
 These are fixes. Each case either did not compile or did not work in v1.
+`-compat` keeps them, because no working v1 code depends on the old
+behaviour.
 
 - A request body with several content types: v1 registered one handler per
   content type on the same route, and the last one won. v2 picks the

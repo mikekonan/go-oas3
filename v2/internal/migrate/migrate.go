@@ -5,6 +5,7 @@
 package migrate
 
 import (
+	"cmp"
 	"errors"
 	"flag"
 	"fmt"
@@ -19,7 +20,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"sort"
+
 	"strconv"
 	"strings"
 )
@@ -703,12 +704,8 @@ func stepName(c *ast.CallExpr) string {
 // splice applies the edits. An edit inside another one is dropped: the
 // outer edit replaces its text anyway.
 func splice(src []byte, edits []edit) ([]byte, error) {
-	sort.SliceStable(edits, func(i int, j int) bool {
-		if edits[i].from != edits[j].from {
-			return edits[i].from < edits[j].from
-		}
-
-		return edits[i].to > edits[j].to
+	slices.SortStableFunc(edits, func(a edit, b edit) int {
+		return cmp.Or(cmp.Compare(a.from, b.from), cmp.Compare(b.to, a.to))
 	})
 
 	var out []byte

@@ -154,7 +154,7 @@ func (generator *Generator) operations(swagger *openapi3.T) []operation {
 				security: generator.securityOf(swagger, opEntry.Value),
 				name:     name,
 				response: generator.responseName(name),
-				tag:      strings.Title(generator.normalizer.normalize(tag)),
+				tag:      title(generator.normalizer.normalize(tag)),
 				method:   strings.ToUpper(opEntry.Key),
 				path:     pathEntry.Key,
 				audience: audience,
@@ -427,7 +427,7 @@ func (generator *Generator) operationLiteral(o operation, v variant) jen.Code {
 		for _, requirement := range requirements {
 			schemes := make([]jen.Code, 0, len(requirement))
 			for _, key := range sortedMapKeys(requirement) {
-				schemes = append(schemes, jen.Id("SecurityScheme"+strings.Title(key)))
+				schemes = append(schemes, jen.Id(schemeConst(key)))
 			}
 
 			branches = append(branches, jen.Values(schemes...))
@@ -454,9 +454,9 @@ func (generator *Generator) security(schemes openapi3.SecuritySchemes) jen.Code 
 		jen.Line(),
 	}
 	for _, entry := range sortedMapEntries(schemes) {
-		name := "SecurityScheme" + strings.Title(entry.Key)
+		name := schemeConst(entry.Key)
 		generator.declare(name, "security scheme "+entry.Key)
-		consts = append(consts, jen.Id(name).Qual(oasPkg, "SecurityScheme").Op("=").Lit(strings.Title(entry.Key)))
+		consts = append(consts, jen.Id(name).Qual(oasPkg, "SecurityScheme").Op("=").Lit(title(entry.Key)))
 		methods = append(methods, jen.Id(name).Params(
 			jen.Id("r").Op("*").Qual(httpPkg, "Request"),
 			jen.Id("scheme").Qual(oasPkg, "SecurityScheme"),
@@ -670,9 +670,9 @@ func (generator *Generator) request(o operation, v variant) jen.Code {
 
 	groups := paramGroups(o.op)
 	for _, g := range groups {
-		groupName := name + strings.Title(g.in)
+		groupName := name + title(g.in)
 		generator.declare(groupName, g.in+" parameters of "+v.name)
-		fields = append(fields, jen.Id(strings.Title(g.in)).Id(groupName))
+		fields = append(fields, jen.Id(title(g.in)).Id(groupName))
 		code = append(code, generator.paramGroupStruct(o.name, groupName, g))
 	}
 
@@ -759,7 +759,7 @@ func (generator *Generator) paramTypeName(opName string, p *openapi3.Parameter) 
 	case p.Schema.Ref != "":
 		return generator.normalizer.extractNameFromRef(p.Schema.Ref)
 	default:
-		return generator.normalizer.normalize(opName + strings.Title(p.In) + pName + "Enum")
+		return generator.normalizer.normalize(opName + title(p.In) + pName + "Enum")
 	}
 }
 
@@ -770,7 +770,7 @@ func (generator *Generator) parseCalls(v variant, groups []paramGroup) []jen.Cod
 			calls = append(calls, generator.parseParam(p))
 		}
 
-		in := strings.Title(g.in)
+		in := title(g.in)
 		calls = append(calls, jen.Id("p").Dot("Validate").Call(jen.Qual(oasPkg, "In"+in), jen.Id("r").Dot(in).Dot("Validate")))
 	}
 
@@ -802,8 +802,8 @@ func (generator *Generator) parseParam(p *openapi3.Parameter) jen.Code {
 		panic(fmt.Sprintf("parameter %s: parameters in %s are not supported", p.Name, p.In))
 	}
 
-	in := jen.Qual(oasPkg, "In"+strings.Title(p.In))
-	dst := jen.Op("&").Id("r").Dot(strings.Title(p.In)).Dot(generator.normalizer.normalize(p.Name))
+	in := jen.Qual(oasPkg, "In"+title(p.In))
+	dst := jen.Op("&").Id("r").Dot(title(p.In)).Dot(generator.normalizer.normalize(p.Name))
 	schema := p.Schema.Value
 
 	if isSchemaType(schema.Type, "array") && schema.Items != nil {
@@ -937,7 +937,7 @@ func scopesOf(o operation) jen.Code {
 				scopes = append(scopes, jen.Lit(s))
 			}
 
-			dict[jen.Id("SecurityScheme"+strings.Title(entry.Key))] = jen.Values(scopes...)
+			dict[jen.Id(schemeConst(entry.Key))] = jen.Values(scopes...)
 		}
 	}
 

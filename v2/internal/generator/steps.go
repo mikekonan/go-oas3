@@ -341,7 +341,7 @@ func (generator *Generator) stepInput(name string, d *stepDecl) jen.Code {
 	}
 
 	for _, key := range d.schemes {
-		methods = append(methods, jen.Id("Security"+strings.Title(key)).Params().Params(generator.inputs[key].who, jen.Bool()))
+		methods = append(methods, jen.Id("Security"+title(key)).Params().Params(generator.inputs[key].who, jen.Bool()))
 	}
 
 	for _, p := range generator.stepResults(d.earlier) {
@@ -413,7 +413,7 @@ func (generator *Generator) securityGetters(o operation, request string) []jen.C
 
 	var code []jen.Code
 	for _, key := range o.schemes() {
-		field := strings.Title(key)
+		field := title(key)
 		who := generator.inputs[key].who
 		get := jen.Id("r").Dot("Security").Dot(field)
 		body := []jen.Code{jen.Return(get, jen.True())}

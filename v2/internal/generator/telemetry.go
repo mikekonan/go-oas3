@@ -276,11 +276,11 @@ func (n node) key(flag string, f *flagSpec) string {
 	case flag == "value":
 		return n.name
 	case flag == "transform":
-		return n.name + strings.Title(f.Name)
+		return n.name + title(f.Name)
 	case flag == "length":
 		return n.name + "Len"
 	default:
-		return n.name + strings.Title(flag)
+		return n.name + title(flag)
 	}
 }
 
@@ -423,7 +423,7 @@ func (generator *Generator) nodes(swagger *openapi3.T, o operation, v variant) [
 		typ := &jen.Statement{}
 		generator.typee.fillGoType(typ, "", generator.paramTypeName(o.name, p), p.Schema, false, false)
 		n := generator.leaf(p.In+"."+p.Name, keyName(field), p.Schema, typ, p.Required,
-			"in", "r", []hop{{name: strings.Title(p.In)}, {name: field, ptr: generator.typee.getXGoPointer(p.Schema.Value)}})
+			"in", "r", []hop{{name: title(p.In)}, {name: field, ptr: generator.typee.getXGoPointer(p.Schema.Value)}})
 		if credentials[p.In+" "+strings.ToLower(p.Name)] {
 			n.secret = "the credential of a security scheme"
 		}
@@ -498,7 +498,7 @@ func (generator *Generator) walk(out []node, ref *openapi3.SchemaRef, structName
 		case pref.Ref != "":
 			typeName = generator.normalizer.extractNameFromRef(pref.Ref)
 		default:
-			typeName = strings.Title(structName) + strings.Title(field) + "Enum"
+			typeName = title(structName) + title(field) + "Enum"
 		}
 
 		typ := &jen.Statement{}
@@ -756,7 +756,7 @@ func (generator *Generator) transformsOf(swagger *openapi3.T, ops []operation) (
 func transformsInterface(types map[string]*jen.Statement) jen.Code {
 	methods := make([]jen.Code, 0, len(types))
 	for _, name := range sortedMapKeys(types) {
-		methods = append(methods, jen.Id(strings.Title(name)).Params(jen.Id("v").Add(types[name].Clone())).Qual("log/slog", "Value"))
+		methods = append(methods, jen.Id(title(name)).Params(jen.Id("v").Add(types[name].Clone())).Qual("log/slog", "Value"))
 	}
 
 	return jen.Comment("Transforms are the transforms that x-log and x-trace name. Each one turns").Line().
@@ -862,8 +862,8 @@ func (generator *Generator) markCode(n node, name string, f *flagSpec, to jen.Co
 
 		return jen.Line().Qual(oasPkg, "CountKeys").Types(n.typ.Clone()).Call(key, to)
 	case "transform":
-		return jen.Line().Qual(oasPkg, "Transform").Call(key, to, jen.Id("t").Dot(strings.Title(f.Name)))
+		return jen.Line().Qual(oasPkg, "Transform").Call(key, to, jen.Id("t").Dot(title(f.Name)))
 	default:
-		return jen.Line().Qual(oasPkg, strings.Title(name)).Types(n.typ.Clone()).Call(key, to)
+		return jen.Line().Qual(oasPkg, title(name)).Types(n.typ.Clone()).Call(key, to)
 	}
 }

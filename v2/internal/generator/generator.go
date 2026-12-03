@@ -174,11 +174,11 @@ func NewType(normalizer *Normalizer, config *configurator.Config) *Type {
 // legally declare different inline schemas under the same content-type for
 // different status codes (e.g. 200/application/json and 400/application/json),
 // and dropping the status would silently coalesce them in components_gen.go.
-// All three callers — components(), builders(), genericResponseBodyTypeName()
-// — share this helper so the emitted struct and the type referenced from the
-// service signature always agree.
+// Every place that names such a body uses this helper, so the emitted
+// struct and the type that the routes, the failures and the telemetry
+// refer to always agree.
 func (generator *Generator) inlineResponseBodyTypeName(operationName, statusCode, contentType string) string {
-	return operationName + statusCode + strings.Title(generator.normalizer.normalize(contentType))
+	return operationName + statusCode + title(generator.normalizer.normalize(contentType))
 }
 
 // sortedMapKeys returns sorted keys from any map to ensure deterministic iteration
@@ -438,7 +438,7 @@ func (generator *Generator) additionalConstants(swagger *openapi3.T) (jen.Code, 
 
 		for _, propName := range propNames {
 			propSchema := schema.Value.Properties[propName]
-			name := generator.normalizer.normalize(strings.Title(propName))
+			name := generator.normalizer.normalize(title(propName))
 			constantsComponentsCode = append(constantsComponentsCode, generator.variableForRegex(name, propSchema, componentsDeclared))
 		}
 	}
@@ -503,7 +503,7 @@ func (generator *Generator) additionalConstants(swagger *openapi3.T) (jen.Code, 
 
 				for _, propName := range propNames {
 					propSchema := meType.Schema.Value.Properties[propName]
-					name := generator.normalizer.normalize(strings.Title(propName))
+					name := generator.normalizer.normalize(title(propName))
 					componentsPathsCode = append(componentsPathsCode, generator.variableForRegex(name, propSchema, componentsDeclared))
 				}
 			}
@@ -542,7 +542,7 @@ func (generator *Generator) additionalConstants(swagger *openapi3.T) (jen.Code, 
 
 			for _, parameter := range operation.Parameters {
 				parametersCode = append(parametersCode,
-					generator.variableForRegex(generator.normalizer.normalize(strings.Title(parameter.Value.Name)), parameter.Value.Schema, routesDeclared))
+					generator.variableForRegex(generator.normalizer.normalize(title(parameter.Value.Name)), parameter.Value.Schema, routesDeclared))
 			}
 		}
 	}
@@ -567,7 +567,7 @@ func (generator *Generator) enumFromSchema(name string, schema *openapi3.SchemaR
 	enumNames := []jen.Code{jen.Id("enum"), jen.Id(generator.errVar(fmt.Sprintf("invalid %s enum value", name)))}
 	for _, raw := range schema.Value.Enum {
 		value := raw.(string)
-		valName := name + generator.normalizer.normalize(strings.Title(value))
+		valName := name + generator.normalizer.normalize(title(value))
 		enumValues = append(enumValues, jen.Id(valName).Id(name).Op("=").Lit(value))
 		enumNames = append(enumNames, jen.Id(valName))
 	}
@@ -862,7 +862,7 @@ func (generator *Generator) componentFromSchema(name string, parentSchema *opena
 			}
 
 			schema := parentSchema.Value.Properties[property]
-			field := strings.Title(generator.normalizer.normalize(property))
+			field := title(generator.normalizer.normalize(property))
 			if rule := generator.fieldValidationRuleFromSchema("body", field, schema, isRequired); rule != nil {
 				fieldValidationRules = append(fieldValidationRules, jen.Line().Add(rule))
 			}
@@ -941,7 +941,7 @@ func (generator *Generator) propertyField(typeName string, originName string, sc
 		if schemaRef.Ref != "" {
 			name = generator.normalizer.extractNameFromRef(schemaRef.Ref)
 		} else {
-			name = strings.Title(typeName) + strings.Title(name) + "Enum"
+			name = title(typeName) + title(name) + "Enum"
 		}
 	}
 
@@ -1018,7 +1018,7 @@ func (generator *Generator) enums(swagger *openapi3.T) jen.Code {
 
 					for _, propName := range propNames {
 						propSchema := schema.Value.Properties[propName]
-						enumName := namePrefix + generator.normalizer.normalize(strings.Title(propName)) + "Enum"
+						enumName := namePrefix + generator.normalizer.normalize(title(propName)) + "Enum"
 						enumName = generator.normalizer.normalize(enumName)
 						result = append(result, generator.enumFromSchema(enumName, propSchema))
 					}
@@ -1071,7 +1071,7 @@ func (generator *Generator) enums(swagger *openapi3.T) jen.Code {
 
 					for _, propName := range propNames {
 						propSchema := schema.Value.Properties[propName]
-						enumName := namePrefix + generator.normalizer.normalize(strings.Title(propName)) + "Enum"
+						enumName := namePrefix + generator.normalizer.normalize(title(propName)) + "Enum"
 						enumName = generator.normalizer.normalize(enumName)
 						result = append(result, generator.enumFromSchema(enumName, propSchema))
 					}
@@ -1128,7 +1128,7 @@ func (generator *Generator) enums(swagger *openapi3.T) jen.Code {
 
 		for _, propName := range propNames {
 			propSchema := schema.Value.Properties[propName]
-			enumName := namePrefix + generator.normalizer.normalize(strings.Title(propName)) + "Enum"
+			enumName := namePrefix + generator.normalizer.normalize(title(propName)) + "Enum"
 			enumName = generator.normalizer.normalize(enumName)
 			result = append(result, generator.enumFromSchema(enumName, propSchema))
 		}
