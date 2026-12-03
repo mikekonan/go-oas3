@@ -463,27 +463,43 @@ func TestDoneReportsMissingParts(t *testing.T) {
 	}
 }
 
+// TestContentTypePicksOperation: the most specific declared type that
+// accepts the request Content-Type wins; with none, the last operation.
 func TestContentTypePicksOperation(t *testing.T) {
-	mux := http.NewServeMux()
-	m := oas.NewMux(stdRouter{mux}, (*http.Request).PathValue, nil)
-	for _, ct := range []string{"application/xml", "application/json"} {
-		op := oas.Operation{Name: ct, Method: http.MethodPost, Pattern: "/p", ContentType: ct}
-		oas.Handle(m, op, func(*putRequest, *oas.Parser) {}, func(context.Context, putRequest) putResponse {
-			return oas.NewResponse[opPut]().Status(200).TextHtml().Body(ct).Build()
-		}).Free()
+	two := []string{"application/xml", "application/json"}
+	wild := []string{"*/*", "application/*", "application/xml", "application/json"}
+	tests := []struct {
+		types []string
+		ct    string
+		want  string
+	}{
+		{two, "application/xml; charset=utf-8", "application/xml"},
+		{two, "", "application/json"},
+		{wild, "application/json", "application/json"},
+		{wild, "Application/XML", "application/xml"},
+		{wild, "application/pdf", "application/*"},
+		{wild, "text/plain", "*/*"},
 	}
+	for _, tt := range tests {
+		mux := http.NewServeMux()
+		m := oas.NewMux(stdRouter{mux}, (*http.Request).PathValue, nil)
+		for _, ct := range tt.types {
+			op := oas.Operation{Name: ct, Method: http.MethodPost, Pattern: "/p", ContentType: ct}
+			oas.Handle(m, op, func(*putRequest, *oas.Parser) {}, func(context.Context, putRequest) putResponse {
+				return oas.NewResponse[opPut]().Status(200).TextHtml().Body(ct).Build()
+			}).Free()
+		}
 
-	if err := m.Done(); err != nil {
-		t.Fatal(err)
-	}
+		if err := m.Done(); err != nil {
+			t.Fatal(err)
+		}
 
-	for ct, want := range map[string]string{"application/xml; charset=utf-8": "application/xml", "": "application/json"} {
 		r := httptest.NewRequest(http.MethodPost, "/p", nil)
-		r.Header.Set("Content-Type", ct)
+		r.Header.Set("Content-Type", tt.ct)
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, r)
-		if w.Body.String() != want {
-			t.Fatalf("content type %q served by %q", ct, w.Body.String())
+		if w.Body.String() != tt.want {
+			t.Fatalf("content type %q served by %q, want %q", tt.ct, w.Body.String(), tt.want)
 		}
 	}
 }

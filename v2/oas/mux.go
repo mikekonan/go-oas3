@@ -435,11 +435,7 @@ func tooDeep(data []byte, limit int) bool {
 // accepts tells whether a body of content type got may go to an operation
 // that declares want, such as application/json or application/*.
 func accepts(want string, got string) bool {
-	w, _, err := mime.ParseMediaType(want)
-	if err != nil {
-		w = strings.ToLower(want)
-	}
-
+	w := declared(want)
 	if w == "*/*" {
 		return true
 	}
@@ -454,6 +450,30 @@ func accepts(want string, got string) bool {
 	}
 
 	return g == w
+}
+
+// specific ranks a declared content type: */* lowest, then type/*, then
+// an exact type.
+func specific(want string) int {
+	w := declared(want)
+	switch {
+	case w == "*/*":
+		return 0
+	case strings.HasSuffix(w, "/*"):
+		return 1
+	default:
+		return 2
+	}
+}
+
+// declared is the content type want without its parameters, in lower case.
+func declared(want string) string {
+	w, _, err := mime.ParseMediaType(want)
+	if err != nil {
+		return strings.ToLower(want)
+	}
+
+	return w
 }
 
 // resolve turns the scheme names of an operation into schemes.
@@ -514,17 +534,18 @@ func (m *Mux) byContentType(rts []*route) http.Handler {
 		return handlers[0]
 	}
 
+	// The most specific declared type that accepts the request wins, so
+	// application/* does not take a body that application/json declares.
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ct := r.Header.Get("Content-Type")
+		best, rank := len(handlers)-1, -1
 		for i, rt := range rts {
-			if accepts(rt.op.ContentType, ct) {
-				handlers[i].ServeHTTP(w, r)
-
-				return
+			if n := specific(rt.op.ContentType); n > rank && accepts(rt.op.ContentType, ct) {
+				best, rank = i, n
 			}
 		}
 
-		handlers[len(handlers)-1].ServeHTTP(w, r)
+		handlers[best].ServeHTTP(w, r)
 	})
 }
 

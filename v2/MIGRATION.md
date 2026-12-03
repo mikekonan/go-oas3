@@ -440,7 +440,9 @@ behaviour.
   embedded field `string`.
 - A request body with several content types: v1 registered one handler per
   content type on the same route, and the last one won. v2 picks the
-  operation by the request `Content-Type`; the last one is the fallback.
+  operation by the request `Content-Type`: the most specific type that
+  accepts it, so `application/json` wins over `application/*` and `*/*`.
+  The last one is the fallback.
   Without `-compat` the body must still have the type of that operation,
   see "Stricter checks".
 - A string parameter with a `format` other than `uuid`,
