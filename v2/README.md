@@ -233,15 +233,14 @@ field, and a missing piece is a compile error or a `Mount` error.
 | Extension | Where | What it does |
 |---|---|---|
 | `x-audience` | operation, `info` | who may call the operation; the values of rule #219 of the Zalando RESTful API Guidelines. Required without `-compat` |
-| `x-go-type` | schema, parameter, security scheme, step | the Go type to use, such as `github.com/google/uuid.UUID` |
-| `x-go-type-string-parse` | string parameter | the function that parses the string into the `x-go-type` |
+| `x-go-type` | schema, parameter, security scheme, step | the Go type to use: `path/to/pkg.Type` such as `github.com/google/uuid.UUID`, or a type of predeclared names such as `[]byte`. Any other text stops generation |
+| `x-go-type-string-parse` | string parameter | the function that parses the string into the `x-go-type`: `path/to/pkg.Func`, or `Func` of the generated package |
 | `x-go-pointer` | property, parameter | a pointer field |
 | `x-go-omitempty` | property | `omitempty` in the JSON tag |
 | `x-go-string-trimmable` | string property | trim spaces before the checks |
 | `x-go-regex` | string schema, parameter | check the value with this regular expression instead of `pattern`; give it when `pattern` uses syntax that Go does not support |
 | `x-go-skip-validation` | schema, property | no checks for this value |
 | `x-go-skip-security-check` | operation | guards run, but a failure only goes to the observer |
-| `x-go-map-type` | object with `additionalProperties` | the Go map type, such as `map[uuid.UUID]string` |
 | `x-go-generics` | operation | the generic response `<Op>Custom.Status(code).BodyAny(b).Build()`; `-default-generics` turns it on for every operation |
 | `x-go-steps` | root, operation, `components` | steps around the handler |
 | `x-go-idempotency` | operation | keep responses for retries |

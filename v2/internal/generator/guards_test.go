@@ -2,6 +2,7 @@ package generator
 
 import (
 	"fmt"
+	"go/token"
 	"strings"
 	"testing"
 
@@ -29,5 +30,14 @@ func TestEmptyBranchLast(t *testing.T) {
 	got := fmt.Sprintf("%#v", jen.Add(g.operationLiteral(o, g.variants(o)[0])))
 	if !strings.Contains(got, "{{SecuritySchemeToken}, {}}") {
 		t.Fatalf("branches: %s", got)
+	}
+}
+
+// TestSchemeName: a security scheme key becomes a Go name, whatever it is.
+func TestSchemeName(t *testing.T) {
+	for _, key := range []string{"Token", "api-key", "2fa", "tok }\nfunc init() {}"} {
+		if name := schemeName(key); !token.IsIdentifier(name) {
+			t.Errorf("%q: %q is not a Go name", key, name)
+		}
 	}
 }

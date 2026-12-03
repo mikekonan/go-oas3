@@ -29,6 +29,11 @@ func (generator *Generator) Check(swagger *openapi3.T) error {
 
 	pathParams(swagger)
 	ops := generator.operations(swagger)
+	// The other checks read the extensions as their types.
+	if errs := extRules(swagger, ops); len(errs) > 0 {
+		return errors.Join(errs...)
+	}
+
 	errs := flattenParamAllOf(ops)
 	errs = append(errs, fieldMarksRules(swagger, ops)...)
 	errs = append(errs, generator.telemetryRules(swagger, ops)...)

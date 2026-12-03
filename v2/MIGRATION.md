@@ -478,6 +478,13 @@ These change what the server accepts. `-compat` turns them off.
   through, because the validator treats zero as "not set". An optional
   number without `x-go-pointer` still passes at `0`: zero and "not set" look
   the same.
+- The extensions that name Go code take names only, also with `-compat`.
+  `x-go-type` is `path/to/pkg.Type` or a type of predeclared names such as
+  `[]byte`; `x-go-type-string-parse` is `path/to/pkg.Func` or `Func`; the
+  `true`/`false` extensions take a boolean. v1 copied the text into the
+  generated file as it was, so a spec, or a file it refers to, could put
+  any code there. `x-go-map-type` stops generation: v1 never read it. Name
+  a Go map type in `x-go-type` instead.
 - An integer parameter must be a whole number. v1 read `abc` as `0` and
   `1.5` as `1`, so the handler got a value the client did not send; v2
   answers 400. A number parameter does not accept `NaN` or infinity, also

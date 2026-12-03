@@ -309,14 +309,6 @@ func (typ *Type) hasXGoType(schema *openapi3.Schema) bool {
 	return false
 }
 
-func (typ *Type) hasXGoMapType(schema *openapi3.Schema) bool {
-	if len(schema.Extensions) > 0 && schema.Extensions[goMapType] != nil {
-		return true
-	}
-
-	return false
-}
-
 func (typ *Type) hasXGoPointer(schema *openapi3.Schema) bool {
 	if len(schema.Extensions) > 0 && schema.Extensions[goPointer] != nil {
 		return true
@@ -336,48 +328,15 @@ func (typ *Type) hasXGoTypeStringParse(schema *openapi3.Schema) bool {
 func (typ *Type) getXGoTypeStringParse(schema *openapi3.Schema) (string, string, bool) {
 	if typ.hasXGoTypeStringParse(schema) {
 		customType := parseExtensionString(schema.Extensions[goTypeStringParse])
-
 		index := strings.LastIndex(customType, ".")
+		if index < 0 {
+			return "", customType, true
+		}
 
 		return customType[:index], customType[index+1:], true
 	}
 
 	return "", "", false
-}
-
-func (typ *Type) getXGoMapType(schema *openapi3.Schema) (keyPkg string, key string, keyIsType bool, valuePkg string, value string, valueIsType bool, isValueArr bool, found bool) {
-	if typ.hasXGoMapType(schema) {
-		customType := parseExtensionString(schema.Extensions[goMapType])
-
-		if strings.HasPrefix(customType, "map[") {
-			keyPkg = customType[4:]
-			keyPkg = keyPkg[:strings.Index(keyPkg, "]")]
-			dotIndex := strings.LastIndex(keyPkg, ".")
-			if dotIndex > 0 {
-				keyIsType = true
-				key = keyPkg[dotIndex+1:]
-				keyPkg = keyPkg[:dotIndex]
-			}
-
-			valuePkg = customType[strings.Index(customType, "]")+1:]
-
-			isValueArr = strings.HasPrefix(valuePkg, "[]")
-			if isValueArr {
-				valuePkg = valuePkg[2:]
-			}
-
-			dotIndex = strings.LastIndex(valuePkg, ".")
-			if dotIndex > 0 {
-				valueIsType = true
-				value = valuePkg[dotIndex+1:]
-				valuePkg = valuePkg[:dotIndex]
-			}
-
-			found = true
-		}
-	}
-
-	return
 }
 
 func (typ *Type) hasXGoSkipValidation(schema *openapi3.Schema) bool {

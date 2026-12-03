@@ -1,0 +1,25 @@
+# category: security
+# want: components.schemas.Box.properties.size: x-go-type: "int }\\nfunc init\(\) \{ println\(1\) }\\ntype Zzz struct \{ Y int" is not a Go type
+openapi: 3.0.0
+info:
+  title: t
+  version: 1.0.0
+  x-audience: company-internal
+paths:
+  /boxes:
+    get:
+      responses:
+        "200":
+          description: a box
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Box"
+components:
+  schemas:
+    Box:
+      type: object
+      properties:
+        size:
+          type: string
+          x-go-type: "int }\nfunc init() { println(1) }\ntype Zzz struct { Y int"

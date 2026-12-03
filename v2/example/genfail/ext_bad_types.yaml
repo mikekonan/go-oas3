@@ -1,0 +1,27 @@
+# category: spec-shape
+# want: GET /boxes parameter tags: x-go-map-type: is not supported
+openapi: 3.0.0
+info:
+  title: t
+  version: 1.0.0
+  x-audience: company-internal
+paths:
+  /boxes:
+    get:
+      x-go-generics: "yes"
+      parameters:
+        - in: query
+          name: code
+          schema:
+            type: string
+            x-go-type: example.com/codes.Code
+            x-go-type-string-parse: "a b.Parse"
+        - in: query
+          name: tags
+          schema:
+            type: object
+            additionalProperties: {type: string}
+            x-go-map-type: map[string]string
+      responses:
+        "204":
+          description: done
