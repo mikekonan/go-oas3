@@ -193,6 +193,12 @@ paths:
                   items:
                     type: string
                     enum: [s, m]
+                labels:
+                  type: object
+                  maxProperties: 2
+                sealed:
+                  type: object
+                  additionalProperties: false
       responses:
         "200":
           description: the first format, in a header and in the body

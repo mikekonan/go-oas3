@@ -26,6 +26,15 @@ func openMap(s *openapi3.Schema) bool {
 	return s.AdditionalProperties.Schema != nil || (s.AdditionalProperties.Has != nil && *s.AdditionalProperties.Has)
 }
 
+// anyObject: s is an object without properties, which takes any keys, or
+// none with additionalProperties false. Without -compat its Go type is a
+// map, so a string or a list does not pass for it; v1 made it an
+// interface{}, which took any JSON value.
+func (typ *Type) anyObject(s *openapi3.Schema) bool {
+	return !typ.config.Compat && isSchemaType(s.Type, "object") && len(s.Properties) == 0 && !openMap(s) &&
+		len(s.AllOf) == 0 && s.OneOf == nil && s.AnyOf == nil && s.Not == nil && len(s.Enum) == 0 && !typ.hasXGoType(s)
+}
+
 // closedMap: s allows no property but its own, as additionalProperties
 // false says.
 func closedMap(s *openapi3.Schema) bool {

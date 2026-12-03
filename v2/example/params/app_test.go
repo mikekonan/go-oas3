@@ -238,6 +238,10 @@ func TestEnums(t *testing.T) {
 		{"country", "?land=DEU&lands=AUT", `{}`, 200, [4]string{"paper", "-", "-", "-"}, `"paper"`},
 		{"country off enum", "?land=AUT", `{}`, 400, [4]string{"-", "-", "-", "-"}, ""},
 		{"not a country", "?lands=AUT&lands=ZZZ", `{}`, 400, [4]string{"-", "-", "-", "-"}, ""},
+		{"any object", "", `{"labels":{"a":1,"b":[]},"sealed":{}}`, 200, [4]string{"paper", "-", "-", "-"}, `"paper"`},
+		{"any object, a string", "", `{"labels":"a"}`, 400, [4]string{"-", "-", "-", "-"}, ""},
+		{"any object, too many keys", "", `{"labels":{"a":1,"b":2,"c":3}}`, 400, [4]string{"-", "-", "-", "-"}, ""},
+		{"sealed object with a key", "", `{"sealed":{"a":1}}`, 400, [4]string{"-", "-", "-", "-"}, ""},
 	}
 
 	for _, tc := range cases {

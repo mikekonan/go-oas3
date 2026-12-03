@@ -838,13 +838,19 @@ func (generator *Generator) countRules(field *jen.Statement, low uint64, high *u
 // the rules of its values. v1 did not check them, so -compat leaves them
 // out. Only a schema without
 // properties is a map in every place; a type from x-go-type keeps its own
-// rules.
+// rules. An object without properties and with additionalProperties false
+// is the empty map only.
 func (generator *Generator) mapRules(field *jen.Statement, v *openapi3.Schema, required bool) []jen.Code {
-	if !generator.typed() || !openMap(v) || len(v.Properties) > 0 || generator.typee.hasXGoType(v) {
+	if !generator.typed() || !openMap(v) && !generator.typee.anyObject(v) || len(v.Properties) > 0 || generator.typee.hasXGoType(v) {
 		return nil
 	}
 
-	rules := generator.countRules(field, v.MinProps, v.MaxProps, required)
+	most := v.MaxProps
+	if closedMap(v) {
+		most = new(uint64(0))
+	}
+
+	rules := generator.countRules(field, v.MinProps, most, required)
 	if each := generator.eachRule(v.AdditionalProperties.Schema); each != nil {
 		rules = append(rules, each)
 	}

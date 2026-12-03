@@ -368,6 +368,11 @@ func (typ *Type) fillValueType(into *jen.Statement, parentTypeName string, typeN
 			return
 		}
 
+		if typ.anyObject(schema) {
+			into.Map(jen.String()).Interface()
+			return
+		}
+
 		if len(schema.Properties) == 0 {
 			into.Interface()
 			return

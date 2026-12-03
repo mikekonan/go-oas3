@@ -582,7 +582,7 @@ func (generator *Generator) kindOf(ref *openapi3.SchemaRef) string {
 		return "any"
 	case len(s.AllOf) > 0:
 		return "object"
-	case isSchemaType(s.Type, "object") && openMap:
+	case isSchemaType(s.Type, "object") && (openMap || generator.typee.anyObject(s)):
 		return "map"
 	case isSchemaType(s.Type, "object") && len(s.Properties) > 0 && ref.Ref == "":
 		// An inline object has no Go type of its own: no flag fits it.

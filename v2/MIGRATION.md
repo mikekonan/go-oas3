@@ -830,6 +830,13 @@ unless the item says otherwise.
 - A map, an object with `additionalProperties` and no `properties`,
   checks `minProperties`, `maxProperties` and the rules of its values,
   such as a `maxLength`. v1 checked none of them.
+- An object without `properties` and without `additionalProperties`,
+  such as `{type: object}`, is a `map[string]interface{}`, as
+  `additionalProperties: true` is. v1 made it an `interface{}`, which took
+  a string, a number or a list as well, and did not check
+  `minProperties` and `maxProperties`. With `additionalProperties: false`
+  such an object is the empty map only. With `-compat` it stays an
+  `interface{}`.
 - An object with `properties` checks the keys of a JSON request.
   A key that names a property in another case, such as `TITLE` for
   `title`, fails as a bad request. v1 took it for the property, as

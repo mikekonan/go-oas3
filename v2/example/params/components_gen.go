@@ -829,7 +829,9 @@ type Title = string
 
 type PostFormatsRequestBody struct {
 	Currencies []PostFormatsRequestBodyCurrenciesItem `json:"currencies,omitzero" xml:"currencies,omitempty"`
+	Labels     map[string]interface{}                 `json:"labels,omitzero" xml:"labels,omitempty"`
 	Layout     PostFormatsRequestBodyLayoutEnum       `json:"layout,omitzero" xml:"layout,omitempty"`
+	Sealed     map[string]interface{}                 `json:"sealed,omitzero" xml:"sealed,omitempty"`
 	Sizes      []PostFormatsRequestBodySizesItem      `json:"sizes,omitzero" xml:"sizes,omitempty"`
 }
 
@@ -844,7 +846,7 @@ func (body *PostFormatsRequestBody) UnmarshalJSON(data []byte) error {
 		return err
 	}
 
-	if err := oas.Keys(data, 0, -1, false, "currencies", "layout", "sizes"); err != nil {
+	if err := oas.Keys(data, 0, -1, false, "currencies", "labels", "layout", "sealed", "sizes"); err != nil {
 		return err
 	}
 
@@ -855,7 +857,9 @@ func (body *PostFormatsRequestBody) UnmarshalJSON(data []byte) error {
 
 func (body PostFormatsRequestBody) Validate() error {
 	return validation.ValidateStruct(&body,
-		validation.Field(&body.Currencies, validation.Each(validation.In("USD", "EUR"))))
+		validation.Field(&body.Currencies, validation.Each(validation.In("USD", "EUR"))),
+		validation.Field(&body.Labels, validation.Length(0, 2)),
+		validation.Field(&body.Sealed, validation.Empty))
 }
 
 type PostFormats200ApplicationJson string
