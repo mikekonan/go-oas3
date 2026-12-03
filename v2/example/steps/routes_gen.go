@@ -10,6 +10,7 @@ import (
 	cast "github.com/spf13/cast"
 	"net/http"
 	"slices"
+	"strconv"
 )
 
 // Services are the implementations Mount serves.
@@ -372,7 +373,7 @@ type GetBooksIDRequest struct {
 }
 
 func (r *GetBooksIDRequest) parse(p *oas.Parser) {
-	p.Path("id", &r.Path.ID, oas.Lax(cast.ToInt), oas.Required)
+	p.Path("id", &r.Path.ID, strconv.Atoi)
 	p.Validate(oas.InPath, r.Path.Validate)
 }
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,9 +21,6 @@ type Generator struct {
 	normalizer *Normalizer
 	typee      *Type
 	config     *configurator.Config
-
-	// optimize code generator for regexp
-	useRegex map[string]string
 
 	// errVars dedupes runtime error messages of components_gen.go into
 	// package-level vars so each unique message allocates once, not per call.
@@ -235,7 +233,6 @@ func (generator *Generator) file(from jen.Code, importPath, packageName string) 
 // then.
 func (generator *Generator) Generate(swagger *openapi3.T) (*Result, error) {
 	generator.errs = nil
-	componentsAdditionalVars, parametersAdditionalVars := generator.additionalConstants(swagger)
 
 	// Generate the body first so errVar registrations are complete before
 	// errVarsBlock emits the var declarations.
@@ -243,11 +240,9 @@ func (generator *Generator) Generate(swagger *openapi3.T) (*Result, error) {
 	routesBody := generator.routes(swagger)
 
 	componentsCode := jen.Null().
-		Add(componentsAdditionalVars).
 		Add(generator.errVarsBlock()).
 		Add(componentsBody)
 	routerCode := jen.Null().
-		Add(parametersAdditionalVars...).Line().
 		Add(routesBody)
 
 	// `package X` follows the directory basename, not the import-path basename
@@ -362,192 +357,9 @@ func (generator *Generator) components(swagger *openapi3.T) jen.Code {
 		Add(jen.Line())
 }
 
-// variableForRegex declares the compiled regex of schema once per file. A
-// regex keeps one name everywhere; declared tells whether this file already
-// has it, so routes in another package than components get their own copy.
-func (generator *Generator) variableForRegex(name string, schema *openapi3.SchemaRef, declared map[string]bool) jen.Code {
-	for schema != nil && schema.Value != nil && isSchemaType(schema.Value.Type, "array") && schema.Value.Items != nil {
-		schema = schema.Value.Items
-	}
-
-	if schema == nil || schema.Value == nil {
-		return jen.Null()
-	}
-
-	hasGoRegexExtension := len(schema.Value.Extensions) > 0 && schema.Value.Extensions[goRegex] != nil
-
-	if !hasGoRegexExtension || !isSchemaType(schema.Value.Type, "string") {
-		return jen.Null()
-	}
-
-	regex := parseExtensionString(schema.Value.Extensions[goRegex])
-
-	if generator.useRegex == nil {
-		generator.useRegex = map[string]string{}
-	}
-
-	varName, ok := generator.useRegex[regex]
-	if !ok {
-		varName = generator.normalizer.decapitalize(name) + "Regex"
-		generator.useRegex[regex] = varName
-	}
-
-	if declared[regex] {
-		return jen.Empty()
-	}
-
-	declared[regex] = true
-
-	return jen.Var().
-		Id(varName).
-		Op("=").
-		Qual("regexp", "MustCompile").
-		Call(jen.Lit(regex)).
-		Line()
-}
-
 // sharedPackage reports whether components and routes are one Go package.
 func (generator *Generator) sharedPackage() bool {
 	return generator.config.ComponentsPath == generator.config.Path && generator.config.ComponentsPackage == generator.config.Package
-}
-
-func (generator *Generator) additionalConstants(swagger *openapi3.T) (jen.Code, []jen.Code) {
-	var constantsComponentsCode []jen.Code
-	componentsDeclared := map[string]bool{}
-	routesDeclared := componentsDeclared
-	if !generator.sharedPackage() {
-		routesDeclared = map[string]bool{}
-	}
-
-	// Sort schema names to ensure deterministic constants generation order
-	var schemaNames []string
-	for schemaName := range swagger.Components.Schemas {
-		schemaNames = append(schemaNames, schemaName)
-	}
-	slices.Sort(schemaNames)
-
-	for _, schemaName := range schemaNames {
-		schema := swagger.Components.Schemas[schemaName]
-
-		// Sort property names to ensure deterministic property constants generation order
-		var propNames []string
-		for propName := range schema.Value.Properties {
-			propNames = append(propNames, propName)
-		}
-		slices.Sort(propNames)
-
-		for _, propName := range propNames {
-			propSchema := schema.Value.Properties[propName]
-			name := generator.normalizer.normalize(title(propName))
-			constantsComponentsCode = append(constantsComponentsCode, generator.variableForRegex(name, propSchema, componentsDeclared))
-		}
-	}
-
-	var componentsPathsCode []jen.Code
-
-	// Sort paths to ensure deterministic path constants generation order
-	var pathNames []string
-	for pathName := range swagger.Paths.Map() {
-		pathNames = append(pathNames, pathName)
-	}
-	slices.Sort(pathNames)
-
-	for _, pathName := range pathNames {
-		pathItem := swagger.Paths.Value(pathName)
-
-		// Sort operations to ensure deterministic operation constants generation order
-		var operationMethods []string
-		for method := range pathItem.Operations() {
-			operationMethods = append(operationMethods, method)
-		}
-		slices.Sort(operationMethods)
-
-		for _, method := range operationMethods {
-			operation := pathItem.Operations()[method]
-			if operation.RequestBody == nil || len(operation.RequestBody.Value.Content) == 0 {
-				continue
-			}
-
-			// Check if any content has inline schema (no ref)
-			hasInlineSchema := false
-			for _, mediaType := range operation.RequestBody.Value.Content {
-				if mediaType.Schema.Ref == "" {
-					hasInlineSchema = true
-					break
-				}
-			}
-
-			if !hasInlineSchema {
-				continue
-			}
-
-			name := generator.normalizer.normalizeOperationName(pathName, method)
-			name = generator.normalizer.decapitalize(name)
-
-			// Sort content types to ensure deterministic content constants generation order
-			var contentTypes []string
-			for contentType := range operation.RequestBody.Value.Content {
-				contentTypes = append(contentTypes, contentType)
-			}
-			slices.Sort(contentTypes)
-
-			for _, contentType := range contentTypes {
-				meType := operation.RequestBody.Value.Content[contentType]
-
-				// Sort property names to ensure deterministic property constants generation order
-				var propNames []string
-				for propName := range meType.Schema.Value.Properties {
-					propNames = append(propNames, propName)
-				}
-				slices.Sort(propNames)
-
-				for _, propName := range propNames {
-					propSchema := meType.Schema.Value.Properties[propName]
-					name := generator.normalizer.normalize(title(propName))
-					componentsPathsCode = append(componentsPathsCode, generator.variableForRegex(name, propSchema, componentsDeclared))
-				}
-			}
-		}
-	}
-
-	componentsCode := jen.Null().
-		Add(constantsComponentsCode...).
-		Line().
-		Add(componentsPathsCode...).
-		Line()
-
-	var parametersCode []jen.Code
-
-	// Sort paths to ensure deterministic parameter constants generation order
-	var pathNames2 []string
-	for pathName := range swagger.Paths.Map() {
-		pathNames2 = append(pathNames2, pathName)
-	}
-	slices.Sort(pathNames2)
-
-	for _, pathName := range pathNames2 {
-		pathItem := swagger.Paths.Value(pathName)
-
-		// Sort operations to ensure deterministic operation parameter constants generation order
-		var operationMethods2 []string
-		for method := range pathItem.Operations() {
-			operationMethods2 = append(operationMethods2, method)
-		}
-		slices.Sort(operationMethods2)
-
-		for _, method := range operationMethods2 {
-			operation := pathItem.Operations()[method]
-			name := generator.normalizer.normalizeOperationName(pathName, method)
-			name = generator.normalizer.decapitalize(name)
-
-			for _, parameter := range operation.Parameters {
-				parametersCode = append(parametersCode,
-					generator.variableForRegex(generator.normalizer.normalize(title(parameter.Value.Name)), parameter.Value.Schema, routesDeclared))
-			}
-		}
-	}
-
-	return componentsCode, parametersCode
 }
 
 func (generator *Generator) enumFromSchema(name string, schema *openapi3.SchemaRef) jen.Code {
@@ -584,8 +396,27 @@ func (generator *Generator) enumFromSchema(name string, schema *openapi3.SchemaR
 	return jen.Null().Add(generator.normalizer.doubleLineAfterEachElement(result...)...)
 }
 
-func (generator *Generator) getXGoRegex(schema *openapi3.SchemaRef) string {
-	return getXGoRegexFromSchema(schema.Value)
+// regex is the check of a string by a regular expression: x-go-regex, or
+// the pattern of the schema without -compat, as v1 ignored pattern. An
+// expression that Go cannot compile stops generation.
+func (generator *Generator) regex(v *openapi3.Schema) jen.Code {
+	expr := getXGoRegexFromSchema(v)
+	if expr == "" && v != nil && !generator.config.Compat {
+		expr = v.Pattern
+	}
+
+	if expr == "" || generator.typee.getXGoSkipValidation(v) {
+		return nil
+	}
+
+	if _, err := regexp.Compile(expr); err != nil {
+		err = fmt.Errorf("regular expression %q: %w; give its RE2 form in x-go-regex or turn the check off with x-go-skip-validation", expr, err)
+		if !slices.ContainsFunc(generator.errs, func(e error) bool { return e.Error() == err.Error() }) {
+			generator.errs = append(generator.errs, err)
+		}
+	}
+
+	return jen.Qual(oasPkg, "Regexp").Call(jen.Lit(expr))
 }
 
 // getXGoRegexFromSchema reads the x-go-regex extension directly off a Schema
@@ -634,9 +465,9 @@ func (generator *Generator) fieldValidationRuleFromSchema(receiverName string, p
 	}
 
 	if isSchemaType(v.Type, "string") {
-		regex := getXGoRegexFromSchema(v)
+		regex := generator.regex(v)
 		hasLengthRule := v.MaxLength != nil || v.MinLength > 0
-		if hasLengthRule || regex != "" {
+		if hasLengthRule || regex != nil {
 			var maxLength uint64
 			if v.MaxLength != nil {
 				maxLength = *v.MaxLength
@@ -655,12 +486,8 @@ func (generator *Generator) fieldValidationRuleFromSchema(receiverName string, p
 			if hasLengthRule {
 				params = append(params, jen.Qual("github.com/go-ozzo/ozzo-validation/v4", "RuneLength").Call(jen.Lit(int(v.MinLength)), jen.Lit(int(maxLength))))
 			}
-			if regex != "" {
-				// Regex belongs in Validate(), not UnmarshalJSON: schema
-				// validation is a separate concern from JSON parsing. The
-				// useRegex map registered the compiled regexp at codegen time,
-				// so we just look up the variable and pass it to validation.Match.
-				params = append(params, jen.Qual("github.com/go-ozzo/ozzo-validation/v4", "Match").Call(jen.Id(generator.useRegex[regex])))
+			if regex != nil {
+				params = append(params, jen.Qual("github.com/go-ozzo/ozzo-validation/v4", "Match").Call(regex))
 			}
 			fieldRule = jen.Qual("github.com/go-ozzo/ozzo-validation/v4", "Field").Call(params...)
 		}
@@ -779,8 +606,8 @@ func (generator *Generator) itemRules(v *openapi3.Schema) []jen.Code {
 			rules = append(rules, jen.Qual(ozzo, "RuneLength").Call(jen.Lit(int(v.MinLength)), jen.Lit(int(maxLength))))
 		}
 
-		if re := generator.useRegex[getXGoRegexFromSchema(v)]; re != "" {
-			rules = append(rules, jen.Qual(ozzo, "Match").Call(jen.Id(re)))
+		if re := generator.regex(v); re != nil {
+			rules = append(rules, jen.Qual(ozzo, "Match").Call(re))
 		}
 	case isSchemaType(v.Type, "integer") || isSchemaType(v.Type, "number"):
 		bound := func(name string, limit float64, exclusive bool) jen.Code {

@@ -286,6 +286,7 @@ components:
     Title:
       type: string
       minLength: 2
+      pattern: '^[A-Z]'
     Book:
       type: object
       required: [copies]

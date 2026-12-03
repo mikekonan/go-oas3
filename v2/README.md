@@ -238,7 +238,7 @@ field, and a missing piece is a compile error or a `Mount` error.
 | `x-go-pointer` | property, parameter | a pointer field |
 | `x-go-omitempty` | property | `omitempty` in the JSON tag |
 | `x-go-string-trimmable` | string property | trim spaces before the checks |
-| `x-go-regex` | string schema, parameter | check the value with a regular expression |
+| `x-go-regex` | string schema, parameter | check the value with this regular expression instead of `pattern`; give it when `pattern` uses syntax that Go does not support |
 | `x-go-skip-validation` | schema, property | no checks for this value |
 | `x-go-skip-security-check` | operation | guards run, but a failure only goes to the observer |
 | `x-go-map-type` | object with `additionalProperties` | the Go map type, such as `map[uuid.UUID]string` |

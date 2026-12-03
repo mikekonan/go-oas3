@@ -11,11 +11,8 @@ import (
 	cast "github.com/spf13/cast"
 	"log/slog"
 	"net/http"
-	"regexp"
 	"strconv"
 )
-
-var xTagsRegex = regexp.MustCompile("^[a-z]+$")
 
 // Services are the implementations Mount serves.
 type Services struct {
@@ -293,7 +290,7 @@ func (header GetBooksRequestHeader) GetXTags() []string {
 
 func (header GetBooksRequestHeader) Validate() error {
 	return validation.ValidateStruct(&header,
-		validation.Field(&header.XTags, validation.Each(validation.Match(xTagsRegex))))
+		validation.Field(&header.XTags, validation.Each(validation.Match(oas.Regexp("^[a-z]+$")))))
 }
 
 type GetBooksRequestQuery struct {
@@ -363,7 +360,7 @@ func (r *GetBooksRequest) parse(p *oas.Parser) {
 	p.Query("since", &r.Query.Since, oas.Str)
 	p.Ptr(oas.InQuery, "note", &r.Query.Note, oas.Str, oas.Optional)
 	p.Query("kind", &r.Query.Kind, oas.Enum, oas.Optional)
-	p.Query("page", &r.Query.Page, oas.Lax(cast.ToInt), oas.Required)
+	p.Query("page", &r.Query.Page, strconv.Atoi)
 	p.Validate(oas.InQuery, r.Query.Validate)
 }
 
@@ -424,7 +421,7 @@ type GetBooksIDRequest struct {
 }
 
 func (r *GetBooksIDRequest) parse(p *oas.Parser) {
-	p.Path("id", &r.Path.ID, oas.Lax(cast.ToInt), oas.Required)
+	p.Path("id", &r.Path.ID, strconv.Atoi)
 	p.Validate(oas.InPath, r.Path.Validate)
 }
 

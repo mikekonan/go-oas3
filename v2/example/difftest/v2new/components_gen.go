@@ -9,12 +9,9 @@ import (
 	validation "github.com/go-ozzo/ozzo-validation/v4"
 	uuid "github.com/google/uuid"
 	oas "github.com/mikekonan/go-oas3/v2/oas"
-	"regexp"
 	"strings"
 	"time"
 )
-
-var codeRegex = regexp.MustCompile("^[A-Z]{3}$")
 
 var (
 	errIDIsRequired         = errors.New("id is required")
@@ -80,7 +77,7 @@ func (body *NewItem) UnmarshalJSON(data []byte) error {
 
 func (body NewItem) Validate() error {
 	return validation.ValidateStruct(&body,
-		validation.Field(&body.Code, validation.Skip.When(body.Code == ""), validation.Match(codeRegex)),
+		validation.Field(&body.Code, validation.Skip.When(body.Code == ""), validation.Match(oas.Regexp("^[A-Z]{3}$"))),
 		validation.Field(&body.Count, validation.Min(1)),
 		validation.Field(&body.Price, validation.Min(0.0).Exclusive()),
 		validation.Field(&body.Tags, validation.Length(0, 3), validation.Each(validation.Required, validation.RuneLength(2, 0))),

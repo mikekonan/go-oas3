@@ -51,7 +51,7 @@ func (body Book) Validate() error {
 	return validation.ValidateStruct(&body,
 		validation.Field(&body.Pages, validation.Each(validation.Required, validation.Min(1))),
 		validation.Field(&body.Shelves, validation.Each(validation.Each(validation.Required, validation.RuneLength(1, 0)))),
-		validation.Field(&body.Title, validation.Skip.When(body.Title == ""), validation.RuneLength(2, 0)),
+		validation.Field(&body.Title, validation.Skip.When(body.Title == ""), validation.RuneLength(2, 0), validation.Match(oas.Regexp("^[A-Z]"))),
 		validation.Field(&body.Copies, validation.Required, validation.Min(1)))
 }
 

@@ -10,12 +10,9 @@ import (
 	oas "github.com/mikekonan/go-oas3/v2/oas"
 	cast "github.com/spf13/cast"
 	"net/http"
-	"regexp"
 	"strconv"
 	"time"
 )
-
-var iDRegex = regexp.MustCompile("^[a-z0-9-]+$")
 
 // Services are the implementations Mount serves.
 type Services struct {
@@ -520,7 +517,7 @@ func (path GetItemsIdRevRequestPath) GetRev() int {
 
 func (path GetItemsIdRevRequestPath) Validate() error {
 	return validation.ValidateStruct(&path,
-		validation.Field(&path.ID, validation.Required, validation.RuneLength(3, 0), validation.Match(iDRegex)))
+		validation.Field(&path.ID, validation.Required, validation.RuneLength(3, 0), validation.Match(oas.Regexp("^[a-z0-9-]+$"))))
 }
 
 type GetItemsIdRevRequestQuery struct {
@@ -571,12 +568,12 @@ type GetItemsIdRevRequest struct {
 
 func (r *GetItemsIdRevRequest) parse(p *oas.Parser) {
 	p.Header("x-trace", &r.Header.XTrace, oas.Str, oas.Required)
-	p.Header("x-count", &r.Header.XCount, oas.Lax(cast.ToInt))
+	p.Header("x-count", &r.Header.XCount, strconv.Atoi, oas.Optional)
 	p.Validate(oas.InHeader, r.Header.Validate)
-	p.Path("id", &r.Path.ID, oas.Str, oas.Required, oas.Match(iDRegex))
-	p.Path("rev", &r.Path.Rev, oas.Lax(cast.ToInt), oas.Required)
+	p.Path("id", &r.Path.ID, oas.Str, oas.Required, oas.Match(oas.Regexp("^[a-z0-9-]+$")))
+	p.Path("rev", &r.Path.Rev, strconv.Atoi)
 	p.Validate(oas.InPath, r.Path.Validate)
-	p.Query("limit", &r.Query.Limit, oas.Lax(cast.ToInt), oas.Required)
+	p.Query("limit", &r.Query.Limit, strconv.Atoi)
 	p.Query("name", &r.Query.Name, oas.Str)
 	p.Query("kind", &r.Query.Kind, oas.Enum)
 	p.Query("since", &r.Query.Since, func(raw string) (time.Time, error) {
@@ -692,6 +689,6 @@ type GetShelvesIDRequest struct {
 }
 
 func (r *GetShelvesIDRequest) parse(p *oas.Parser) {
-	p.Path("id", &r.Path.ID, oas.Lax(cast.ToInt), oas.Required)
+	p.Path("id", &r.Path.ID, strconv.Atoi)
 	p.Validate(oas.InPath, r.Path.Validate)
 }

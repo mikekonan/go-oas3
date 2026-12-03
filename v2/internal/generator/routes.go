@@ -843,8 +843,8 @@ func (generator *Generator) parseParam(p *openapi3.Parameter) jen.Code {
 	}
 
 	if isSchemaType(schema.Type, "string") && len(schema.Enum) == 0 && !generator.typee.isCustomType(schema) {
-		if re := generator.useRegex[generator.getXGoRegex(p.Schema)]; re != "" {
-			checks = append(checks, jen.Qual(oasPkg, "Match").Call(jen.Id(re)))
+		if re := generator.regex(schema); re != nil {
+			checks = append(checks, jen.Qual(oasPkg, "Match").Call(re))
 		}
 	}
 
@@ -890,7 +890,10 @@ func (generator *Generator) valueConv(name string, ref *openapi3.SchemaRef) (jen
 	switch {
 	case len(schema.Enum) > 0:
 		return jen.Qual(oasPkg, "Enum"), true
+	case isSchemaType(schema.Type, "integer") && generator.typed():
+		return jen.Qual("strconv", "Atoi"), true
 	case isSchemaType(schema.Type, "integer"):
+		// v1 read a value that is not a number as 0.
 		return jen.Qual(oasPkg, "Lax").Call(jen.Qual(castPkg, "ToInt")), false
 	case isSchemaType(schema.Type, "number"):
 		return jen.Qual(oasPkg, "Float"), true

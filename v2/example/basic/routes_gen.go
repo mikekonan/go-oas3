@@ -9,12 +9,9 @@ import (
 	oas "github.com/mikekonan/go-oas3/v2/oas"
 	cast "github.com/spf13/cast"
 	"net/http"
-	"regexp"
 	"strconv"
 	"time"
 )
-
-var xFingerprintRegex = regexp.MustCompile("[0-9a-fA-F]+")
 
 // Services are the implementations Mount serves.
 type Services struct {
@@ -394,7 +391,7 @@ func (header PostTransactionRequestHeader) GetXSignature() string {
 
 func (header PostTransactionRequestHeader) Validate() error {
 	return validation.ValidateStruct(&header,
-		validation.Field(&header.XFingerprint, validation.Required, validation.RuneLength(32, 32), validation.Match(xFingerprintRegex)),
+		validation.Field(&header.XFingerprint, validation.Required, validation.RuneLength(32, 32), validation.Match(oas.Regexp("[0-9a-fA-F]+"))),
 		validation.Field(&header.XSignature, validation.Skip.When(header.XSignature == ""), validation.RuneLength(0, 5)))
 }
 
@@ -406,7 +403,7 @@ type PostTransactionRequest struct {
 
 func (r *PostTransactionRequest) parse(p *oas.Parser) {
 	p.Header("x-signature", &r.Header.XSignature, oas.Str)
-	p.Header("x-fingerprint", &r.Header.XFingerprint, oas.Str, oas.Required, oas.Match(xFingerprintRegex))
+	p.Header("x-fingerprint", &r.Header.XFingerprint, oas.Str, oas.Required, oas.Match(oas.Regexp("[0-9a-fA-F]+")))
 	p.Validate(oas.InHeader, r.Header.Validate)
 	p.Body(&r.Body, oas.JSON)
 	p.Validate(oas.InBody, r.Body.Validate)
@@ -437,7 +434,7 @@ func (header PutTransactionRequestHeader) GetXSignature() string {
 
 func (header PutTransactionRequestHeader) Validate() error {
 	return validation.ValidateStruct(&header,
-		validation.Field(&header.XFingerprint, validation.Required, validation.RuneLength(32, 32), validation.Match(xFingerprintRegex)),
+		validation.Field(&header.XFingerprint, validation.Required, validation.RuneLength(32, 32), validation.Match(oas.Regexp("[0-9a-fA-F]+"))),
 		validation.Field(&header.XSignature, validation.Skip.When(header.XSignature == ""), validation.RuneLength(0, 5)))
 }
 
@@ -449,7 +446,7 @@ type PutTransactionRequest struct {
 
 func (r *PutTransactionRequest) parse(p *oas.Parser) {
 	p.Header("x-signature", &r.Header.XSignature, oas.Str)
-	p.Header("x-fingerprint", &r.Header.XFingerprint, oas.Str, oas.Required, oas.Match(xFingerprintRegex))
+	p.Header("x-fingerprint", &r.Header.XFingerprint, oas.Str, oas.Required, oas.Match(oas.Regexp("[0-9a-fA-F]+")))
 	p.Validate(oas.InHeader, r.Header.Validate)
 	p.Body(&r.Body, oas.JSON)
 }
@@ -478,7 +475,7 @@ func (header DeleteTransactionsUUIDRequestHeader) GetXSignature() string {
 
 func (header DeleteTransactionsUUIDRequestHeader) Validate() error {
 	return validation.ValidateStruct(&header,
-		validation.Field(&header.XFingerprint, validation.Required, validation.RuneLength(32, 32), validation.Match(xFingerprintRegex)),
+		validation.Field(&header.XFingerprint, validation.Required, validation.RuneLength(32, 32), validation.Match(oas.Regexp("[0-9a-fA-F]+"))),
 		validation.Field(&header.XSignature, validation.Skip.When(header.XSignature == ""), validation.RuneLength(0, 5)))
 }
 
@@ -497,7 +494,7 @@ func (path DeleteTransactionsUUIDRequestPath) GetUUID() string {
 
 func (path DeleteTransactionsUUIDRequestPath) Validate() error {
 	return validation.ValidateStruct(&path,
-		validation.Field(&path.RegexParam, validation.Required, validation.RuneLength(5, 0), validation.Match(regexParamRegex)))
+		validation.Field(&path.RegexParam, validation.Required, validation.RuneLength(5, 0), validation.Match(oas.Regexp("^[.?\\d]+$"))))
 }
 
 type DeleteTransactionsUUIDRequestQuery struct {
@@ -525,10 +522,10 @@ type DeleteTransactionsUUIDRequest struct {
 
 func (r *DeleteTransactionsUUIDRequest) parse(p *oas.Parser) {
 	p.Header("x-signature", &r.Header.XSignature, oas.Str)
-	p.Header("x-fingerprint", &r.Header.XFingerprint, oas.Str, oas.Required, oas.Match(xFingerprintRegex))
+	p.Header("x-fingerprint", &r.Header.XFingerprint, oas.Str, oas.Required, oas.Match(oas.Regexp("[0-9a-fA-F]+")))
 	p.Validate(oas.InHeader, r.Header.Validate)
 	p.Path("uuid", &r.Path.UUID, oas.Str, oas.Required)
-	p.Path("regexParam", &r.Path.RegexParam, oas.Str, oas.Required, oas.Match(regexParamRegex))
+	p.Path("regexParam", &r.Path.RegexParam, oas.Str, oas.Required, oas.Match(oas.Regexp("^[.?\\d]+$")))
 	p.Validate(oas.InPath, r.Path.Validate)
 	p.Query("timeParam", &r.Query.TimeParam, func(raw string) (time.Time, error) {
 		return cast.ToTimeE(raw)

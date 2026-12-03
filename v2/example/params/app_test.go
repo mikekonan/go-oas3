@@ -88,6 +88,9 @@ func TestParams(t *testing.T) {
 		{"tags item off regex", base, []string{"a,B"}, 400, `x-tags: (1: must be in a valid format`},
 		{"flag not a boolean", base + "&flag=yes", nil, 400, `strconv.ParseBool`},
 		{"ratio below minimum", base + "&ratio=0.25", nil, 400, `Ratio: must be no less than 0.5`},
+		{"ratio NaN", base + "&ratio=NaN", nil, 400, `not a finite number`},
+		{"page not a number", "names=ab&page=abc", nil, 400, `strconv.Atoi`},
+		{"page not whole", "names=ab&page=1.5", nil, 400, `strconv.Atoi`},
 		{"kind off enum", base + "&kind=video", nil, 400, `invalid Kind enum value`},
 		{"page zero", "names=ab&page=0", nil, 400, `Page: cannot be blank`},
 	}
@@ -127,6 +130,7 @@ func TestBody(t *testing.T) {
 		{"page item zero", "application/json", `{"copies":1,"pages":[1,0]}`, `"op":"json error"`},
 		{"nested item empty", "application/json", `{"copies":1,"shelves":[["a"],[""]]}`, `"op":"json error"`},
 		{"title short", "application/json", `{"copies":1,"title":"G"}`, `"op":"json error"`},
+		{"title against pattern", "application/json", `{"copies":1,"title":"go"}`, `"op":"json error"`},
 		{"title omitted", "application/json", `{"copies":1}`, `"op":"json","page":1,"ratio":0,"since":"","tags":null}`},
 	}
 

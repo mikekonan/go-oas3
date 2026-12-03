@@ -7,12 +7,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // Conv turns the raw text of a parameter into its Go value.
@@ -58,7 +60,10 @@ type Parser struct {
 	failed bool
 }
 
-var errSkip = errors.New("skip")
+var (
+	errSkip = errors.New("skip")
+	regexps sync.Map
+)
 
 // Str is the converter of a string parameter.
 func Str[S ~string](raw string) (S, error) {
@@ -128,9 +133,27 @@ func Lax[T any](f func(v any) T) Conv[T] {
 	}
 }
 
-// Float is the converter of a number parameter.
+// Float is the converter of a number parameter. NaN and infinity are not
+// numbers of JSON, and NaN passes every bound.
 func Float(raw string) (float64, error) {
-	return strconv.ParseFloat(raw, 64)
+	f, err := strconv.ParseFloat(raw, 64)
+	if err == nil && (math.IsNaN(f) || math.IsInf(f, 0)) {
+		err = fmt.Errorf("%q is not a finite number", raw)
+	}
+
+	return f, err
+}
+
+// Regexp is the compiled regular expression of the spec. The generator
+// checked that expr compiles; each one is compiled once per process.
+func Regexp(expr string) *regexp.Regexp {
+	if re, ok := regexps.Load(expr); ok {
+		return re.(*regexp.Regexp)
+	}
+
+	re, _ := regexps.LoadOrStore(expr, regexp.MustCompile(expr))
+
+	return re.(*regexp.Regexp)
 }
 
 // Required fails on an empty parameter.

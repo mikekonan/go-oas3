@@ -12,12 +12,9 @@ import (
 	currency "github.com/mikekonan/go-types/v2/currency"
 	email "github.com/mikekonan/go-types/v2/email"
 	url "github.com/mikekonan/go-types/v2/url"
-	"regexp"
 	"strings"
 	"time"
 )
-
-var regexParamRegex = regexp.MustCompile("^[.?\\d]+$")
 
 var (
 	errDescriptionIsRequired                     = errors.New("Description is required")
@@ -70,7 +67,7 @@ func (body CreateTransactionRequest) Validate() error {
 		validation.Field(&body.AmountCents, validation.Max(100)),
 		validation.Field(&body.Country, validation.Skip.When(body.Country == ""), validation.RuneLength(2, 2)),
 		validation.Field(&body.Currency, validation.Skip.When(body.Currency == ""), validation.RuneLength(3, 3)),
-		validation.Field(&body.RegexParam, validation.Skip.When(body.RegexParam == ""), validation.Match(regexParamRegex)),
+		validation.Field(&body.RegexParam, validation.Skip.When(body.RegexParam == ""), validation.Match(oas.Regexp("^[.?\\d]+$"))),
 		validation.Field(&body.Title, validation.Skip.When(body.Title == ""), validation.RuneLength(8, 50)),
 		validation.Field(&body.Description, validation.Required, validation.RuneLength(8, 100)))
 }

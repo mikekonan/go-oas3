@@ -177,7 +177,10 @@ var changedByDefault = map[string]string{
 	"skip-good":            skipRuns,
 	"skip-bad":             skipRuns,
 	"limit-zero":           "A required number fails at `0` when its bounds do not allow zero",
-	"limit-not-int":        "parameter that is not a number is read as `0`, as in v1, so it fails too",
+	"limit-not-int":        "An integer parameter must be a whole number",
+	"rev-not-int":          "An integer parameter must be a whole number",
+	"count-bad":            "An integer parameter must be a whole number",
+	"shelf-not-int":        "An integer parameter must be a whole number",
 	"tag-short":            "Every item of a list is checked against the item schema",
 	"shelf-418":            "The free response `<Op>Custom` of x-go-generics",
 }

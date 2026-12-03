@@ -468,14 +468,20 @@ These change what the server accepts. `-compat` turns them off.
   `EventUndeclared`. With `-compat` the response goes out as in v1; the
   observer still gets `EventUndeclared`, the v1 hooks do not.
 
+- `pattern` is checked, as `x-go-regex` is. v1 ignored it. When both are
+  set, `x-go-regex` wins. A regular expression that Go cannot compile stops
+  generation, also with `-compat`; v1 compiled it at start and panicked.
 - Every item of a list is checked against the item schema: length, bounds,
-  `x-go-regex`, nested lists. An empty item fails when the item bounds do not
+  `pattern`, nested lists. An empty item fails when the item bounds do not
   allow it, for example `0` with `minimum: 1`.
 - A required number fails at `0` when its bounds do not allow zero. v1 let it
-  through, because the validator treats zero as "not set". An integer
-  parameter that is not a number is read as `0`, as in v1, so it fails too.
-  An optional number without `x-go-pointer` still passes at `0`: zero and
-  "not set" look the same.
+  through, because the validator treats zero as "not set". An optional
+  number without `x-go-pointer` still passes at `0`: zero and "not set" look
+  the same.
+- An integer parameter must be a whole number. v1 read `abc` as `0` and
+  `1.5` as `1`, so the handler got a value the client did not send; v2
+  answers 400. A number parameter does not accept `NaN` or infinity, also
+  with `-compat`: `NaN` passes every bound.
 
 ## Removed names
 
