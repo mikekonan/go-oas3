@@ -402,8 +402,9 @@ x-log:                        # the whole spec
   the log line has itself (`time`, `level`, `msg`, `source`, `op`, `status`,
   `duration`, `class`, `err`), or `value` or `hash` would give away a
   secret: a `format: password` or `writeOnly` field, also behind `allOf`,
-  `oneOf` or `anyOf`, or the credential of a security scheme, also inside
-  the `Cookie` header. `hash` has no key, so anyone who hashes common
+  `oneOf` or `anyOf`, the credential of a security scheme, also inside
+  the `Cookie` header, or the `Authorization`, `Proxy-Authorization` or
+  `Cookie` header, which carry credentials whatever the schemes. `hash` has no key, so anyone who hashes common
   values finds a password or a short code; a transform can use a keyed
   hash instead. Two response bodies may use one key: a response has one body.
 - A parameter schema that is an `allOf` of one `$ref` and words becomes the

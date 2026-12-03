@@ -428,8 +428,8 @@ func (generator *Generator) nodes(swagger *openapi3.T, o operation, v variant) [
 		generator.typee.fillGoType(typ, "", generator.paramTypeName(o.name, p), p.Schema, false, false)
 		n := generator.leaf(p.In+"."+p.Name, keyName(field), p.Schema, typ, p.Required,
 			"in", "r", []hop{{name: title(p.In)}, {name: field, ptr: generator.typee.getXGoPointer(p.Schema.Value)}})
-		if credentials[p.In+" "+strings.ToLower(p.Name)] {
-			n.secret = "the credential of a security scheme"
+		if why := credentials[p.In+" "+strings.ToLower(p.Name)]; why != "" {
+			n.secret = why
 		}
 
 		n.marks = fieldSinks(p.Schema.Value.Extensions, p.Extensions)
@@ -676,24 +676,30 @@ func fieldSinks(schema map[string]any, param map[string]any) sinks {
 	return s
 }
 
-// credentialParams are the parameters that carry the credential of a
-// security scheme, by location and lower-case name.
-func credentialParams(swagger *openapi3.T) map[string]bool {
-	out := map[string]bool{}
-	if swagger.Components == nil {
-		return out
+// credentialParams are the parameters that carry a credential, by location
+// and lower-case name, with the reason: those of the security schemes,
+// and the headers that HTTP gives to credentials, whatever the schemes.
+func credentialParams(swagger *openapi3.T) map[string]string {
+	const scheme = "the credential of a security scheme"
+	out := map[string]string{}
+	if swagger.Components != nil {
+		for _, ref := range swagger.Components.SecuritySchemes {
+			s := ref.Value
+			switch {
+			case s.Type == "apiKey" && s.In == "cookie":
+				// The Cookie header carries the cookie with the rest.
+				out["cookie "+strings.ToLower(s.Name)], out["header cookie"] = scheme, scheme
+			case s.Type == "apiKey":
+				out[s.In+" "+strings.ToLower(s.Name)] = scheme
+			default:
+				out["header authorization"] = scheme
+			}
+		}
 	}
 
-	for _, ref := range swagger.Components.SecuritySchemes {
-		s := ref.Value
-		switch {
-		case s.Type == "apiKey" && s.In == "cookie":
-			// The Cookie header carries the cookie with the rest.
-			out["cookie "+strings.ToLower(s.Name)], out["header cookie"] = true, true
-		case s.Type == "apiKey":
-			out[s.In+" "+strings.ToLower(s.Name)] = true
-		default:
-			out["header authorization"] = true
+	for _, h := range []string{"authorization", "proxy-authorization", "cookie"} {
+		if out["header "+h] == "" {
+			out["header "+h] = "a header that carries credentials"
 		}
 	}
 
