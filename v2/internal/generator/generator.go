@@ -969,7 +969,7 @@ func (generator *Generator) componentFromSchema(name string, parentSchema *opena
 	var fieldValidationRules, shadows, required, jsonRequired, trims []jen.Code
 	var defaults decodeDefaults
 	var writeOnly []string
-	var empty []zeroField
+	var empty, fill []zeroField
 	fields := generator.typeProperties(name, parentSchema.Value)
 	if x := parentSchema.Value.XML; generator.typee.xml && x != nil && x.Name != "" {
 		// The root element of the type, and the check of its name. The
@@ -1011,8 +1011,11 @@ func (generator *Generator) componentFromSchema(name string, parentSchema *opena
 				trims = append(trims, jen.Qual(oasPkg, "Trim").Call(at))
 			}
 
-			if generator.typed() && view(schema.Value).WriteOnly {
+			switch {
+			case generator.typed() && view(schema.Value).WriteOnly:
 				writeOnly = append(writeOnly, field)
+			case isRequired && generator.fillsNil(schema.Value):
+				fill = append(fill, zeroField{field: field, typ: generator.propertyValueType(name, property, schema)})
 			}
 
 			if omit := generator.typee.xmlOmit(schema, !isRequired); omit != "" {
@@ -1079,12 +1082,12 @@ func (generator *Generator) componentFromSchema(name string, parentSchema *opena
 		code.Add(generator.unmarshalFunc(name, shadows, defaults, required, trims, true)).Line().Line()
 	}
 
-	if len(writeOnly) > 0 {
-		code.Add(marshalFunc(name, writeOnly, nil, nil)).Line().Line()
+	if len(writeOnly)+len(fill) > 0 {
+		code.Add(marshalFunc(name, writeOnly, fill, nil, nil)).Line().Line()
 	}
 
 	if generator.typee.xml && len(writeOnly)+len(empty) > 0 {
-		code.Add(marshalFunc(name, writeOnly, empty, cmp.Or(parentSchema.Value.XML, &openapi3.XML{}))).Line().Line()
+		code.Add(marshalFunc(name, writeOnly, nil, empty, cmp.Or(parentSchema.Value.XML, &openapi3.XML{}))).Line().Line()
 	}
 
 	return code.Add(generator.validationFuncFromRules("body", name, fieldValidationRules, parentSchema.Value))
@@ -1127,12 +1130,13 @@ type zeroField struct {
 }
 
 // marshalFunc is the MarshalJSON, or with the xml of the schema the
-// MarshalXML, of a schema type with writeOnly properties. The generated
-// code writes responses only, and a response does not send a writeOnly
-// property, so they go out as their zero, which their tags leave off. In
+// MarshalXML, of a schema type with writeOnly properties, or with required
+// fields to fill. The generated code writes responses only, and a response
+// does not send a writeOnly property, so they go out as their zero, which
+// their tags leave off. A nil field of fill goes out empty, not as null. In
 // XML, a zero field of empty is not written: a pointer that stays nil
 // shadows it.
-func marshalFunc(name string, writeOnly []string, empty []zeroField, xml *openapi3.XML) jen.Code {
+func marshalFunc(name string, writeOnly []string, fill []zeroField, empty []zeroField, xml *openapi3.XML) jen.Code {
 	plain := plainName(name)
 	body := []jen.Code{jen.Type().Id(plain).Id(name)}
 	if len(writeOnly) > 0 {
@@ -1141,6 +1145,11 @@ func marshalFunc(name string, writeOnly []string, empty []zeroField, xml *openap
 
 	for _, field := range writeOnly {
 		body = append(body, jen.Id("body").Dot(field).Op("=").Id("zero").Dot(field))
+	}
+
+	for _, f := range fill {
+		at := jen.Id("body").Dot(f.field)
+		body = append(body, jen.If(at.Clone().Op("==").Nil()).Block(at.Clone().Op("=").Add(f.typ).Values()), jen.Line())
 	}
 
 	value := jen.Id(plain).Call(jen.Id("body"))
@@ -1177,6 +1186,22 @@ func marshalFunc(name string, writeOnly []string, empty []zeroField, xml *openap
 
 	return jen.Func().Params(jen.Id("body").Id(name)).Id("MarshalJSON").Params().Params(jen.Index().Byte(), jen.Error()).
 		Block(append(body, jen.Line().Return(jen.Qual("encoding/json", "Marshal").Call(value)))...)
+}
+
+// fillsNil: a required list, map or bytes property that is not nullable
+// goes out as [], {} or "" when its field is nil, as null is not a value of
+// it. v1 sent null.
+func (generator *Generator) fillsNil(s *openapi3.Schema) bool {
+	switch {
+	case !generator.typed() || s.Nullable || generator.typee.getXGoPointer(s) || generator.typee.hasXGoType(s):
+		return false
+	case isSchemaType(s.Type, "array"):
+		return true
+	case isSchemaType(s.Type, "object"):
+		return len(s.Properties) == 0 && (openMap(s) || generator.typee.anyObject(s))
+	default:
+		return isSchemaType(s.Type, "string") && s.Format == "byte"
+	}
 }
 
 // unmarshalFunc is the UnmarshalJSON, or with xml the UnmarshalXML, of a

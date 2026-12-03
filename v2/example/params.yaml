@@ -604,6 +604,31 @@ components:
           type: string
           nullable: true
           enum: [left, right]
+    Rack:
+      description: a required list, map or bytes that is not nullable goes out empty, not as null
+      type: object
+      required: [tags, sizes, blob, notes]
+      properties:
+        tags:
+          type: array
+          items:
+            type: string
+        sizes:
+          type: object
+          additionalProperties:
+            type: integer
+        blob:
+          type: string
+          format: byte
+        notes:
+          type: array
+          nullable: true
+          items:
+            type: string
+        extra:
+          type: array
+          items:
+            type: string
     Card:
       description: a readOnly property is required in responses only
       type: object

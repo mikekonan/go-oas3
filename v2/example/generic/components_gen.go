@@ -183,6 +183,15 @@ func (body *GetWidgetsListResponse) UnmarshalXML(d *xml.Decoder, start xml.Start
 	return nil
 }
 
+func (body GetWidgetsListResponse) MarshalJSON() ([]byte, error) {
+	type plain GetWidgetsListResponse
+	if body.Items == nil {
+		body.Items = []Widget{}
+	}
+
+	return json.Marshal(plain(body))
+}
+
 func (body GetWidgetsListResponse) Validate() error {
 	return validation.ValidateStruct(&body,
 		validation.Field(&body.Items))

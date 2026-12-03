@@ -111,6 +111,21 @@ func TestSlotNull(t *testing.T) {
 	}
 }
 
+// TestRackEmpty: a nil required list, map or bytes goes out empty, as
+// null is not a value of it. A nullable one keeps null, an optional one
+// stays out.
+func TestRackEmpty(t *testing.T) {
+	out, err := json.Marshal(Rack{})
+	if err != nil || string(out) != `{"blob":"","notes":null,"sizes":{},"tags":[]}` {
+		t.Errorf("got %s, %v", out, err)
+	}
+
+	out, err = json.Marshal(Rack{Tags: []string{"a"}})
+	if err != nil || !strings.Contains(string(out), `"tags":["a"]`) {
+		t.Errorf("got %s, %v", out, err)
+	}
+}
+
 // TestPackAllOf: an allOf of a $ref and an object in place has the
 // properties and the rules of both parts, and the served spec keeps the
 // allOf.

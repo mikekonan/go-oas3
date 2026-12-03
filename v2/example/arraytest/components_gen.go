@@ -51,6 +51,19 @@ func (body *ArrayTestRequest) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+func (body ArrayTestRequest) MarshalJSON() ([]byte, error) {
+	type plain ArrayTestRequest
+	if body.RequiredIntArray == nil {
+		body.RequiredIntArray = []int{}
+	}
+
+	if body.RequiredStringArray == nil {
+		body.RequiredStringArray = []string{}
+	}
+
+	return json.Marshal(plain(body))
+}
+
 func (body ArrayTestRequest) Validate() error {
 	return validation.ValidateStruct(&body,
 		validation.Field(&body.EmptyAllowedArray, validation.Length(0, 3)),

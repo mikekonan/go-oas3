@@ -16,6 +16,7 @@ import (
 )
 
 var (
+	errBlobIsRequired                                   = errors.New("blob is required")
 	errCodeIsRequired                                   = errors.New("code is required")
 	errColorIsRequired                                  = errors.New("color is required")
 	errCopiesIsRequired                                 = errors.New("copies is required")
@@ -32,8 +33,11 @@ var (
 	errInvalidSlotSideEnumEnumValue                     = errors.New("invalid SlotSideEnum enum value")
 	errMarkIsRequired                                   = errors.New("mark is required")
 	errNameIsRequired                                   = errors.New("name is required")
+	errNotesIsRequired                                  = errors.New("notes is required")
 	errPlaceIsRequired                                  = errors.New("place is required")
 	errSideIsRequired                                   = errors.New("side is required")
+	errSizesIsRequired                                  = errors.New("sizes is required")
+	errTagsIsRequired                                   = errors.New("tags is required")
 	errTextIsRequired                                   = errors.New("text is required")
 	errTitleIsRequired                                  = errors.New("title is required")
 	errYearIsRequired                                   = errors.New("year is required")
@@ -666,6 +670,94 @@ func (body *Problem) UnmarshalJSON(data []byte) error {
 }
 
 func (body Problem) Validate() error {
+	return nil
+}
+
+type Rack struct {
+	Blob  []byte         `json:"blob" xml:"blob"`
+	Extra []string       `json:"extra,omitzero" xml:"extra,omitempty"`
+	Notes []string       `json:"notes" xml:"notes"`
+	Sizes map[string]int `json:"sizes" xml:"sizes"`
+	Tags  []string       `json:"tags" xml:"tags"`
+}
+
+func (body *Rack) UnmarshalJSON(data []byte) error {
+	type plain Rack
+	type rack struct {
+		plain
+		Blob  *[]byte         `json:"blob" xml:"blob"`
+		Notes *[]string       `json:"notes" xml:"notes"`
+		Sizes *map[string]int `json:"sizes" xml:"sizes"`
+		Tags  *[]string       `json:"tags" xml:"tags"`
+	}
+
+	var value rack
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if err := cmp.Or(
+		oas.Keys(data, 0, -1, false, "blob", "extra", "notes", "sizes", "tags"),
+		oas.Take(value.Blob, &value.plain.Blob, errBlobIsRequired),
+		oas.Take(value.Notes, &value.plain.Notes, oas.GivenOrNull(value.Notes, data, "notes", errNotesIsRequired)),
+		oas.Take(value.Sizes, &value.plain.Sizes, errSizesIsRequired),
+		oas.Take(value.Tags, &value.plain.Tags, errTagsIsRequired),
+	); err != nil {
+		return err
+	}
+
+	*body = Rack(value.plain)
+
+	return nil
+}
+
+func (body *Rack) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	type plain Rack
+	type rack struct {
+		plain
+		Blob  *[]byte         `json:"blob" xml:"blob"`
+		Notes *[]string       `json:"notes" xml:"notes"`
+		Sizes *map[string]int `json:"sizes" xml:"sizes"`
+		Tags  *[]string       `json:"tags" xml:"tags"`
+	}
+
+	var value rack
+	if err := d.DecodeElement(&value, &start); err != nil {
+		return err
+	}
+
+	if err := cmp.Or(
+		oas.Take(value.Blob, &value.plain.Blob, errBlobIsRequired),
+		oas.Take(value.Notes, &value.plain.Notes, errNotesIsRequired),
+		oas.Take(value.Sizes, &value.plain.Sizes, errSizesIsRequired),
+		oas.Take(value.Tags, &value.plain.Tags, errTagsIsRequired),
+	); err != nil {
+		return err
+	}
+
+	*body = Rack(value.plain)
+
+	return nil
+}
+
+func (body Rack) MarshalJSON() ([]byte, error) {
+	type plain Rack
+	if body.Blob == nil {
+		body.Blob = []byte{}
+	}
+
+	if body.Sizes == nil {
+		body.Sizes = map[string]int{}
+	}
+
+	if body.Tags == nil {
+		body.Tags = []string{}
+	}
+
+	return json.Marshal(plain(body))
+}
+
+func (body Rack) Validate() error {
 	return nil
 }
 

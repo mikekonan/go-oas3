@@ -708,6 +708,12 @@ unless the item says otherwise.
   list. Such an element goes after the other elements. v1 wrote an empty
   element, such as `<author><name></name></author>` for an absent author.
 
+- A required property that is a list, a map or `format: byte` and is not
+  `nullable` goes out as `[]`, `{}` or `""` while its field is nil: the
+  generated `MarshalJSON` fills it. v1 sent `null`, which is not a value
+  of such a schema. A `nullable` property, a property with `x-go-type` or
+  `x-go-pointer`, and an optional one are written as before.
+
 - A response header is a string, a number, a boolean or a list of them;
   another schema, such as an object, stops generation. v1 sent an empty
   value. A header with `x-go-pointer` is not sent while it is nil, and an
