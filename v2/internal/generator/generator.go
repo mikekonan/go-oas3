@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"regexp"
 	"slices"
 	"strconv"
@@ -651,34 +652,7 @@ func (generator *Generator) notEmpty(required bool) jen.Code {
 }
 
 func (generator *Generator) numberRules(v *openapi3.Schema, required bool) []jen.Code {
-	var rules []jen.Code
-	if v.Min != nil {
-		min := jen.Lit(*v.Min)
-		if isSchemaType(v.Type, "integer") {
-			min = jen.Lit(int(*v.Min))
-		}
-
-		r := jen.Qual(ozzoPkg, "Min").Call(min)
-		if v.ExclusiveMin {
-			r.Dot("Exclusive").Call()
-		}
-
-		rules = append(rules, r)
-	}
-
-	if v.Max != nil {
-		max := jen.Lit(*v.Max)
-		if isSchemaType(v.Type, "integer") {
-			max = jen.Lit(int(*v.Max))
-		}
-
-		r := jen.Qual(ozzoPkg, "Max").Call(max)
-		if v.ExclusiveMax {
-			r.Dot("Exclusive").Call()
-		}
-
-		rules = append(rules, r)
-	}
+	rules := generator.bounds(v)
 
 	// ozzo skips zero in Min and Max. A required value is always set, so
 	// Required makes a zero that the bounds exclude fail. An optional
@@ -689,6 +663,57 @@ func (generator *Generator) numberRules(v *openapi3.Schema, required bool) []jen
 	}
 
 	return rules
+}
+
+// bounds are the Min and Max rules of a number.
+func (generator *Generator) bounds(v *openapi3.Schema) []jen.Code {
+	return slices.DeleteFunc([]jen.Code{
+		generator.bound(v, "Min", v.Min, v.ExclusiveMin),
+		generator.bound(v, "Max", v.Max, v.ExclusiveMax),
+	}, func(rule jen.Code) bool { return rule == nil })
+}
+
+// bound is the Min or Max rule of a number, or nil when it has none. The Go
+// type of an integer is int, so an integer bound is an int: a float beyond
+// int64 has no int, and int() of it differs by CPU, so such a bound lets
+// every value in or none. Without -compat, a bound that is not whole rounds
+// inward, as the spec means; v1 cut it toward zero, so minimum 2.5 let 2 in.
+func (generator *Generator) bound(v *openapi3.Schema, name string, limit *float64, exclusive bool) jen.Code {
+	if limit == nil {
+		return nil
+	}
+
+	lit := jen.Lit(*limit)
+	if isSchemaType(v.Type, "integer") {
+		r := math.Trunc(*limit)
+		if generator.typed() {
+			r = math.Floor(*limit)
+			if name == "Min" {
+				r = math.Ceil(*limit)
+			}
+
+			exclusive = exclusive && r == *limit
+		}
+
+		// float64(math.MaxInt64) is 2^63, the first float beyond int64.
+		switch {
+		case name == "Max" && r >= math.MaxInt64, name == "Min" && r < math.MinInt64:
+			return nil
+		case r >= math.MaxInt64:
+			lit, exclusive = jen.Qual("math", "MaxInt64"), true
+		case r < math.MinInt64:
+			lit, exclusive = jen.Qual("math", "MinInt64"), true
+		default:
+			lit = jen.Lit(int(r))
+		}
+	}
+
+	rule := jen.Qual(ozzoPkg, name).Call(lit)
+	if exclusive {
+		rule.Dot("Exclusive").Call()
+	}
+
+	return rule
 }
 
 // arrayRules: ozzo's Length passes an empty list, so a required list with
@@ -751,31 +776,11 @@ func (generator *Generator) itemRules(v *openapi3.Schema) []jen.Code {
 	case isSchemaType(v.Type, "string") && (len(v.Enum) == 0 || generator.formatEnum(v) != nil):
 		rules = generator.stringRules(nil, v, true)
 	case isSchemaType(v.Type, "integer") || isSchemaType(v.Type, "number"):
-		bound := func(name string, limit float64, exclusive bool) jen.Code {
-			lit := jen.Lit(limit)
-			if isSchemaType(v.Type, "integer") {
-				lit = jen.Lit(int(limit))
-			}
-
-			r := jen.Qual(ozzo, name).Call(lit)
-			if exclusive {
-				r.Dot("Exclusive").Call()
-			}
-
-			return r
-		}
-
 		if excludesZero(v) {
 			rules = append(rules, jen.Qual(ozzo, "Required"))
 		}
 
-		if v.Min != nil {
-			rules = append(rules, bound("Min", *v.Min, v.ExclusiveMin))
-		}
-
-		if v.Max != nil {
-			rules = append(rules, bound("Max", *v.Max, v.ExclusiveMax))
-		}
+		rules = append(rules, generator.bounds(v)...)
 	case isSchemaType(v.Type, "array"):
 		if v.MinItems > 0 || v.MaxItems != nil {
 			var maxItems uint64

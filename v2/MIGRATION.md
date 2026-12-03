@@ -515,6 +515,11 @@ behaviour.
   string, such as an object, is `[]byte` in the request and in the
   response, read and written as it is. v1 gave the body the type of the
   schema and put bytes in it, so a named type did not compile.
+- An `integer` bound beyond int64, such as `maximum: 9223372036854776000`,
+  gives the same rule on every CPU: such a maximum lets every value in,
+  and such a minimum lets none in. v1 turned the bound into an `int` in a
+  way that differs by CPU: on amd64 that maximum became
+  -9223372036854775808, so every request got 400.
 - A parameter `in: path` whose `{name}` the path does not have, and a path
   with one `{name}` twice, stop generation. v1 wrote an operation that
   turned every request away as bad, or one that chi refused to mount.
@@ -710,6 +715,10 @@ unless the item says otherwise.
   has it. A value that a client sends still reaches the service: a
   service that must not take it from a client clears it. v1 turned away a
   request without it.
+- An `integer` bound that is not whole rounds inward, as the spec means:
+  `minimum: 2.5` asks for 3 or more, and `maximum: -2.5` for -3 or less.
+  v1 cut the bound toward zero, so it let 2 and -2 in, and an exclusive
+  minimum of -2.5 turned away -2.
 - A parameter is read in its default style: `simple` in a path or a
   header, `form` in a query. Another style stops generation: v1 read
   `matrix`, `label`, `spaceDelimited` and `pipeDelimited` as the default,
