@@ -731,11 +731,22 @@ func (generator *Generator) componentFromSchema(name string, parentSchema *opena
 		return typeDeclaration
 	}
 
-	componentStruct := typeDeclaration.Struct(generator.typeProperties(name, parentSchema.Value)...)
-
 	// Rules of the optional properties first, then of the required ones, each
 	// in name order.
 	var fieldValidationRules, shadows, required, trims []jen.Code
+	fields := generator.typeProperties(name, parentSchema.Value)
+	if x := parentSchema.Value.XML; generator.typee.xml && x != nil && x.Name != "" {
+		// The root element of the type, and the check of its name. The
+		// decoding twin has its own: encoding/xml panics on the one of the
+		// unexported embedded type.
+		xmlName := func() jen.Code {
+			return jen.Id("XMLName").Qual("encoding/xml", "Name").Tag(map[string]string{"json": "-", "xml": x.Name})
+		}
+		fields = append([]jen.Code{xmlName()}, fields...)
+		shadows = append(shadows, xmlName())
+	}
+
+	componentStruct := typeDeclaration.Struct(fields...)
 	for _, isRequired := range []bool{false, true} {
 		for _, property := range slices.Sorted(maps.Keys(parentSchema.Value.Properties)) {
 			if slices.Contains(parentSchema.Value.Required, property) != isRequired {
@@ -766,24 +777,37 @@ func (generator *Generator) componentFromSchema(name string, parentSchema *opena
 		return jen.Add(componentStruct).Add(jen.Line().Line()).Add(validateFunc)
 	}
 
+	decoders := jen.Add(generator.unmarshalFunc(name, shadows, required, trims, false))
+	if generator.typee.xml {
+		decoders.Line().Line().Add(generator.unmarshalFunc(name, shadows, required, trims, true))
+	}
+
 	return jen.Add(componentStruct).Line().Line().
-		Add(generator.unmarshalFunc(name, shadows, required, trims)).Line().Line().
+		Add(decoders).Line().Line().
 		Add(validateFunc)
 }
 
-// unmarshalFunc is the UnmarshalJSON of a schema type with required or
-// trimmed properties. One pass decodes all properties: pointers to the
-// required ones shadow their fields of the embedded plain type, and
-// oas.Take takes each one or gives its error. The first error in the order
-// of required wins, and the body does not change on an error. The decoded
-// type has the name of the v1 helper type, so decoding errors read the same.
-func (generator *Generator) unmarshalFunc(name string, shadows []jen.Code, required []jen.Code, trims []jen.Code) jen.Code {
+// unmarshalFunc is the UnmarshalJSON, or with xml the UnmarshalXML, of a
+// schema type with required or trimmed properties. One pass decodes all
+// properties: pointers to the required ones shadow their fields of the
+// embedded plain type, and oas.Take takes each one or gives its error. The
+// first error in the order of required wins, and the body does not change
+// on an error. The decoded type has the name of the v1 helper type, so
+// decoding errors read the same.
+func (generator *Generator) unmarshalFunc(name string, shadows []jen.Code, required []jen.Code, trims []jen.Code, xml bool) jen.Code {
 	plain, twin := plainName(name), generator.normalizer.decapitalize(name)
+	decode := jen.Qual("encoding/json", "Unmarshal").Call(jen.Id("data"), jen.Op("&").Id("value"))
+	method, params := "UnmarshalJSON", []jen.Code{jen.Id("data").Index().Byte()}
+	if xml {
+		decode = jen.Id("d").Dot("DecodeElement").Call(jen.Op("&").Id("value"), jen.Op("&").Id("start"))
+		method, params = "UnmarshalXML", []jen.Code{jen.Id("d").Op("*").Qual("encoding/xml", "Decoder"), jen.Id("start").Qual("encoding/xml", "StartElement")}
+	}
+
 	body := []jen.Code{
 		jen.Type().Id(plain).Id(name),
 		jen.Type().Id(twin).Struct(append([]jen.Code{jen.Id(plain)}, shadows...)...).Line(),
 		jen.Var().Id("value").Id(twin),
-		jen.If(jen.Err().Op(":=").Qual("encoding/json", "Unmarshal").Call(jen.Id("data"), jen.Op("&").Id("value")), jen.Err().Op("!=").Nil()).Block(jen.Return(jen.Err())).Line(),
+		jen.If(jen.Err().Op(":=").Add(decode), jen.Err().Op("!=").Nil()).Block(jen.Return(jen.Err())).Line(),
 	}
 	switch len(required) {
 	case 0:
@@ -801,7 +825,7 @@ func (generator *Generator) unmarshalFunc(name string, shadows []jen.Code, requi
 	body = append(body, jen.Op("*").Id("body").Op("=").Id(name).Call(jen.Id("value").Dot(plain)))
 	body = append(body, trims...)
 
-	return jen.Func().Params(jen.Id("body").Op("*").Id(name)).Id("UnmarshalJSON").Params(jen.Id("data").Index().Byte()).Error().Block(
+	return jen.Func().Params(jen.Id("body").Op("*").Id(name)).Id(method).Params(params...).Error().Block(
 		append(body, jen.Line().Return(jen.Nil()))...)
 }
 
@@ -827,7 +851,7 @@ func (generator *Generator) propertyField(typeName string, originName string, sc
 	}
 
 	generator.typee.fillGoType(parameter, typeName, name, schemaRef, asPointer, false)
-	generator.typee.fillJsonTag(parameter, schemaRef, originName)
+	generator.typee.fillTags(parameter, schemaRef, originName)
 
 	return parameter
 }

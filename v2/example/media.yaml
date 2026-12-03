@@ -109,11 +109,47 @@ paths:
             "*/*":
               schema:
                 $ref: "#/components/schemas/Manifest"
+  /feeds:
+    post:
+      tags: [parcels]
+      requestBody:
+        required: true
+        content:
+          application/atom+xml:
+            schema: {type: string}
+      responses:
+        "200":
+          description: the feed
+          content:
+            application/atom+xml:
+              schema: {type: string}
+        "400": {description: bad feed}
 components:
   schemas:
     Manifest:
       type: object
+      required: [Ref]
+      xml: {name: manifest}
       properties:
         Ref:
           type: string
           maxLength: 4
+        id:
+          type: integer
+          xml: {attribute: true}
+          x-go-omitempty: true
+        stops:
+          type: array
+          xml: {wrapped: true}
+          items: {type: string, xml: {name: stop}}
+          x-go-omitempty: true
+        lines:
+          type: array
+          items: {$ref: "#/components/schemas/Line"}
+          x-go-omitempty: true
+    Line:
+      type: object
+      required: [qty]
+      xml: {name: line}
+      properties:
+        qty: {type: integer, minimum: 1}

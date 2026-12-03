@@ -455,7 +455,7 @@ behaviour.
   v1 named a type that it did not declare, so the code did not compile.
   A generated name that another type already has stops generation.
 - A content without a schema gets the schema of its type: a string for
-  `text/*`, bytes for binary types, any value for JSON and XML. v1 stopped
+  `text/*` and XML, bytes for binary types, any value for JSON. v1 stopped
   with a panic.
 - A request body that is a list, a string or another type without fields is
   checked against its schema: `maxLength`, `pattern`, the item rules. v1
@@ -488,7 +488,17 @@ unless the item says otherwise.
   used JSON for the rest.
   - JSON: `application/json`, `text/json`, a `+json` suffix such as
     `application/problem+json`, and `*/*`.
-  - XML: `application/xml`, `text/xml` and a `+xml` suffix.
+  - XML: `application/xml`, `text/xml` and a `+xml` suffix. An element
+    has the `xml.name` of its schema, else the name of the property;
+    `xml.attribute` and `xml.wrapped` work. A type with `xml.name` checks
+    the name of the root element; a type without it writes its Go name and
+    reads any root. A required element is checked, as a required JSON key
+    is. An XML body with a string schema goes as it is. Elements go out in
+    the order of the property names. v1 used the Go field names and did
+    not check required elements.
+  - An XML body that encoding/xml cannot read back stops generation: a list
+    at the root, a map, a list of lists, a value of any type, `oneOf`,
+    `anyOf`, and `xml.namespace` or `xml.prefix`.
   - Text (`text/plain`, `text/csv`, ...) and binary types (`image/png`,
     `application/pdf`, ...) go in and out as they are. v1 wrote a
     `text/plain` string with JSON quotes and a PNG as a base64 JSON string.

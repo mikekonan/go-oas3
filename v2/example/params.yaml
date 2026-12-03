@@ -98,7 +98,7 @@ paths:
               $ref: '#/components/schemas/Book'
           application/xml:
             schema:
-              $ref: '#/components/schemas/Book'
+              $ref: '#/components/schemas/Copy'
       responses:
         '200':
           description: what the service got
@@ -326,6 +326,12 @@ components:
           items:
             type: array
             items: {$ref: '#/components/schemas/Edition'}
+    Copy:
+      type: object
+      required: [copies]
+      xml: {name: copy}
+      properties:
+        copies: {type: integer, minimum: 1}
     Edition:
       type: object
       required: [year]

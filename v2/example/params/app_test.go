@@ -124,8 +124,10 @@ func TestBody(t *testing.T) {
 	}{
 		{"json", "application/json", `{"title":"Go","copies":2}`, `"op":"json","page":2,"ratio":0,"since":"","tags":null,"title":"Go"}`},
 		{"json with charset", "application/json; charset=utf-8", `{"copies":1}`, `"op":"json"`},
-		{"xml", "application/xml", `<Book><Copies>3</Copies></Book>`, `"op":"xml","page":3,`},
-		{"no content type fails", "", `<Book><Copies>4</Copies></Book>`, `"op":"xml error"`},
+		{"xml", "application/xml", `<copy><copies>3</copies></copy>`, `"op":"xml","page":3,`},
+		{"xml without a required element fails", "application/xml", `<copy></copy>`, `"op":"xml error"`},
+		{"xml of another root fails", "application/xml", `<Copy><copies>3</copies></Copy>`, `"op":"xml error"`},
+		{"no content type fails", "", `<copy><copies>4</copies></copy>`, `"op":"xml error"`},
 		{"other content type fails", "text/plain", `{"copies":1}`, `"op":"xml error"`},
 		{"copies zero", "application/json", `{"copies":0}`, `"op":"json error"`},
 		{"page item zero", "application/json", `{"copies":1,"pages":[1,0]}`, `"op":"json error"`},

@@ -189,6 +189,7 @@ var changedByDefault = map[string]string{
 	"text-plain":           "A request body must come with a content type that the operation declares",
 	"no-content-type":      "A request body must come with a content type that the operation declares",
 	"optional-missing":     "An optional request body that the client does not send",
+	"shelves-xml":          "v1 used the Go field names",
 }
 
 func TestDiffGetItem(t *testing.T) {

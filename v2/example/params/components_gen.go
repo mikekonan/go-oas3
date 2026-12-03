@@ -5,6 +5,7 @@ package params
 import (
 	"cmp"
 	"encoding/json"
+	"encoding/xml"
 	"errors"
 	validation "github.com/go-ozzo/ozzo-validation/v4"
 	oas "github.com/mikekonan/go-oas3/v2/oas"
@@ -22,25 +23,46 @@ var (
 )
 
 type Book struct {
-	Author   BookAuthor         `json:"author"`
-	ByLang   map[string]Edition `json:"byLang"`
-	Copies   int                `json:"copies"`
-	Editions []Edition          `json:"editions"`
-	Pages    []int              `json:"pages"`
-	Sets     [][]Edition        `json:"sets"`
-	Shelves  [][]string         `json:"shelves"`
-	Title    Title              `json:"title,omitempty"`
+	Author   BookAuthor         `json:"author" xml:"author"`
+	ByLang   map[string]Edition `json:"byLang" xml:"byLang"`
+	Copies   int                `json:"copies" xml:"copies"`
+	Editions []Edition          `json:"editions" xml:"editions"`
+	Pages    []int              `json:"pages" xml:"pages"`
+	Sets     [][]Edition        `json:"sets" xml:"sets"`
+	Shelves  [][]string         `json:"shelves" xml:"shelves"`
+	Title    Title              `json:"title,omitempty" xml:"title,omitempty"`
 }
 
 func (body *Book) UnmarshalJSON(data []byte) error {
 	type plain Book
 	type book struct {
 		plain
-		Copies *int `json:"copies"`
+		Copies *int `json:"copies" xml:"copies"`
 	}
 
 	var value book
 	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if err := oas.Take(value.Copies, &value.plain.Copies, errCopiesIsRequired); err != nil {
+		return err
+	}
+
+	*body = Book(value.plain)
+
+	return nil
+}
+
+func (body *Book) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	type plain Book
+	type book struct {
+		plain
+		Copies *int `json:"copies" xml:"copies"`
+	}
+
+	var value book
+	if err := d.DecodeElement(&value, &start); err != nil {
 		return err
 	}
 
@@ -65,19 +87,94 @@ func (body Book) Validate() error {
 		validation.Field(&body.Copies, validation.Required, validation.Min(1)))
 }
 
+type Copy struct {
+	XMLName xml.Name `json:"-" xml:"copy"`
+	Copies  int      `json:"copies" xml:"copies"`
+}
+
+func (body *Copy) UnmarshalJSON(data []byte) error {
+	type plain Copy
+	type copy struct {
+		plain
+		XMLName xml.Name `json:"-" xml:"copy"`
+		Copies  *int     `json:"copies" xml:"copies"`
+	}
+
+	var value copy
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if err := oas.Take(value.Copies, &value.plain.Copies, errCopiesIsRequired); err != nil {
+		return err
+	}
+
+	*body = Copy(value.plain)
+
+	return nil
+}
+
+func (body *Copy) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	type plain Copy
+	type copy struct {
+		plain
+		XMLName xml.Name `json:"-" xml:"copy"`
+		Copies  *int     `json:"copies" xml:"copies"`
+	}
+
+	var value copy
+	if err := d.DecodeElement(&value, &start); err != nil {
+		return err
+	}
+
+	if err := oas.Take(value.Copies, &value.plain.Copies, errCopiesIsRequired); err != nil {
+		return err
+	}
+
+	*body = Copy(value.plain)
+
+	return nil
+}
+
+func (body Copy) Validate() error {
+	return validation.ValidateStruct(&body,
+		validation.Field(&body.Copies, validation.Required, validation.Min(1)))
+}
+
 type Edition struct {
-	Year int `json:"year"`
+	Year int `json:"year" xml:"year"`
 }
 
 func (body *Edition) UnmarshalJSON(data []byte) error {
 	type plain Edition
 	type edition struct {
 		plain
-		Year *int `json:"year"`
+		Year *int `json:"year" xml:"year"`
 	}
 
 	var value edition
 	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if err := oas.Take(value.Year, &value.plain.Year, errYearIsRequired); err != nil {
+		return err
+	}
+
+	*body = Edition(value.plain)
+
+	return nil
+}
+
+func (body *Edition) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	type plain Edition
+	type edition struct {
+		plain
+		Year *int `json:"year" xml:"year"`
+	}
+
+	var value edition
+	if err := d.DecodeElement(&value, &start); err != nil {
 		return err
 	}
 
@@ -96,22 +193,47 @@ func (body Edition) Validate() error {
 }
 
 type Member struct {
-	Email    string            `json:"email"`
-	Name     string            `json:"name"`
-	Notes    map[string]string `json:"notes"`
-	Password string            `json:"password"`
+	Email    string            `json:"email" xml:"email"`
+	Name     string            `json:"name" xml:"name"`
+	Notes    map[string]string `json:"notes" xml:"notes"`
+	Password string            `json:"password" xml:"password"`
 }
 
 func (body *Member) UnmarshalJSON(data []byte) error {
 	type plain Member
 	type member struct {
 		plain
-		Email *string `json:"email"`
-		Name  *string `json:"name"`
+		Email *string `json:"email" xml:"email"`
+		Name  *string `json:"name" xml:"name"`
 	}
 
 	var value member
 	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if err := cmp.Or(
+		oas.Take(value.Email, &value.plain.Email, errEmailIsRequired),
+		oas.Take(value.Name, &value.plain.Name, errNameIsRequired),
+	); err != nil {
+		return err
+	}
+
+	*body = Member(value.plain)
+
+	return nil
+}
+
+func (body *Member) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	type plain Member
+	type member struct {
+		plain
+		Email *string `json:"email" xml:"email"`
+		Name  *string `json:"name" xml:"name"`
+	}
+
+	var value member
+	if err := d.DecodeElement(&value, &start); err != nil {
 		return err
 	}
 
@@ -132,7 +254,7 @@ func (body Member) Validate() error {
 }
 
 type Note struct {
-	Text string `json:"text"`
+	Text string `json:"text" xml:"text"`
 }
 
 func (body *Note) UnmarshalJSON(data []byte) error {
@@ -152,23 +274,61 @@ func (body *Note) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+func (body *Note) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	type plain Note
+	type note struct {
+		plain
+	}
+
+	var value note
+	if err := d.DecodeElement(&value, &start); err != nil {
+		return err
+	}
+
+	*body = Note(value.plain)
+	body.Text = strings.TrimSpace(body.Text)
+
+	return nil
+}
+
 func (body Note) Validate() error {
 	return nil
 }
 
 type Plain struct {
-	Text string `json:"text"`
+	Text string `json:"text" xml:"text"`
 }
 
 func (body *Plain) UnmarshalJSON(data []byte) error {
 	type plainFields Plain
 	type plain struct {
 		plainFields
-		Text *string `json:"text"`
+		Text *string `json:"text" xml:"text"`
 	}
 
 	var value plain
 	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if err := oas.Take(value.Text, &value.plainFields.Text, errTextIsRequired); err != nil {
+		return err
+	}
+
+	*body = Plain(value.plainFields)
+
+	return nil
+}
+
+func (body *Plain) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	type plainFields Plain
+	type plain struct {
+		plainFields
+		Text *string `json:"text" xml:"text"`
+	}
+
+	var value plain
+	if err := d.DecodeElement(&value, &start); err != nil {
 		return err
 	}
 
@@ -186,7 +346,7 @@ func (body Plain) Validate() error {
 }
 
 type Problem struct {
-	Error string `json:"error"`
+	Error string `json:"error" xml:"error"`
 }
 
 func (body Problem) Validate() error {
@@ -194,17 +354,17 @@ func (body Problem) Validate() error {
 }
 
 type Seen struct {
-	Flag  bool     `json:"flag"`
-	Ids   []int    `json:"ids"`
-	Kind  string   `json:"kind"`
-	Names []string `json:"names"`
-	Note  *string  `json:"note"`
-	Op    string   `json:"op"`
-	Page  int      `json:"page"`
-	Ratio float64  `json:"ratio"`
-	Since string   `json:"since"`
-	Tags  []string `json:"tags"`
-	Title string   `json:"title,omitempty"`
+	Flag  bool     `json:"flag" xml:"flag"`
+	Ids   []int    `json:"ids" xml:"ids"`
+	Kind  string   `json:"kind" xml:"kind"`
+	Names []string `json:"names" xml:"names"`
+	Note  *string  `json:"note" xml:"note"`
+	Op    string   `json:"op" xml:"op"`
+	Page  int      `json:"page" xml:"page"`
+	Ratio float64  `json:"ratio" xml:"ratio"`
+	Since string   `json:"since" xml:"since"`
+	Tags  []string `json:"tags" xml:"tags"`
+	Title string   `json:"title,omitempty" xml:"title,omitempty"`
 }
 
 func (body Seen) Validate() error {
@@ -214,19 +374,40 @@ func (body Seen) Validate() error {
 type Title = string
 
 type BookAuthor struct {
-	Born int    `json:"born"`
-	Name string `json:"name"`
+	Born int    `json:"born" xml:"born"`
+	Name string `json:"name" xml:"name"`
 }
 
 func (body *BookAuthor) UnmarshalJSON(data []byte) error {
 	type plain BookAuthor
 	type bookAuthor struct {
 		plain
-		Name *string `json:"name"`
+		Name *string `json:"name" xml:"name"`
 	}
 
 	var value bookAuthor
 	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if err := oas.Take(value.Name, &value.plain.Name, errNameIsRequired); err != nil {
+		return err
+	}
+
+	*body = BookAuthor(value.plain)
+
+	return nil
+}
+
+func (body *BookAuthor) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	type plain BookAuthor
+	type bookAuthor struct {
+		plain
+		Name *string `json:"name" xml:"name"`
+	}
+
+	var value bookAuthor
+	if err := d.DecodeElement(&value, &start); err != nil {
 		return err
 	}
 

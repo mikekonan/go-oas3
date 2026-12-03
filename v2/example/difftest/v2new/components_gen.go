@@ -5,6 +5,7 @@ package v2new
 import (
 	"cmp"
 	"encoding/json"
+	"encoding/xml"
 	"errors"
 	validation "github.com/go-ozzo/ozzo-validation/v4"
 	uuid "github.com/google/uuid"
@@ -25,9 +26,9 @@ var (
 type Blob = []byte
 
 type Echo struct {
-	Error string `json:"error"`
-	Kind  int    `json:"kind"`
-	Seen  string `json:"seen"`
+	Error string `json:"error" xml:"error"`
+	Kind  int    `json:"kind" xml:"kind"`
+	Seen  string `json:"seen" xml:"seen"`
 }
 
 func (body Echo) Validate() error {
@@ -37,29 +38,55 @@ func (body Echo) Validate() error {
 type Flag = bool
 
 type NewItem struct {
-	Attrs map[string]string `json:"attrs"`
-	Code  string            `json:"code"`
-	Count int               `json:"count"`
-	ID    uuid.UUID         `json:"id"`
-	Kind  Kind              `json:"kind"`
-	Note  *string           `json:"note,omitempty"`
-	Price float64           `json:"price"`
-	Size  Size              `json:"size"`
-	Tags  []string          `json:"tags"`
-	Title string            `json:"title"`
-	When  time.Time         `json:"when"`
+	Attrs map[string]string `json:"attrs" xml:"attrs"`
+	Code  string            `json:"code" xml:"code"`
+	Count int               `json:"count" xml:"count"`
+	ID    uuid.UUID         `json:"id" xml:"id"`
+	Kind  Kind              `json:"kind" xml:"kind"`
+	Note  *string           `json:"note,omitempty" xml:"note,omitempty"`
+	Price float64           `json:"price" xml:"price"`
+	Size  Size              `json:"size" xml:"size"`
+	Tags  []string          `json:"tags" xml:"tags"`
+	Title string            `json:"title" xml:"title"`
+	When  time.Time         `json:"when" xml:"when"`
 }
 
 func (body *NewItem) UnmarshalJSON(data []byte) error {
 	type plain NewItem
 	type newItem struct {
 		plain
-		Kind  *Kind   `json:"kind"`
-		Title *string `json:"title"`
+		Kind  *Kind   `json:"kind" xml:"kind"`
+		Title *string `json:"title" xml:"title"`
 	}
 
 	var value newItem
 	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if err := cmp.Or(
+		oas.Take(value.Kind, &value.plain.Kind, errKindIsRequired),
+		oas.Take(value.Title, &value.plain.Title, errTitleIsRequired),
+	); err != nil {
+		return err
+	}
+
+	*body = NewItem(value.plain)
+	body.Title = strings.TrimSpace(body.Title)
+
+	return nil
+}
+
+func (body *NewItem) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	type plain NewItem
+	type newItem struct {
+		plain
+		Kind  *Kind   `json:"kind" xml:"kind"`
+		Title *string `json:"title" xml:"title"`
+	}
+
+	var value newItem
+	if err := d.DecodeElement(&value, &start); err != nil {
 		return err
 	}
 
@@ -87,14 +114,14 @@ func (body NewItem) Validate() error {
 }
 
 type Patch struct {
-	Title string `json:"title"`
+	Title string `json:"title" xml:"title"`
 }
 
 func (body *Patch) UnmarshalJSON(data []byte) error {
 	type plain Patch
 	type patch struct {
 		plain
-		Title *string `json:"title"`
+		Title *string `json:"title" xml:"title"`
 	}
 
 	var value patch
@@ -111,20 +138,62 @@ func (body *Patch) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+func (body *Patch) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	type plain Patch
+	type patch struct {
+		plain
+		Title *string `json:"title" xml:"title"`
+	}
+
+	var value patch
+	if err := d.DecodeElement(&value, &start); err != nil {
+		return err
+	}
+
+	if err := oas.Take(value.Title, &value.plain.Title, errTitleIsRequired); err != nil {
+		return err
+	}
+
+	*body = Patch(value.plain)
+
+	return nil
+}
+
 type Shelf struct {
-	ID   int    `json:"id"`
-	Name string `json:"name"`
+	ID   int    `json:"id" xml:"id"`
+	Name string `json:"name" xml:"name"`
 }
 
 func (body *Shelf) UnmarshalJSON(data []byte) error {
 	type plain Shelf
 	type shelf struct {
 		plain
-		ID *int `json:"id"`
+		ID *int `json:"id" xml:"id"`
 	}
 
 	var value shelf
 	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if err := oas.Take(value.ID, &value.plain.ID, errIDIsRequired); err != nil {
+		return err
+	}
+
+	*body = Shelf(value.plain)
+
+	return nil
+}
+
+func (body *Shelf) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	type plain Shelf
+	type shelf struct {
+		plain
+		ID *int `json:"id" xml:"id"`
+	}
+
+	var value shelf
+	if err := d.DecodeElement(&value, &start); err != nil {
 		return err
 	}
 
@@ -142,19 +211,40 @@ func (body Shelf) Validate() error {
 }
 
 type Size struct {
-	H int `json:"h"`
-	W int `json:"w"`
+	H int `json:"h" xml:"h"`
+	W int `json:"w" xml:"w"`
 }
 
 func (body *Size) UnmarshalJSON(data []byte) error {
 	type plain Size
 	type size struct {
 		plain
-		W *int `json:"w"`
+		W *int `json:"w" xml:"w"`
 	}
 
 	var value size
 	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if err := oas.Take(value.W, &value.plain.W, errWIsRequired); err != nil {
+		return err
+	}
+
+	*body = Size(value.plain)
+
+	return nil
+}
+
+func (body *Size) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	type plain Size
+	type size struct {
+		plain
+		W *int `json:"w" xml:"w"`
+	}
+
+	var value size
+	if err := d.DecodeElement(&value, &start); err != nil {
 		return err
 	}
 

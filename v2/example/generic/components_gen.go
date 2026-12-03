@@ -5,6 +5,7 @@ package generic
 import (
 	"cmp"
 	"encoding/json"
+	"encoding/xml"
 	"errors"
 	validation "github.com/go-ozzo/ozzo-validation/v4"
 	oas "github.com/mikekonan/go-oas3/v2/oas"
@@ -20,18 +21,39 @@ var (
 )
 
 type CreateWidgetRequest struct {
-	Name string `json:"name"`
+	Name string `json:"name" xml:"name"`
 }
 
 func (body *CreateWidgetRequest) UnmarshalJSON(data []byte) error {
 	type plain CreateWidgetRequest
 	type createWidgetRequest struct {
 		plain
-		Name *string `json:"name"`
+		Name *string `json:"name" xml:"name"`
 	}
 
 	var value createWidgetRequest
 	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if err := oas.Take(value.Name, &value.plain.Name, errNameIsRequired); err != nil {
+		return err
+	}
+
+	*body = CreateWidgetRequest(value.plain)
+
+	return nil
+}
+
+func (body *CreateWidgetRequest) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	type plain CreateWidgetRequest
+	type createWidgetRequest struct {
+		plain
+		Name *string `json:"name" xml:"name"`
+	}
+
+	var value createWidgetRequest
+	if err := d.DecodeElement(&value, &start); err != nil {
 		return err
 	}
 
@@ -50,20 +72,45 @@ func (body CreateWidgetRequest) Validate() error {
 }
 
 type ErrorBody struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
+	Code    string `json:"code" xml:"code"`
+	Message string `json:"message" xml:"message"`
 }
 
 func (body *ErrorBody) UnmarshalJSON(data []byte) error {
 	type plain ErrorBody
 	type errorBody struct {
 		plain
-		Code    *string `json:"code"`
-		Message *string `json:"message"`
+		Code    *string `json:"code" xml:"code"`
+		Message *string `json:"message" xml:"message"`
 	}
 
 	var value errorBody
 	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if err := cmp.Or(
+		oas.Take(value.Code, &value.plain.Code, errCodeIsRequired),
+		oas.Take(value.Message, &value.plain.Message, errMessageIsRequired),
+	); err != nil {
+		return err
+	}
+
+	*body = ErrorBody(value.plain)
+
+	return nil
+}
+
+func (body *ErrorBody) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	type plain ErrorBody
+	type errorBody struct {
+		plain
+		Code    *string `json:"code" xml:"code"`
+		Message *string `json:"message" xml:"message"`
+	}
+
+	var value errorBody
+	if err := d.DecodeElement(&value, &start); err != nil {
 		return err
 	}
 
@@ -84,18 +131,39 @@ func (body ErrorBody) Validate() error {
 }
 
 type GetWidgetsListResponse struct {
-	Items []Widget `json:"items"`
+	Items []Widget `json:"items" xml:"items"`
 }
 
 func (body *GetWidgetsListResponse) UnmarshalJSON(data []byte) error {
 	type plain GetWidgetsListResponse
 	type getWidgetsListResponse struct {
 		plain
-		Items *[]Widget `json:"items"`
+		Items *[]Widget `json:"items" xml:"items"`
 	}
 
 	var value getWidgetsListResponse
 	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if err := oas.Take(value.Items, &value.plain.Items, errItemsIsRequired); err != nil {
+		return err
+	}
+
+	*body = GetWidgetsListResponse(value.plain)
+
+	return nil
+}
+
+func (body *GetWidgetsListResponse) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	type plain GetWidgetsListResponse
+	type getWidgetsListResponse struct {
+		plain
+		Items *[]Widget `json:"items" xml:"items"`
+	}
+
+	var value getWidgetsListResponse
+	if err := d.DecodeElement(&value, &start); err != nil {
 		return err
 	}
 
@@ -114,20 +182,45 @@ func (body GetWidgetsListResponse) Validate() error {
 }
 
 type Widget struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
+	ID   string `json:"id" xml:"id"`
+	Name string `json:"name" xml:"name"`
 }
 
 func (body *Widget) UnmarshalJSON(data []byte) error {
 	type plain Widget
 	type widget struct {
 		plain
-		ID   *string `json:"id"`
-		Name *string `json:"name"`
+		ID   *string `json:"id" xml:"id"`
+		Name *string `json:"name" xml:"name"`
 	}
 
 	var value widget
 	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if err := cmp.Or(
+		oas.Take(value.ID, &value.plain.ID, errIDIsRequired),
+		oas.Take(value.Name, &value.plain.Name, errNameIsRequired),
+	); err != nil {
+		return err
+	}
+
+	*body = Widget(value.plain)
+
+	return nil
+}
+
+func (body *Widget) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	type plain Widget
+	type widget struct {
+		plain
+		ID   *string `json:"id" xml:"id"`
+		Name *string `json:"name" xml:"name"`
+	}
+
+	var value widget
+	if err := d.DecodeElement(&value, &start); err != nil {
 		return err
 	}
 

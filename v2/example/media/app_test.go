@@ -42,6 +42,10 @@ func (parcels) PostProblems(context.Context, PostProblemsRequest) PostProblemsRe
 	return PostProblems204
 }
 
+func (parcels) PostFeeds(_ context.Context, req PostFeedsRequest) PostFeedsResponse {
+	return PostFeeds200.Body(req.Body)
+}
+
 func (parcels) GetReports(context.Context, GetReportsRequest) GetReportsResponse {
 	return GetReports200.Body("a,b\n1,2\n")
 }
@@ -56,7 +60,8 @@ func (parcels) PostScans(_ context.Context, req PostScansRequest) PostScansRespo
 
 // TestMedia covers the bodies that are not JSON: text and bytes go in and
 // out as they are, XML and +json by their kind, and a range such as */*
-// goes out as the type of the body.
+// goes out as the type of the body. encoding/xml writes the elements in the
+// order of the property names and keeps the wrapper of an empty list.
 func TestMedia(t *testing.T) {
 	router := chi.NewRouter()
 	if err := Mount(router, Services{Parcels: parcels{}}, failures{}); err != nil {
@@ -76,8 +81,16 @@ func TestMedia(t *testing.T) {
 		{"text empty", "POST", "/notes", "text/plain", "", 200, "text/plain", ""},
 		{"bytes", "PUT", "/labels", "application/octet-stream", "\x89PNG", 200, "image/png", "\x89PNG!"},
 		{"bytes missing", "PUT", "/labels", "", "", 200, "image/png", "!"},
-		{"xml", "POST", "/manifests", "text/xml", "<Manifest><Ref>r1</Ref></Manifest>", 200, "text/xml", "<Manifest><Ref>r1</Ref></Manifest>"},
-		{"xml too long", "POST", "/manifests", "text/xml", "<Manifest><Ref>r12345</Ref></Manifest>", 400, "", ""},
+		{"xml", "POST", "/manifests", "text/xml", "<manifest><Ref>r1</Ref></manifest>", 200, "text/xml", "<manifest><Ref>r1</Ref><stops></stops></manifest>"},
+		{"xml names", "POST", "/manifests", "text/xml",
+			`<manifest id="7"><stops><stop>a</stop><stop>b</stop></stops><line><qty>2</qty></line><line><qty>3</qty></line><Ref>r1</Ref></manifest>`,
+			200, "text/xml", `<manifest id="7"><Ref>r1</Ref><line><qty>2</qty></line><line><qty>3</qty></line><stops><stop>a</stop><stop>b</stop></stops></manifest>`},
+		{"xml too long", "POST", "/manifests", "text/xml", "<manifest><Ref>r12345</Ref></manifest>", 400, "", ""},
+		{"xml without a required element", "POST", "/manifests", "text/xml", "<manifest></manifest>", 400, "", ""},
+		{"xml without a required nested element", "POST", "/manifests", "text/xml", "<manifest><Ref>r1</Ref><line></line></manifest>", 400, "", ""},
+		{"xml nested too small", "POST", "/manifests", "text/xml", "<manifest><Ref>r1</Ref><line><qty>0</qty></line></manifest>", 400, "", ""},
+		{"xml of another root", "POST", "/manifests", "text/xml", "<Manifest><Ref>r1</Ref></Manifest>", 400, "", ""},
+		{"xml string as it is", "POST", "/feeds", "application/atom+xml", "<feed/>", 200, "application/atom+xml", "<feed/>"},
 		{"problem json", "POST", "/problems", "application/problem+json", `{"Ref":"r1"}`, 204, "", ""},
 		{"problem json too long", "POST", "/problems", "application/problem+json", `{"Ref":"r12345"}`, 400, "", ""},
 		{"list item too long", "POST", "/codes", "application/json", `["ab","abcd"]`, 400, "", ""},

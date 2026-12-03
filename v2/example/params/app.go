@@ -194,7 +194,7 @@ func (booksService) PostBooksApplicationJson(_ context.Context, req PostBooksApp
 }
 
 func (booksService) PostBooksApplicationXml(_ context.Context, req PostBooksApplicationXmlRequest) PostBooksResponse {
-	return seenBook("xml", req.ProcessingResult.Err(), req.Body)
+	return seenBook("xml", req.ProcessingResult.Err(), Book{Copies: req.Body.Copies})
 }
 
 func seenBook(op string, err error, b Book) PostBooksResponse {

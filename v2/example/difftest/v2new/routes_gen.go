@@ -381,7 +381,7 @@ var (
 )
 
 type PostItemsRequestHeader struct {
-	XTrace string `json:"x-trace"`
+	XTrace string `json:"x-trace" xml:"x-trace"`
 }
 
 func (header PostItemsRequestHeader) GetXTrace() string {
@@ -487,8 +487,8 @@ var (
 )
 
 type GetItemsIdRevRequestHeader struct {
-	XCount int    `json:"x-count"`
-	XTrace string `json:"x-trace"`
+	XCount int    `json:"x-count" xml:"x-count"`
+	XTrace string `json:"x-trace" xml:"x-trace"`
 }
 
 func (header GetItemsIdRevRequestHeader) GetXCount() int {

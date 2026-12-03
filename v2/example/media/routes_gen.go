@@ -35,6 +35,7 @@ type Failures interface {
 
 type ParcelsService interface {
 	PostCodes(ctx context.Context, req PostCodesRequest) PostCodesResponse
+	PostFeeds(ctx context.Context, req PostFeedsRequest) PostFeedsResponse
 	PutLabels(ctx context.Context, req PutLabelsRequest) PutLabelsResponse
 	PostManifests(ctx context.Context, req PostManifestsRequest) PostManifestsResponse
 	PostNotes(ctx context.Context, req PostNotesRequest) PostNotesResponse
@@ -73,6 +74,15 @@ func mountParcels(m *oas.Mux, s ParcelsService) {
 		Pattern:      "/codes",
 		Tags:         []string{"parcels"},
 	}, (*PostCodesRequest).parse, s.PostCodes, oas.Fails(400))
+	oas.Handle(m, oas.Operation{
+		Audience:     oas.CompanyInternal,
+		BodyRequired: true,
+		ContentType:  "application/atom+xml",
+		Method:       "POST",
+		Name:         "PostFeeds",
+		Pattern:      "/feeds",
+		Tags:         []string{"parcels"},
+	}, (*PostFeedsRequest).parse, s.PostFeeds, oas.Fails(400))
 	oas.Handle(m, oas.Operation{
 		Audience:    oas.CompanyInternal,
 		ContentType: "application/octet-stream",
@@ -151,6 +161,27 @@ func (r *PostCodesRequest) parse(p *oas.Parser) {
 	p.Body(&r.Body, oas.JSON)
 	p.Validate(oas.InBody, func() error {
 		return validation.Validate(r.Body, validation.Each(validation.RuneLength(0, 3)))
+	})
+}
+
+type opPostFeeds struct{}
+
+type PostFeedsResponse = oas.Response[opPostFeeds]
+
+var (
+	PostFeeds200 = oas.Reply[oas.Binary[opPostFeeds, PostFeeds200ApplicationAtomXml]](200, "application/atom+xml")
+	PostFeeds400 = oas.Reply[oas.Response[opPostFeeds]](400, "")
+)
+
+type PostFeedsRequest struct {
+	oas.Request[opPostFeeds]
+	Body PostFeedsRequestBody
+}
+
+func (r *PostFeedsRequest) parse(p *oas.Parser) {
+	p.Body(&r.Body, oas.Bytes)
+	p.Validate(oas.InBody, func() error {
+		return validation.Validate(&r.Body)
 	})
 }
 

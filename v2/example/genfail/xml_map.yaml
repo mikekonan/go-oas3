@@ -1,0 +1,19 @@
+# category: spec-shape
+# encoding/xml cannot write a map, so the body could not go out.
+# want: POST /parcels request application/xml.properties.sizes: a map cannot be written as XML
+openapi: 3.0.3
+info: {title: t, version: 1.0.0, x-audience: company-internal}
+paths:
+  /parcels:
+    post:
+      requestBody:
+        content:
+          application/xml:
+            schema:
+              type: object
+              properties:
+                sizes:
+                  type: object
+                  additionalProperties: {type: integer}
+      responses:
+        "204": {description: kept}

@@ -2,6 +2,8 @@ package generator
 
 import (
 	"fmt"
+	"strings"
+	"unicode"
 
 	"github.com/getkin/kin-openapi/openapi3"
 
@@ -9,9 +11,9 @@ import (
 )
 
 // bodyKind is how the generated code reads and writes a body of content
-// type ct: by the kind of the type, and a range such as */* with a string
-// schema as it is. -compat keeps v1: XML and octet-stream by their exact
-// names, JSON for the rest.
+// type ct: by the kind of the type. XML or a range such as */* with a
+// string schema goes as it is. -compat keeps v1: XML and octet-stream by
+// their exact names, JSON for the rest.
 func (generator *Generator) bodyKind(ct string, schema *openapi3.SchemaRef) media.Kind {
 	if !generator.typed() {
 		switch ct {
@@ -25,7 +27,7 @@ func (generator *Generator) bodyKind(ct string, schema *openapi3.SchemaRef) medi
 	}
 
 	kind := media.Of(ct)
-	if kind == media.JSON && media.Wildcard(ct) && schema != nil && schema.Value != nil && isSchemaType(schema.Value.Type, "string") {
+	if (kind == media.XML || kind == media.JSON && media.Wildcard(ct)) && schema != nil && schema.Value != nil && isSchemaType(schema.Value.Type, "string") {
 		return media.Binary
 	}
 
@@ -40,7 +42,7 @@ func (generator *Generator) asIs(ct string, schema *openapi3.SchemaRef) bool {
 }
 
 // contentRules gives a content without a schema the schema of its kind: a
-// string for text, bytes for other types, any value for JSON and XML. It
+// string for text and XML, bytes for other types, any value for JSON. It
 // stops what the generated code cannot read or write: form and multipart
 // bodies, and a text or binary body whose schema is not a string. -compat
 // reads them as v1 did, as JSON.
@@ -94,11 +96,130 @@ func (generator *Generator) contentRules(ops []operation) []error {
 
 func defaultSchema(kind media.Kind) *openapi3.SchemaRef {
 	switch kind {
-	case media.Text:
+	case media.Text, media.XML:
 		return openapi3.NewStringSchema().NewRef()
 	case media.Binary:
 		return openapi3.NewStringSchema().WithFormat("binary").NewRef()
 	default:
 		return openapi3.NewSchema().NewRef()
 	}
+}
+
+// xmlRules: encoding/xml writes a body by the tags of its type and reads it
+// back the same way, so an XML body is a string, which goes as it is, or an
+// object of the shapes it can read back: objects, simple values, and lists
+// of them. A map, a free value, a list of lists, oneOf or anyOf would be
+// lost or written so that nothing can read it, and stop generation. A type
+// that x-go-type names is the service's own. When there is an XML object,
+// the structs get xml tags.
+func (generator *Generator) xmlRules(ops []operation) []error {
+	if !generator.typed() {
+		return nil
+	}
+
+	var errs []error
+	seen := map[*openapi3.Schema]bool{}
+	var walk func(where string, ref *openapi3.SchemaRef)
+	walk = func(where string, ref *openapi3.SchemaRef) {
+		s := ref.Value
+		if s == nil || seen[s] || generator.typee.hasXGoType(s) {
+			return
+		}
+
+		seen[s] = true
+		if err := xmlShape(s); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", where, err))
+			return
+		}
+
+		for _, name := range sortedMapKeys(s.Properties) {
+			p := s.Properties[name]
+			if tag := xmlTag(p.Value, name); !validXMLTag(tag) {
+				errs = append(errs, fmt.Errorf("%s.properties.%s: the XML name %q is not an XML name", where, name, tag))
+			}
+
+			walk(where+".properties."+name, p)
+		}
+
+		for i, part := range s.AllOf {
+			walk(fmt.Sprintf("%s.allOf[%d]", where, i), part)
+		}
+
+		if s.Items != nil {
+			walk(where+".items", s.Items)
+		}
+	}
+
+	check := func(where string, content openapi3.Content) {
+		for _, ct := range sortedMapKeys(content) {
+			mt := content[ct]
+			if mt == nil || media.Of(ct) != media.XML || generator.asIs(ct, mt.Schema) {
+				continue
+			}
+
+			generator.typee.xml = true
+			if s := mt.Schema.Value; s != nil && !generator.typee.hasXGoType(s) && len(s.Properties) == 0 && len(s.AllOf) == 0 {
+				errs = append(errs, fmt.Errorf("%s %s: an XML body is an object with properties or a string", where, ct))
+				continue
+			}
+
+			walk(where+" "+ct, mt.Schema)
+		}
+	}
+
+	for _, o := range ops {
+		where := o.method + " " + o.path
+		if b := o.op.RequestBody; b != nil && b.Value != nil {
+			check(where+" request", b.Value.Content)
+		}
+
+		if o.op.Responses == nil {
+			continue
+		}
+
+		for _, status := range sortedMapKeys(o.op.Responses.Map()) {
+			if r := o.op.Responses.Value(status); r != nil && r.Value != nil {
+				check(where+" response "+status, r.Value.Content)
+			}
+		}
+	}
+
+	return errs
+}
+
+// xmlShape is the reason encoding/xml cannot carry s, or nil.
+func xmlShape(s *openapi3.Schema) error {
+	switch {
+	case s.OneOf != nil || s.AnyOf != nil:
+		return fmt.Errorf("oneOf and anyOf cannot be read back from XML")
+	case openMap(s):
+		return fmt.Errorf("a map cannot be written as XML")
+	case s.XML != nil && (s.XML.Namespace != "" || s.XML.Prefix != ""):
+		return fmt.Errorf("XML namespaces are not supported")
+	case isSchemaType(s.Type, "array") && s.Items != nil && s.Items.Value != nil && isSchemaType(s.Items.Value.Type, "array"):
+		return fmt.Errorf("a list of lists cannot be read back from XML")
+	case (s.Type == nil || isSchemaType(s.Type, "object")) && len(s.Properties) == 0 && len(s.AllOf) == 0:
+		return fmt.Errorf("a value of any type cannot be read back from XML")
+	}
+
+	return nil
+}
+
+// validXMLTag: each name of the tag of xmlTag is an XML name that
+// encoding/xml reads as one name, with no namespace or path in it.
+func validXMLTag(tag string) bool {
+	tag = strings.TrimSuffix(tag, ",attr")
+	for name := range strings.SplitSeq(tag, ">") {
+		if name == "" {
+			return false
+		}
+
+		for i, r := range name {
+			if !unicode.IsLetter(r) && r != '_' && (i == 0 || !unicode.IsDigit(r) && r != '-' && r != '.') {
+				return false
+			}
+		}
+	}
+
+	return true
 }

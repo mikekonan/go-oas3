@@ -37,6 +37,7 @@ func (generator *Generator) Check(swagger *openapi3.T) error {
 	}
 
 	errs := generator.contentRules(ops)
+	errs = append(errs, generator.xmlRules(ops)...)
 	errs = append(errs, flattenParamAllOf(ops)...)
 	errs = append(errs, generator.nestTypes(swagger)...)
 	errs = append(errs, fieldMarksRules(swagger, ops)...)

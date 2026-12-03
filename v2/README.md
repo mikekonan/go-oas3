@@ -229,6 +229,7 @@ field, and a missing piece is a compile error or a `Mount` error.
 | Logs and traces | `x-log`, `x-trace` | `oas.LogHandler`, `oas.LogDone`, `oas.Trace`; nothing goes out unless the spec marks it | [Logs and traces](MIGRATION.md#logs-and-traces) |
 | Middleware | | `oas.Wrap` per operation, `oas.RouteBy` picks a router per operation | [Wiring](MIGRATION.md#wiring) |
 | Body size | | `oas.BodyLimit(n)`; the default is 10 MiB | [Stricter checks](MIGRATION.md#stricter-checks) |
+| Content types | `content`, `xml` | JSON and XML by tags with the names of the spec; text and binary bodies as `string` or `[]byte` | [Stricter checks](MIGRATION.md#stricter-checks) |
 
 ## Extensions
 

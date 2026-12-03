@@ -175,10 +175,9 @@ func TestGenericMultipleContentTypes(t *testing.T) {
 	if got := resp.Header.Get("content-type"); got != "application/xml" {
 		t.Fatalf("content-type = %q, want application/xml", got)
 	}
-	// XML body should contain the field as XML element, not JSON.
-	// Note: encoding/xml uses the Go field name (`ID`), not the json tag,
-	// so the inner element is `<ID>` rather than `<id>`.
-	if !bytes.Contains(body, []byte("<Widget>")) || !bytes.Contains(body, []byte("<ID>")) {
+	// XML body should contain the field as XML element, not JSON. The
+	// element has the name of the property, the root the Go type name.
+	if !bytes.Contains(body, []byte("<Widget>")) || !bytes.Contains(body, []byte("<id>")) {
 		t.Fatalf("body does not look like XML: %s", body)
 	}
 }

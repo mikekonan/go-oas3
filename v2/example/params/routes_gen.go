@@ -285,7 +285,7 @@ var (
 )
 
 type GetBooksRequestHeader struct {
-	XTags []string `json:"x-tags"`
+	XTags []string `json:"x-tags" xml:"x-tags"`
 }
 
 func (header GetBooksRequestHeader) GetXTags() []string {
@@ -388,7 +388,7 @@ func (r *PostBooksApplicationJsonRequest) parse(p *oas.Parser) {
 
 type PostBooksApplicationXmlRequest struct {
 	oas.Request[opPostBooks]
-	Body Book
+	Body Copy
 }
 
 func (r *PostBooksApplicationXmlRequest) parse(p *oas.Parser) {
@@ -439,7 +439,7 @@ var (
 )
 
 type PostMembersMemberRequestHeader struct {
-	XRequestID string `json:"x-request-id"`
+	XRequestID string `json:"x-request-id" xml:"x-request-id"`
 }
 
 func (header PostMembersMemberRequestHeader) GetXRequestID() string {

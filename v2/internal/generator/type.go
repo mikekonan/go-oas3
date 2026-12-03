@@ -68,25 +68,63 @@ func parseExtensionBool(ext any) bool {
 type Type struct {
 	normalizer *Normalizer
 	config     *configurator.Config
+	// xml: a body of the spec is XML, so the structs get xml tags.
+	xml bool
 	// nested are the type names of the objects written in place; see
 	// nestTypes.
 	nested map[*openapi3.Schema]string
 }
 
-// fillJsonTag: the key on the wire is the name of the spec. v1 lowered its
-// first letter, so -compat does too.
-func (typ *Type) fillJsonTag(into *jen.Statement, schemaRef *openapi3.SchemaRef, name string) {
+// fillTags: the key on the wire is the name of the spec. v1 lowered its
+// first letter, so -compat does too. When a body of the spec is XML, the
+// field also gets its element or attribute, see xmlTag.
+func (typ *Type) fillTags(into *jen.Statement, schemaRef *openapi3.SchemaRef, name string) {
 	tag := name
 	if typ.config.Compat {
 		tag = formatTagName(name)
 	}
 
+	tags := map[string]string{"json": tag}
+	if typ.xml {
+		tags["xml"] = xmlTag(schemaRef.Value, name)
+	}
+
 	// Check for x-go-omitempty in SchemaRef.Extensions (for $ref with extensions)
 	// or in Schema.Extensions (for inline schemas)
 	if typ.getXGoOmitemptyFromSchemaRef(schemaRef) {
-		tag += ",omitempty"
+		for k := range tags {
+			tags[k] += ",omitempty"
+		}
 	}
-	into.Tag(map[string]string{"json": tag})
+
+	into.Tag(tags)
+}
+
+// xmlTag is the element of a property: the xml name of its schema, else
+// the property name; an attribute when the spec says so. A list repeats the
+// element of its items, named the same way, inside a wrapper element when
+// the spec asks for one.
+func xmlTag(s *openapi3.Schema, name string) string {
+	own := xmlName(s, name)
+	switch {
+	case s.XML != nil && s.XML.Attribute:
+		return own + ",attr"
+	case !isSchemaType(s.Type, "array") || s.Items == nil || s.Items.Value == nil:
+		return own
+	case s.XML != nil && s.XML.Wrapped:
+		return own + ">" + xmlName(s.Items.Value, name)
+	default:
+		return xmlName(s.Items.Value, name)
+	}
+}
+
+// xmlName is the xml name of s, else name.
+func xmlName(s *openapi3.Schema, name string) string {
+	if s.XML != nil && s.XML.Name != "" {
+		return s.XML.Name
+	}
+
+	return name
 }
 
 // getXGoOmitemptyFromSchemaRef checks for x-go-omitempty extension in both
@@ -117,7 +155,7 @@ func (typ *Type) fillAdditionalProperties(into *jen.Statement, schema *openapi3.
 		field := jen.Id(fieldName)
 
 		typ.fillGoType(field, "", fieldName, propSchema, false, false)
-		typ.fillJsonTag(field, propSchema, propName)
+		typ.fillTags(field, propSchema, propName)
 		into.Line().Add(field)
 	}
 }

@@ -2,18 +2,134 @@
 
 package media
 
-import validation "github.com/go-ozzo/ozzo-validation/v4"
+import (
+	"encoding/json"
+	"encoding/xml"
+	"errors"
+	validation "github.com/go-ozzo/ozzo-validation/v4"
+	oas "github.com/mikekonan/go-oas3/v2/oas"
+)
+
+var (
+	errQtyIsRequired = errors.New("qty is required")
+	errRefIsRequired = errors.New("Ref is required")
+)
+
+type Line struct {
+	XMLName xml.Name `json:"-" xml:"line"`
+	Qty     int      `json:"qty" xml:"qty"`
+}
+
+func (body *Line) UnmarshalJSON(data []byte) error {
+	type plain Line
+	type line struct {
+		plain
+		XMLName xml.Name `json:"-" xml:"line"`
+		Qty     *int     `json:"qty" xml:"qty"`
+	}
+
+	var value line
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if err := oas.Take(value.Qty, &value.plain.Qty, errQtyIsRequired); err != nil {
+		return err
+	}
+
+	*body = Line(value.plain)
+
+	return nil
+}
+
+func (body *Line) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	type plain Line
+	type line struct {
+		plain
+		XMLName xml.Name `json:"-" xml:"line"`
+		Qty     *int     `json:"qty" xml:"qty"`
+	}
+
+	var value line
+	if err := d.DecodeElement(&value, &start); err != nil {
+		return err
+	}
+
+	if err := oas.Take(value.Qty, &value.plain.Qty, errQtyIsRequired); err != nil {
+		return err
+	}
+
+	*body = Line(value.plain)
+
+	return nil
+}
+
+func (body Line) Validate() error {
+	return validation.ValidateStruct(&body,
+		validation.Field(&body.Qty, validation.Required, validation.Min(1)))
+}
 
 type Manifest struct {
-	Ref string `json:"Ref"`
+	XMLName xml.Name `json:"-" xml:"manifest"`
+	Ref     string   `json:"Ref" xml:"Ref"`
+	ID      int      `json:"id,omitempty" xml:"id,attr,omitempty"`
+	Lines   []Line   `json:"lines,omitempty" xml:"line,omitempty"`
+	Stops   []string `json:"stops,omitempty" xml:"stops>stop,omitempty"`
+}
+
+func (body *Manifest) UnmarshalJSON(data []byte) error {
+	type plain Manifest
+	type manifest struct {
+		plain
+		XMLName xml.Name `json:"-" xml:"manifest"`
+		Ref     *string  `json:"Ref" xml:"Ref"`
+	}
+
+	var value manifest
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if err := oas.Take(value.Ref, &value.plain.Ref, errRefIsRequired); err != nil {
+		return err
+	}
+
+	*body = Manifest(value.plain)
+
+	return nil
+}
+
+func (body *Manifest) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	type plain Manifest
+	type manifest struct {
+		plain
+		XMLName xml.Name `json:"-" xml:"manifest"`
+		Ref     *string  `json:"Ref" xml:"Ref"`
+	}
+
+	var value manifest
+	if err := d.DecodeElement(&value, &start); err != nil {
+		return err
+	}
+
+	if err := oas.Take(value.Ref, &value.plain.Ref, errRefIsRequired); err != nil {
+		return err
+	}
+
+	*body = Manifest(value.plain)
+
+	return nil
 }
 
 func (body Manifest) Validate() error {
 	return validation.ValidateStruct(&body,
-		validation.Field(&body.Ref, validation.Skip.When(body.Ref == ""), validation.RuneLength(0, 4)))
+		validation.Field(&body.Lines),
+		validation.Field(&body.Ref, validation.RuneLength(0, 4)))
 }
 
 type PostCodesRequestBody = []string
+
+type PostFeedsRequestBody = string
 
 type PostNotesRequestBody = string
 
@@ -22,6 +138,8 @@ type PostScansRequestBody = []byte
 type PutLabelsRequestBody = []byte
 
 type GetReports200TextCsv = string
+
+type PostFeeds200ApplicationAtomXml = string
 
 type PostNotes200TextPlain = string
 
