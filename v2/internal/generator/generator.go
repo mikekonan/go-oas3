@@ -422,6 +422,13 @@ func (generator *Generator) enumFromSchema(name string, schema *openapi3.SchemaR
 			jen.Return(jen.Qual(oasPkg, "TextEnum").Call(jen.Id("text"), jen.Id("enum")))))
 	}
 
+	// The zero of a nullable enum is null. v1 wrote "", which is not a value,
+	// and a required property cannot leave it out.
+	if generator.typed() && (v.Nullable || slices.Contains(v.Enum, nil)) && !slices.Contains(v.Enum, any("")) {
+		result = append(result, jen.Func().Params(jen.Id("enum").Id(name)).Id("MarshalJSON").Params().Params(jen.Index().Byte(), jen.Error()).Block(
+			jen.Return(jen.Qual(oasPkg, "EncodeEnum").Call(jen.Id("enum")))))
+	}
+
 	return jen.Null().Add(generator.normalizer.doubleLineAfterEachElement(result...)...)
 }
 

@@ -29,9 +29,11 @@ var (
 	errInvalidPostFormatsQueryFormatsItemEnumValue      = errors.New("invalid PostFormatsQueryFormatsItem enum value")
 	errInvalidPostFormatsRequestBodyLayoutEnumEnumValue = errors.New("invalid PostFormatsRequestBodyLayoutEnum enum value")
 	errInvalidPostFormatsRequestBodySizesItemEnumValue  = errors.New("invalid PostFormatsRequestBodySizesItem enum value")
+	errInvalidSlotSideEnumEnumValue                     = errors.New("invalid SlotSideEnum enum value")
 	errMarkIsRequired                                   = errors.New("mark is required")
 	errNameIsRequired                                   = errors.New("name is required")
 	errPlaceIsRequired                                  = errors.New("place is required")
+	errSideIsRequired                                   = errors.New("side is required")
 	errTextIsRequired                                   = errors.New("text is required")
 	errTitleIsRequired                                  = errors.New("title is required")
 	errYearIsRequired                                   = errors.New("year is required")
@@ -768,15 +770,17 @@ type Shelved bool
 type Short = string
 
 type Slot struct {
-	Mark  *string `json:"mark" xml:"mark"`
-	Place string  `json:"place" xml:"place"`
+	Mark  *string      `json:"mark" xml:"mark"`
+	Place string       `json:"place" xml:"place"`
+	Side  SlotSideEnum `json:"side" xml:"side"`
 }
 
 func (body *Slot) UnmarshalJSON(data []byte) error {
 	type plain Slot
 	type slot struct {
 		plain
-		Place *string `json:"place" xml:"place"`
+		Place *string       `json:"place" xml:"place"`
+		Side  *SlotSideEnum `json:"side" xml:"side"`
 	}
 
 	var value slot
@@ -785,9 +789,10 @@ func (body *Slot) UnmarshalJSON(data []byte) error {
 	}
 
 	if err := cmp.Or(
-		oas.Keys(data, 0, -1, false, "mark", "place"),
+		oas.Keys(data, 0, -1, false, "mark", "place", "side"),
 		oas.GivenOrNull(value.plain.Mark, data, "mark", errMarkIsRequired),
 		oas.Take(value.Place, &value.plain.Place, oas.GivenOrNull(value.Place, data, "place", errPlaceIsRequired)),
+		oas.Take(value.Side, &value.plain.Side, oas.GivenOrNull(value.Side, data, "side", errSideIsRequired)),
 	); err != nil {
 		return err
 	}
@@ -801,7 +806,8 @@ func (body *Slot) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 	type plain Slot
 	type slot struct {
 		plain
-		Place *string `json:"place" xml:"place"`
+		Place *string       `json:"place" xml:"place"`
+		Side  *SlotSideEnum `json:"side" xml:"side"`
 	}
 
 	var value slot
@@ -812,6 +818,7 @@ func (body *Slot) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 	if err := cmp.Or(
 		oas.Given(value.plain.Mark, errMarkIsRequired),
 		oas.Take(value.Place, &value.plain.Place, errPlaceIsRequired),
+		oas.Take(value.Side, &value.plain.Side, errSideIsRequired),
 	); err != nil {
 		return err
 	}
@@ -1131,4 +1138,35 @@ func (enum *LabelShadeEnum) UnmarshalJSON(data []byte) error {
 
 func (enum *LabelShadeEnum) UnmarshalText(text []byte) error {
 	return oas.TextEnum(text, enum)
+}
+
+func (enum LabelShadeEnum) MarshalJSON() ([]byte, error) {
+	return oas.EncodeEnum(enum)
+}
+
+type SlotSideEnum string
+
+var (
+	SlotSideEnumLeft  SlotSideEnum = "left"
+	SlotSideEnumRight SlotSideEnum = "right"
+)
+
+func (enum SlotSideEnum) Check() error {
+	return oas.OneOf(enum, errInvalidSlotSideEnumEnumValue, SlotSideEnumLeft, SlotSideEnumRight)
+}
+
+func (enum *SlotSideEnum) UnmarshalJSON(data []byte) error {
+	if string(data) == "null" {
+		return nil
+	}
+
+	return oas.DecodeEnum(data, enum)
+}
+
+func (enum *SlotSideEnum) UnmarshalText(text []byte) error {
+	return oas.TextEnum(text, enum)
+}
+
+func (enum SlotSideEnum) MarshalJSON() ([]byte, error) {
+	return oas.EncodeEnum(enum)
 }

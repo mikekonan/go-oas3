@@ -70,18 +70,21 @@ func TestLabelXML(t *testing.T) {
 }
 
 // TestSlotNull: a required property that may be null takes null, but its
-// key must come. A pointer keeps null as nil.
+// key must come. A pointer keeps null as nil. An enum goes out as null
+// again, as "" is not one of its values.
 func TestSlotNull(t *testing.T) {
 	tests := []struct {
 		name string
 		body string
 		ok   bool
 	}{
-		{"null", `{"place":null,"mark":null}`, true},
-		{"values", `{"place":"a","mark":"b"}`, true},
-		{"missing", `{"mark":"b"}`, false},
-		{"pointer missing", `{"place":"a"}`, false},
-		{"nested key", `{"x":{"place":"a"},"mark":null}`, false},
+		{"null", `{"place":null,"mark":null,"side":null}`, true},
+		{"values", `{"place":"a","mark":"b","side":"left"}`, true},
+		{"missing", `{"mark":"b","side":null}`, false},
+		{"pointer missing", `{"place":"a","side":null}`, false},
+		{"enum missing", `{"place":"a","mark":null}`, false},
+		{"enum empty", `{"place":"a","mark":null,"side":""}`, false},
+		{"nested key", `{"x":{"place":"a"},"mark":null,"side":null}`, false},
 		{"null body", `null`, false},
 	}
 
@@ -94,12 +97,16 @@ func TestSlotNull(t *testing.T) {
 	}
 
 	var s Slot
-	if err := json.Unmarshal([]byte(`{"place":"a","mark":null}`), &s); err != nil || s.Mark != nil || s.Place != "a" {
+	if err := json.Unmarshal([]byte(`{"place":"a","mark":null,"side":null}`), &s); err != nil || s.Mark != nil || s.Place != "a" {
 		t.Errorf("got %q, %v, %v", s.Place, s.Mark, err)
 	}
 
+	if out, err := json.Marshal(s); err != nil || string(out) != `{"mark":null,"place":"a","side":null}` {
+		t.Errorf("out %s, %v", out, err)
+	}
+
 	// The error of a wrong type names the property.
-	if err := json.Unmarshal([]byte(`{"place":5,"mark":null}`), &s); err == nil || !strings.Contains(err.Error(), "place") {
+	if err := json.Unmarshal([]byte(`{"place":5,"mark":null,"side":null}`), &s); err == nil || !strings.Contains(err.Error(), "place") {
 		t.Errorf("got %v", err)
 	}
 }

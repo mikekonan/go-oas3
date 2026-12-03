@@ -197,6 +197,17 @@ func DecodeEnum[E interface {
 	return TextEnum([]byte(raw), e)
 }
 
+// EncodeEnum is the MarshalJSON of a nullable enum that has no "" among
+// its values: its zero value goes out as null, which the schema allows,
+// and not as "", which it does not.
+func EncodeEnum[E ~string](e E) ([]byte, error) {
+	if e == "" {
+		return []byte("null"), nil
+	}
+
+	return json.Marshal(string(e))
+}
+
 // TextEnum is the UnmarshalText of an enum, which encoding/xml calls for
 // an element and an attribute: text that passes Check. e does not change
 // on an error.

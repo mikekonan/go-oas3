@@ -501,7 +501,9 @@ behaviour.
   code, as one of `iso3166-alpha-2` must. v1 left the field empty.
 - A nullable enum, with `nullable: true` or `null` among its values,
   accepts JSON `null` and keeps its zero value, as other types do. v1
-  turned `null` away for every enum.
+  turned `null` away for every enum. Its zero value goes out as `null`,
+  unless `""` is one of its values; v1 wrote `""`, which is not a value,
+  and a required property could not leave it out.
 - A required property that is `nullable` accepts JSON `null`; only a
   missing key is an error. With `x-go-pointer` the field is nil on `null`.
   Without it the field keeps its zero value, and the zero must pass the
