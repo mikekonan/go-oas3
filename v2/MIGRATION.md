@@ -719,6 +719,10 @@ unless the item says otherwise.
   `minimum: 2.5` asks for 3 or more, and `maximum: -2.5` for -3 or less.
   v1 cut the bound toward zero, so it let 2 and -2 in, and an exclusive
   minimum of -2.5 turned away -2.
+- An `integer` with `format: int32` keeps to the int32 range. Its Go type
+  is still `int`, so v1 let a larger number in, and a service that turned
+  it into `int32` got another number. A type from `x-go-type` keeps its
+  own range.
 - A parameter is read in its default style: `simple` in a path or a
   header, `form` in a query. Another style stops generation: v1 read
   `matrix`, `label`, `spaceDelimited` and `pipeDelimited` as the default,

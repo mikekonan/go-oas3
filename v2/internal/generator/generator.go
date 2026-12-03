@@ -665,11 +665,26 @@ func (generator *Generator) numberRules(v *openapi3.Schema, required bool) []jen
 	return rules
 }
 
-// bounds are the Min and Max rules of a number.
+// bounds are the Min and Max rules of a number. The Go type of an int32 is
+// int, so without -compat an int32 also keeps to the int32 range: a service
+// that turns a larger value into int32 would get another number. A type
+// from x-go-type keeps its own range.
 func (generator *Generator) bounds(v *openapi3.Schema) []jen.Code {
+	low, high := v.Min, v.Max
+	lowEx, highEx := v.ExclusiveMin, v.ExclusiveMax
+	if generator.typed() && isSchemaType(v.Type, "integer") && v.Format == "int32" && !generator.typee.hasXGoType(v) {
+		if low == nil || *low < math.MinInt32 {
+			low, lowEx = new(float64(math.MinInt32)), false
+		}
+
+		if high == nil || *high > math.MaxInt32 {
+			high, highEx = new(float64(math.MaxInt32)), false
+		}
+	}
+
 	return slices.DeleteFunc([]jen.Code{
-		generator.bound(v, "Min", v.Min, v.ExclusiveMin),
-		generator.bound(v, "Max", v.Max, v.ExclusiveMax),
+		generator.bound(v, "Min", low, lowEx),
+		generator.bound(v, "Max", high, highEx),
 	}, func(rule jen.Code) bool { return rule == nil })
 }
 
