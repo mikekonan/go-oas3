@@ -92,7 +92,7 @@ func (generator *Generator) keepOperations(swagger *openapi3.T, doc map[string]a
 		methods, _ := paths[path].(map[string]any)
 		kept := 0
 		for method, op := range item.Operations() {
-			audience, _ := generator.audience(swagger, op)
+			audience, _ := generator.audience(swagger, item, op)
 			if slices.Index(audiences, audience) < reader {
 				delete(methods, strings.ToLower(method))
 

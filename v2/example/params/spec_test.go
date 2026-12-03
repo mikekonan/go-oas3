@@ -43,7 +43,13 @@ func TestSpecFor(t *testing.T) {
 			tags:     []string{"books", "shelves", "members"},
 			has:      []string{`"x-rate-limit"`, `"x-sign"`, `"x-trace":{"description":"a header`},
 		},
-		{audience: oas.CompanyInternal, ops: all, has: []string{`"x-sign"`}},
+		{
+			// x-audience on the path item makes the members operation
+			// component-internal.
+			audience: oas.CompanyInternal,
+			ops:      slices.DeleteFunc(slices.Clone(all), func(op string) bool { return op == "post /members/{member}" }),
+			has:      []string{`"x-sign"`},
+		},
 		{
 			audience: oas.ExternalPartner,
 			ops:      []string{"get /books/{id}"},

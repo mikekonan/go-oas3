@@ -181,7 +181,7 @@ func mountMembers(m *oas.Mux, s MembersService, e Failures, t Transforms) {
 	}
 
 	oas.Handle(m, oas.Operation{
-		Audience:     oas.CompanyInternal,
+		Audience:     oas.ComponentInternal,
 		BodyRequired: true,
 		ContentType:  "application/json",
 		Method:       "POST",

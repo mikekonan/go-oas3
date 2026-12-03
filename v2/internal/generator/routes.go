@@ -149,7 +149,7 @@ func (generator *Generator) operations(swagger *openapi3.T) []operation {
 			}
 
 			name := generator.normalizer.normalizeOperationName(pathEntry.Key, opEntry.Key)
-			audience, _ := generator.audience(swagger, opEntry.Value)
+			audience, _ := generator.audience(swagger, pathEntry.Value, opEntry.Value)
 			// stepRules reports a broken list; here it binds nothing.
 			steps, _ := stepsOf(swagger, opEntry.Value)
 			ops = append(ops, operation{

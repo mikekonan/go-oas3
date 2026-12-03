@@ -106,8 +106,8 @@ largest request body, `oas.JSONDepth` the deepest JSON body.
 These defaults are new. `-compat` and `<Tag>Handler` keep the v1 behaviour:
 bad requests reach the service, and `x-audience` is optional.
 
-- Every operation has an audience: `x-audience` on the operation, or on
-  `info` for the whole spec. The values are those of rule #219 of the
+- Every operation has an audience: `x-audience` on the operation, on its
+  path for the operations of the path, or on `info` for the whole spec. The values are those of rule #219 of the
   Zalando RESTful API Guidelines. Generation stops when an operation has
   none, or an unknown one.
 - A request that fails parsing or security does not reach the service.

@@ -324,6 +324,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
   /members/{member}:
+    x-audience: component-internal
     post:
       tags: [members]
       x-log:

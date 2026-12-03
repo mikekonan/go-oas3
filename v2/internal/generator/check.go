@@ -69,7 +69,7 @@ func (generator *Generator) Check(swagger *openapi3.T) error {
 	errs = append(errs, generator.defaultRules(swagger, ops)...)
 	errs = append(errs, generator.choiceRules(ops)...)
 	for _, o := range ops {
-		if _, err := generator.audience(swagger, o.op); err != nil {
+		if _, err := generator.audience(swagger, swagger.Paths.Value(o.path), o.op); err != nil {
 			errs = append(errs, fmt.Errorf("%s %s: %w", o.method, o.path, err))
 		}
 
@@ -534,10 +534,14 @@ func securityRules(o operation) error {
 	return nil
 }
 
-// audience is the x-audience of the operation, or of info when the
-// operation has none. It is required without -compat.
-func (generator *Generator) audience(swagger *openapi3.T, op *openapi3.Operation) (string, error) {
+// audience is the x-audience of the operation, else of its path item, else
+// of info. It is required without -compat.
+func (generator *Generator) audience(swagger *openapi3.T, item *openapi3.PathItem, op *openapi3.Operation) (string, error) {
 	v, ok := op.Extensions[xAudience]
+	if !ok && item != nil {
+		v, ok = item.Extensions[xAudience]
+	}
+
 	if !ok && swagger.Info != nil {
 		v, ok = swagger.Info.Extensions[xAudience]
 	}
@@ -547,7 +551,7 @@ func (generator *Generator) audience(swagger *openapi3.T, op *openapi3.Operation
 			return "", nil
 		}
 
-		return "", errors.New("x-audience is missing: set it on the operation or on info")
+		return "", errors.New("x-audience is missing: set it on the operation, on its path or on info")
 	}
 
 	s, _ := v.(string)
