@@ -851,7 +851,12 @@ func encodeBody(x reply, lax bool) ([]byte, error) {
 	kind := media.Of(x.ct)
 	switch kind {
 	case media.JSON:
-		return json.Marshal(x.body)
+		out, err := json.Marshal(x.body)
+		if err == nil && x.empty != "" && string(out) == "null" {
+			return []byte(x.empty), nil
+		}
+
+		return out, err
 	case media.XML:
 		return xml.Marshal(x.body)
 	}

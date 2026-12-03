@@ -27,7 +27,9 @@ type reply struct {
 	custom bool
 	// asIs: the body is bytes that go out as they are, whatever the
 	// content type says.
-	asIs  bool
+	asIs bool
+	// empty is what a JSON body that encodes to null goes out as.
+	empty string
 	fails []Failure
 	// allow are the headers a failure status declares: a finisher may set
 	// them, the mux sends none.
@@ -142,6 +144,17 @@ func (x Response[K]) get() reply {
 
 func (Response[K]) from(r reply) Response[K] {
 	return Response[K]{r: r}
+}
+
+// NotNull makes a JSON body of s that encodes to null, such as a nil list,
+// go out as empty, such as [] or {}. The generator gives it to the
+// statuses whose schema is a list, a map or bytes that is not nullable:
+// null is not a value of such a schema.
+func NotNull[S step[S]](s S, empty string) S {
+	r := s.get()
+	r.empty = empty
+
+	return s.from(r)
 }
 
 // Content is the body step of a status with a body of type B.

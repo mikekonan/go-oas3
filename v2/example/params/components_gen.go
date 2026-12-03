@@ -22,6 +22,7 @@ var (
 	errCopiesIsRequired                                 = errors.New("copies is required")
 	errCountIsRequired                                  = errors.New("count is required")
 	errEmailIsRequired                                  = errors.New("email is required")
+	errInvalidGetRacksQueryKindEnumEnumValue            = errors.New("invalid GetRacksQueryKindEnum enum value")
 	errInvalidKindEnumValue                             = errors.New("invalid Kind enum value")
 	errInvalidLabelFitEnumEnumValue                     = errors.New("invalid LabelFitEnum enum value")
 	errInvalidLabelShadeEnumEnumValue                   = errors.New("invalid LabelShadeEnum enum value")
@@ -961,6 +962,12 @@ func (body PostFormatsRequestBody) Validate() error {
 		validation.Field(&body.Sealed, validation.Empty))
 }
 
+type GetRacks200ApplicationJson = []Rack
+
+type GetRacks201ApplicationJson map[string]int
+
+type GetRacks203ApplicationJson = []string
+
 type PostFormats200ApplicationJson string
 
 var (
@@ -1152,6 +1159,26 @@ func (enum *PostFormats200HeadersXFormat) UnmarshalText(text []byte) error {
 
 type PostFormatsQueryCurrencyEnum = currency.Code
 type PostFormatsQueryLandEnum = countries.Alpha3Code
+type GetRacksQueryKindEnum string
+
+var (
+	GetRacksQueryKindEnumList  GetRacksQueryKindEnum = "list"
+	GetRacksQueryKindEnumMap   GetRacksQueryKindEnum = "map"
+	GetRacksQueryKindEnumMaybe GetRacksQueryKindEnum = "maybe"
+)
+
+func (enum GetRacksQueryKindEnum) Check() error {
+	return oas.OneOf(enum, errInvalidGetRacksQueryKindEnumEnumValue, GetRacksQueryKindEnumList, GetRacksQueryKindEnumMap, GetRacksQueryKindEnumMaybe)
+}
+
+func (enum *GetRacksQueryKindEnum) UnmarshalJSON(data []byte) error {
+	return oas.DecodeEnum(data, enum)
+}
+
+func (enum *GetRacksQueryKindEnum) UnmarshalText(text []byte) error {
+	return oas.TextEnum(text, enum)
+}
+
 type PostFormatsRequestBodyLayoutEnum string
 
 var (

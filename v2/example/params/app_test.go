@@ -61,6 +61,19 @@ func do(t *testing.T, req *http.Request) (int, string) {
 	return resp.StatusCode, string(bytes.TrimSpace(raw))
 }
 
+// TestEmptyBody: a nil list or map body goes out as [] or {}, as null is
+// not a value of its schema; a nil body of a nullable list goes out as
+// null.
+func TestEmptyBody(t *testing.T) {
+	srv := newServer(t)
+	for kind, want := range map[string]string{"list": "[]", "map": "{}", "maybe": "null"} {
+		req, _ := http.NewRequest(http.MethodGet, srv.URL+"/racks?kind="+kind, nil)
+		if _, body := do(t, req); body != want {
+			t.Errorf("%s: got %s, want %s", kind, body, want)
+		}
+	}
+}
+
 // TestParams covers parameter parsing: lists in query and header, the
 // check of every list item, boolean, number, date-time, x-go-pointer, an
 // optional enum $ref, a minimum that excludes zero and defaults.
@@ -304,7 +317,7 @@ func TestMount(t *testing.T) {
 	}
 
 	get, byID := seen["GetBooks"], seen["GetBooksID"]
-	if len(seen) != 8 || get.Pattern != "/books" || !slices.Equal(get.Tags, []string{"books"}) || get.Audience != oas.CompanyInternal ||
+	if len(seen) != 9 || get.Pattern != "/books" || !slices.Equal(get.Tags, []string{"books"}) || get.Audience != oas.CompanyInternal ||
 		string(get.Extensions["x-rate-limit"]) != "10" || string(get.Extensions["x-owner"]) != `{"team":"shelf"}` {
 		t.Fatalf("operations %+v", seen)
 	}

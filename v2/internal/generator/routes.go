@@ -680,10 +680,33 @@ func (generator *Generator) replies(o operation, status string, resp *openapi3.R
 			start = jen.Qual(oasPkg, "Default").Types(step).Call(append([]jen.Code{jen.Lit(ct)}, declaredStatuses(o.op)...)...)
 		}
 
+		if empty := generator.emptyBody(ct, resp); empty != "" {
+			start = jen.Qual(oasPkg, "NotNull").Call(start, jen.Lit(empty))
+		}
+
 		vars = append(vars, jen.Id(name).Op("=").Add(start))
 	}
 
 	return vars, headersType
+}
+
+// emptyBody is what a nil JSON body goes out as when its schema is a list,
+// a map or bytes that is not nullable: [], {} or "". null is not a value
+// of such a schema.
+func (generator *Generator) emptyBody(ct string, resp *openapi3.Response) string {
+	mt := resp.Content[ct]
+	if mt == nil || mt.Schema == nil || media.Of(ct) != media.JSON || !generator.fillsNil(mt.Schema.Value) {
+		return ""
+	}
+
+	switch {
+	case isSchemaType(mt.Schema.Value.Type, "array"):
+		return "[]"
+	case isSchemaType(mt.Schema.Value.Type, "object"):
+		return "{}"
+	default:
+		return `""`
+	}
 }
 
 // declaredStatuses are the statuses that an operation declares one by one.

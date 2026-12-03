@@ -712,7 +712,10 @@ unless the item says otherwise.
   `nullable` goes out as `[]`, `{}` or `""` while its field is nil: the
   generated `MarshalJSON` fills it. v1 sent `null`, which is not a value
   of such a schema. A `nullable` property, a property with `x-go-type` or
-  `x-go-pointer`, and an optional one are written as before.
+  `x-go-pointer`, and an optional one are written as before. A JSON
+  response body with such a schema goes out the same way: its reply
+  variable comes wrapped in `oas.NotNull`, so `Body(nil)` sends `[]` or
+  `{}`. The free response of `x-go-generics` sends what it gets.
 
 - A response header is a string, a number, a boolean or a list of them;
   another schema, such as an object, stops generation. v1 sent an empty

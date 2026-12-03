@@ -219,6 +219,18 @@ func (booksService) GetBooksID(_ context.Context, req GetBooksIDRequest) GetBook
 	}
 }
 
+// GetRacks answers with a nil body of the status the request asks for.
+func (booksService) GetRacks(_ context.Context, req GetRacksRequest) GetRacksResponse {
+	switch req.Query.Kind {
+	case GetRacksQueryKindEnumMap:
+		return GetRacks201.Body(nil)
+	case GetRacksQueryKindEnumMaybe:
+		return GetRacks203.Body(nil)
+	default:
+		return GetRacks200.Body(nil)
+	}
+}
+
 // PostBooksApplicationJson and PostBooksApplicationXml tell which content
 // type got the request. They read ProcessingResult as v1 did, so newServer
 // passes their bad requests with PassBadRequests.

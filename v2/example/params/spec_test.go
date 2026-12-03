@@ -24,7 +24,7 @@ type served struct {
 }
 
 func TestSpecFor(t *testing.T) {
-	all := []string{"get /books", "get /books/{id}", "get /shelves/{shelf}", "post /books", "post /formats", "post /members/{member}", "put /shelves/{shelf}"}
+	all := []string{"get /books", "get /books/{id}", "get /racks", "get /shelves/{shelf}", "post /books", "post /formats", "post /members/{member}", "put /shelves/{shelf}"}
 	cases := []struct {
 		audience oas.Audience
 		show     func(ext string) bool
@@ -38,7 +38,7 @@ func TestSpecFor(t *testing.T) {
 			audience: oas.ComponentInternal,
 			show:     func(ext string) bool { return ext == "x-rate-limit" || ext == "x-go-type" },
 			ops:      all,
-			schemas:  []string{"Book", "Copy", "Count", "Edition", "Kind", "Member", "Problem", "Seen", "Series", "Shelved", "Title"},
+			schemas:  []string{"Book", "Copy", "Count", "Edition", "Kind", "Member", "Problem", "Rack", "Seen", "Series", "Shelved", "Title"},
 			schemes:  []string{"Session", "Token"},
 			tags:     []string{"books", "shelves", "members"},
 			has:      []string{`"x-rate-limit"`, `"x-sign"`, `"x-trace":{"description":"a header`},

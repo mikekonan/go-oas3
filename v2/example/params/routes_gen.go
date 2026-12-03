@@ -93,6 +93,7 @@ type BooksService interface {
 	PostBooksApplicationXml(ctx context.Context, req PostBooksApplicationXmlRequest) PostBooksResponse
 	GetBooksID(ctx context.Context, req GetBooksIDRequest) GetBooksIDResponse
 	PostFormats(ctx context.Context, req PostFormatsRequest) PostFormatsResponse
+	GetRacks(ctx context.Context, req GetRacksRequest) GetRacksResponse
 }
 
 // BooksHandler mounts the operations of Books on r and returns r. It serves as v1
@@ -156,6 +157,13 @@ func mountBooks(m *oas.Mux, s BooksService, e Failures) {
 		Pattern:      "/formats",
 		Tags:         []string{"books"},
 	}, (*PostFormatsRequest).parse, s.PostFormats, oas.Fails(400))
+	oas.Handle(m, oas.Operation{
+		Audience: oas.CompanyInternal,
+		Method:   "GET",
+		Name:     "GetRacks",
+		Pattern:  "/racks",
+		Tags:     []string{"books"},
+	}, (*GetRacksRequest).parse, s.GetRacks)
 }
 
 type MembersService interface {
@@ -628,6 +636,38 @@ func (r *PostMembersMemberRequest) parse(p *oas.Parser) {
 	p.Validate(oas.InQuery, &r.Query, r.Query.Validate)
 	p.Body(&r.Body, oas.JSON)
 	p.Validate(oas.InBody, &r.Body, r.Body.Validate)
+}
+
+type opGetRacks struct{}
+
+type GetRacksResponse = oas.Response[opGetRacks]
+
+var (
+	GetRacks200 = oas.NotNull(oas.Reply[oas.Content[opGetRacks, GetRacks200ApplicationJson]](200, "application/json"), "[]")
+	GetRacks201 = oas.NotNull(oas.Reply[oas.Content[opGetRacks, GetRacks201ApplicationJson]](201, "application/json"), "{}")
+	GetRacks203 = oas.Reply[oas.Content[opGetRacks, GetRacks203ApplicationJson]](203, "application/json")
+)
+
+type GetRacksRequestQuery struct {
+	Kind GetRacksQueryKindEnum
+}
+
+func (query GetRacksRequestQuery) GetKind() GetRacksQueryKindEnum {
+	return query.Kind
+}
+
+func (query GetRacksRequestQuery) Validate() error {
+	return nil
+}
+
+type GetRacksRequest struct {
+	oas.Request[opGetRacks]
+	Query GetRacksRequestQuery
+}
+
+func (r *GetRacksRequest) parse(p *oas.Parser) {
+	p.Query("kind", &r.Query.Kind, oas.Enum)
+	p.Validate(oas.InQuery, &r.Query, r.Query.Validate)
 }
 
 type opGetShelvesShelf struct{}

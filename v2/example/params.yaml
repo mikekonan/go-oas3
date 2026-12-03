@@ -263,6 +263,44 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Problem"
+  /racks:
+    get:
+      tags: [books]
+      description: a nil list or map body goes out empty, a nullable one as null
+      security: []
+      parameters:
+        - in: query
+          name: kind
+          required: true
+          schema:
+            type: string
+            enum: [list, map, maybe]
+      responses:
+        "200":
+          description: a list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Rack"
+        "201":
+          description: a map
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  type: integer
+        "203":
+          description: a list that may be null
+          content:
+            application/json:
+              schema:
+                type: array
+                nullable: true
+                items:
+                  type: string
   /shelves/{shelf}:
     # A parameter of the path: both operations get it.
     parameters:
