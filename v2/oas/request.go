@@ -209,6 +209,23 @@ func Take[T any](v *T, dst *T, missing error) error {
 	return nil
 }
 
+// TakeOr decodes raw, an optional property as sent, into dst, or sets def
+// when the property did not come. A sent null keeps the zero: null is a
+// value, not a property that did not come.
+func TakeOr[T any](raw json.RawMessage, dst *T, def T, key string) error {
+	if raw == nil {
+		*dst = def
+
+		return nil
+	}
+
+	if err := json.Unmarshal(raw, dst); err != nil {
+		return fmt.Errorf("%s: %w", key, err)
+	}
+
+	return nil
+}
+
 // GivenOrNull gives missing when v is nil and the JSON object data does
 // not have key: a required property that may be null did not come. A nil v
 // with the key came as null.

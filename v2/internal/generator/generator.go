@@ -995,7 +995,7 @@ func (generator *Generator) componentFromSchema(name string, parentSchema *opena
 				value, _ := generator.propertyDefault(schema, func() *jen.Statement {
 					return generator.propertyValueType(name, property, schema)
 				})
-				defaults.add(name, field, schema, value)
+				defaults.add(name, field, property, schema, value, pointer)
 			}
 
 			if !mustSend {
@@ -1098,12 +1098,12 @@ func (generator *Generator) unmarshalFunc(name string, shadows []jen.Code, defau
 		method, params = "UnmarshalXML", []jen.Code{jen.Id("d").Op("*").Qual("encoding/xml", "Decoder"), jen.Id("start").Qual("encoding/xml", "StartElement")}
 	}
 
+	before, after, read := defaults.code(xml)
 	body := []jen.Code{
 		jen.Type().Id(plain).Id(name),
-		jen.Type().Id(twin).Struct(append([]jen.Code{jen.Id(plain)}, shadows...)...).Line(),
+		jen.Type().Id(twin).Struct(slices.Concat([]jen.Code{jen.Id(plain)}, shadows, read)...).Line(),
 		jen.Var().Id("value").Id(twin),
 	}
-	before, after := defaults.code(xml)
 	body = append(body, before...)
 	body = append(body, jen.If(jen.Err().Op(":=").Add(decode), jen.Err().Op("!=").Nil()).Block(jen.Return(jen.Err())).Line())
 	switch len(required) {

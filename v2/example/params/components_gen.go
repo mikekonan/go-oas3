@@ -62,16 +62,20 @@ func (body *Book) UnmarshalJSON(data []byte) error {
 	type plain Book
 	type book struct {
 		plain
-		Copies *int `json:"copies" xml:"copies"`
+		Copies *int            `json:"copies" xml:"copies"`
+		Lang   json.RawMessage `json:"lang"`
 	}
 
 	var value book
-	value.plain.Lang = "en"
 	if err := json.Unmarshal(data, &value); err != nil {
 		return err
 	}
 
 	if err := oas.Take(value.Copies, &value.plain.Copies, errCopiesIsRequired); err != nil {
+		return err
+	}
+
+	if err := oas.TakeOr(value.Lang, &value.plain.Lang, "en", "lang"); err != nil {
 		return err
 	}
 

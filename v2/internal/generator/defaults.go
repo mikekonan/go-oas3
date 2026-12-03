@@ -46,34 +46,52 @@ func (generator *Generator) paramDefault(p *openapi3.Parameter) (string, bool, e
 // decodeDefaults are the defaults of the optional properties of a type, set
 // by its decoders before decoding, so a sent value wins. encoding/xml
 // appends to a list, so the XML decoder sets a list after decoding, when it
-// is still nil.
+// is still nil. JSON null leaves a scalar as it is, so the JSON decoder
+// reads a scalar that is not a pointer as sent, and sets the default after
+// decoding when the key did not come: a sent null keeps the zero.
 type decodeDefaults []decodeDefault
 
 type decodeDefault struct {
-	at    *jen.Statement
-	value jen.Code
-	list  bool
+	field  string
+	key    string
+	at     *jen.Statement
+	value  jen.Code
+	list   bool
+	scalar bool
 }
 
-func (d *decodeDefaults) add(typeName string, field string, ref *openapi3.SchemaRef, value jen.Code) {
+func (d *decodeDefaults) add(typeName string, field string, key string, ref *openapi3.SchemaRef, value jen.Code, pointer bool) {
 	if value != nil {
-		*d = append(*d, decodeDefault{at: jen.Id("value").Dot(plainName(typeName)).Dot(field), value: value, list: isSchemaType(ref.Value.Type, "array")})
+		list := isSchemaType(ref.Value.Type, "array")
+		*d = append(*d, decodeDefault{
+			field:  field,
+			key:    key,
+			at:     jen.Id("value").Dot(plainName(typeName)).Dot(field),
+			value:  value,
+			list:   list,
+			scalar: !list && !pointer,
+		})
 	}
 }
 
-// code is what the decoder sets before and after decoding.
-func (d decodeDefaults) code(xml bool) (before []jen.Code, after []jen.Code) {
+// code is what the decoder sets before and after decoding, and the fields
+// of the twin that read a scalar as sent.
+func (d decodeDefaults) code(xml bool) (before []jen.Code, after []jen.Code, shadows []jen.Code) {
 	for _, def := range d {
 		set := def.at.Clone().Op("=").Add(def.value)
-		if xml && def.list {
+		switch {
+		case !xml && def.scalar:
+			shadows = append(shadows, jen.Id(def.field).Qual("encoding/json", "RawMessage").Tag(map[string]string{"json": def.key}))
+			read := jen.Qual(oasPkg, "TakeOr").Call(jen.Id("value").Dot(def.field), jen.Op("&").Add(def.at.Clone()), def.value, jen.Lit(def.key))
+			after = append(after, jen.If(jen.Err().Op(":=").Add(read), jen.Err().Op("!=").Nil()).Block(jen.Return(jen.Err())).Line())
+		case xml && def.list:
 			after = append(after, jen.If(def.at.Clone().Op("==").Nil()).Block(set).Line())
-			continue
+		default:
+			before = append(before, set)
 		}
-
-		before = append(before, set)
 	}
 
-	return before, after
+	return before, after, shadows
 }
 
 // propertyDefault is what an absent optional property of a request starts

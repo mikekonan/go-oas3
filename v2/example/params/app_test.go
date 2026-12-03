@@ -148,6 +148,8 @@ func TestBody(t *testing.T) {
 		{"edition in a set early", "application/json", `{"copies":1,"sets":[[{"year":1500}],[{"year":1}]]}`, `"op":"json error"`},
 		{"absent lang gets the default", "application/json", `{"copies":1}`, `"kind":"en","op":"json"`},
 		{"sent lang wins", "application/json", `{"copies":1,"lang":""}`, `"kind":"","op":"json"`},
+		{"null lang wins", "application/json", `{"copies":1,"lang":null}`, `"kind":"","op":"json"`},
+		{"lang of another type", "application/json", `{"copies":1,"lang":5}`, `"op":"json error"`},
 		{"absent xml marks get the default", "application/xml", `<copy><copies>3</copies></copy>`, `"op":"xml","page":3,"ratio":0,"since":"","tags":["new"]`},
 		{"sent xml marks win", "application/xml", `<copy><copies>3</copies><marks>a</marks><marks>b</marks></copy>`, `"tags":["a","b"]`},
 		{"xml mark twice", "application/xml", `<copy><copies>3</copies><marks>a</marks><marks>a</marks></copy>`, `"op":"xml error"`},
