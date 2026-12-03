@@ -292,12 +292,13 @@ paths:
   - `Store` keeps the responses (Repository): `Lock`, `Get` and `Put`. The
     store decides how long it keeps them. Required.
   - `Same` is the fingerprint of the request. By default it is SHA-256 of
-    the operation name and the body. So the same key on another operation
-    of the group is a mismatch too.
+    the operation name, the path with the query, and the body. So the same
+    key on another operation or another path is a mismatch too.
   - `Busy` runs while another request holds the key. It may wait and return
     true to try again. By default the request gets the busy status at once.
   - `Keep` decides whether to keep a response. By default it keeps every
-    response of the handler, unless the client went away.
+    response after the handler started, even when the client went away or
+    the handler panicked. So a retry never runs the handler twice.
   `Mount` refuses a group without `Key` or `Store`.
 - The same key with another fingerprint gets the mismatch status with
   `oas.ErrMismatch`. A key that another request holds gets the busy status
@@ -439,11 +440,19 @@ These are fixes. Each case either did not compile or did not work in v1.
   return a slice or a map. A change to a copy changes nothing for the
   route, the handler or the next request. `Who` and the results of steps
   are copied as values; the slices and maps inside them stay shared.
-  `Raw()` is the request itself.
+  `Raw()` is a new copy of the request on each call, with a body that
+  reads from the start. A finisher gets its own copy of the status and
+  the body; only `Set` changes the response.
 
 ## Stricter checks
 
 These change what the server accepts. `-compat` turns them off.
+
+- The free response `<Op>Custom` of x-go-generics may send only what the
+  operation declares: the status, the headers of that status and one of its
+  content types. Anything else gives the client 500 and the observer
+  `EventUndeclared`. With `-compat` the response goes out as in v1; the
+  observer still gets `EventUndeclared`, the v1 hooks do not.
 
 - Every item of a list is checked against the item schema: length, bounds,
   `x-go-regex`, nested lists. An empty item fails when the item bounds do not

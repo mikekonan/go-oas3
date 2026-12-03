@@ -204,10 +204,20 @@ func (m RequestMeta) Operation() Operation {
 	return *m.op.clone()
 }
 
-// Raw is the incoming request itself, not a copy: the guards, the steps and
-// the handler share it.
+// Raw is a copy of the incoming request: its own headers, URL and form,
+// and a body that reads from the start. A guard or a step that changes it
+// changes nothing for the handler. Each call makes a new copy.
 func (m RequestMeta) Raw() *http.Request {
-	return m.raw
+	if m.raw == nil {
+		return nil
+	}
+
+	r := m.raw.Clone(m.raw.Context())
+	if m.body != nil {
+		r.Body = io.NopCloser(bytes.NewReader(m.body))
+	}
+
+	return r
 }
 
 // RawBody is a copy of the request body as read before parsing, or nil

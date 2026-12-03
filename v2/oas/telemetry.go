@@ -240,11 +240,6 @@ func (r *Route[P]) Body[B any](fields ...Field[B]) *Route[P] {
 	return r
 }
 
-// Header is the header of the response.
-func (o *Outgoing) Header() http.Header {
-	return o.header
-}
-
 func (l logHandler) Handle(ctx context.Context, r slog.Record) error {
 	r.AddAttrs(LogFields(ctx)...)
 

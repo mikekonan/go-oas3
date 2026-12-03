@@ -102,35 +102,40 @@ func mountWidgets(m *oas.Mux, s WidgetsService, e Failures, g SecuritySchemas) {
 		Name:        "PostWidgets",
 		Pattern:     "/widgets",
 		Tags:        []string{"widgets"},
-	}, (*PostWidgetsRequest).parse, s.PostWidgets, oas.Fails(400).Body("application/json", e, Failures.ErrorBody), oas.Fails(500).Body("application/json", e, Failures.ErrorBody))
+	}, (*PostWidgetsRequest).parse, s.PostWidgets, oas.Fails(400).Body("application/json", e, Failures.ErrorBody), oas.Fails(500).Body("application/json", e, Failures.ErrorBody)).
+		Answers(oas.Status(200, "application/json"), oas.Status(400, "application/json"), oas.Status(500, "application/json"))
 	oas.Handle(m, oas.Operation{
 		Audience: oas.CompanyInternal,
 		Method:   "GET",
 		Name:     "GetWidgetsEcho",
 		Pattern:  "/widgets/echo",
 		Tags:     []string{"widgets"},
-	}, (*GetWidgetsEchoRequest).parse, s.GetWidgetsEcho)
+	}, (*GetWidgetsEchoRequest).parse, s.GetWidgetsEcho).
+		Answers(oas.Status(200, "application/json").Headers("X-Request-ID"))
 	oas.Handle(m, oas.Operation{
 		Audience: oas.CompanyInternal,
 		Method:   "GET",
 		Name:     "GetWidgetsList",
 		Pattern:  "/widgets/list",
 		Tags:     []string{"widgets"},
-	}, (*GetWidgetsListRequest).parse, s.GetWidgetsList)
+	}, (*GetWidgetsListRequest).parse, s.GetWidgetsList, oas.Fails(400).Body("application/json", e, Failures.ErrorBody)).
+		Answers(oas.Status(200, "application/json"), oas.Status(400, "application/json"))
 	oas.Handle(m, oas.Operation{
 		Audience: oas.CompanyInternal,
 		Method:   "GET",
 		Name:     "GetWidgetsMulti",
 		Pattern:  "/widgets/multi",
 		Tags:     []string{"widgets"},
-	}, (*GetWidgetsMultiRequest).parse, s.GetWidgetsMulti)
+	}, (*GetWidgetsMultiRequest).parse, s.GetWidgetsMulti).
+		Answers(oas.Status(200, "application/json", "application/xml"))
 	oas.Handle(m, oas.Operation{
 		Audience: oas.CompanyInternal,
 		Method:   "GET",
 		Name:     "GetWidgetsRedirect",
 		Pattern:  "/widgets/redirect",
 		Tags:     []string{"widgets"},
-	}, (*GetWidgetsRedirectRequest).parse, s.GetWidgetsRedirect, oas.Fails(500).Body("application/json", e, Failures.ErrorBody))
+	}, (*GetWidgetsRedirectRequest).parse, s.GetWidgetsRedirect, oas.Fails(500).Body("application/json", e, Failures.ErrorBody)).
+		Answers(oas.Status(302).Headers("Location"), oas.Status(500, "application/json"))
 	oas.Handle(m, oas.Operation{
 		Audience: oas.CompanyInternal,
 		Method:   "GET",
@@ -141,7 +146,8 @@ func mountWidgets(m *oas.Mux, s WidgetsService, e Failures, g SecuritySchemas) {
 	}, (*GetWidgetsSecureRequest).parse, s.GetWidgetsSecure, oas.Fails(401).Body("application/json", e, Failures.ErrorBody)).
 		Secure(SecuritySchemeBearer, g.Bearer, func(r *GetWidgetsSecureRequest) (BearerInput, *string) {
 			return r, &r.Security.Bearer
-		})
+		}).
+		Answers(oas.Status(200, "application/json"), oas.Status(401, "application/json"))
 }
 
 type opPostClassicWidgets struct{}
@@ -214,6 +220,7 @@ type GetWidgetsListResult = oas.Response[opGetWidgetsList]
 
 var (
 	GetWidgetsList200    = oas.Reply[oas.Content[opGetWidgetsList, GetWidgetsListResponse]](200, "application/json")
+	GetWidgetsList400    = oas.Reply[oas.Content[opGetWidgetsList, ErrorBody]](400, "application/json")
 	GetWidgetsListCustom = oas.NewResponse[opGetWidgetsList]()
 )
 

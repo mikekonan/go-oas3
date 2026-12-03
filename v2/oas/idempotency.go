@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 )
 
 var (
@@ -34,8 +35,8 @@ type Idempotency[In Input] struct {
 	Key func(ctx context.Context, in In) (IdempotencyKey, error)
 	// Same is the fingerprint of the request. The same key with another
 	// fingerprint gets the mismatch status. Default: SHA-256 of the name of
-	// the operation and the body, so a key reused on another operation of
-	// the group is a mismatch too.
+	// the operation, the path with the query, and the body, so a key reused
+	// on another operation or another path is a mismatch too.
 	Same func(ctx context.Context, in In) (string, error)
 	// Busy decides what a request does while another one holds its key: it
 	// may wait and return true to try again, or return false to answer
@@ -44,7 +45,8 @@ type Idempotency[In Input] struct {
 	// Store keeps the responses of the group.
 	Store IdempotencyStore
 	// Keep decides whether to keep a response. Default: every response
-	// after the handler started, unless the client went away.
+	// after the handler started, even when the client went away or the
+	// handler panicked, so a retry never runs the handler again.
 	Keep func(ctx context.Context, out *Outgoing) bool
 }
 
@@ -159,7 +161,8 @@ func (g Idempotency[In]) fingerprint(ctx context.Context, in In) (string, error)
 		return g.Same(ctx, in)
 	}
 
-	sum := sha256.Sum256(append([]byte(in.Operation().Name+"\x00"), in.RawBody()...))
+	head := in.Operation().Name + "\x00" + in.Raw().URL.RequestURI() + "\x00"
+	sum := sha256.Sum256(append([]byte(head), in.RawBody()...))
 
 	return hex.EncodeToString(sum[:]), nil
 }
@@ -182,7 +185,7 @@ func (g Idempotency[In]) lock(ctx context.Context, key IdempotencyKey, busy int)
 // finish keeps the response and lets the key go. Neither error changes the
 // response: the handler has done its work.
 func (g Idempotency[In]) finish(ctx context.Context, key IdempotencyKey, fp string, unlock func(ctx context.Context) error, out *Outgoing) error {
-	keep := ctx.Err() == nil
+	keep := true
 	if g.Keep != nil {
 		keep = g.Keep(ctx, out)
 	}
@@ -210,7 +213,7 @@ func (o *Outgoing) kept() http.Header {
 
 	for k := range o.declared {
 		if vs := o.header.Values(k); len(vs) > 0 {
-			h[k] = append([]string(nil), vs...)
+			h[k] = slices.Clone(vs)
 		}
 	}
 

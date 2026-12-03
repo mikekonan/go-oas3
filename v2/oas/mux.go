@@ -2,6 +2,7 @@ package oas
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"encoding/xml"
@@ -74,8 +75,11 @@ type route struct {
 	fails    []FailStatus
 	pass     bool
 	branches [][]scheme
-	// answers are the statuses the steps of the route may answer with.
+	// answers are the statuses the steps and the free response of the
+	// route may answer with.
 	answers []statusSpec
+	// free lets the free response send what answers does not have (-compat).
+	free bool
 	// guarded are the schemes with a typed guard. A route with guards checks
 	// security after parsing; one without uses the CheckFunc of each scheme.
 	guarded []SecurityScheme
@@ -108,7 +112,10 @@ type call struct {
 	err    error
 }
 
-var errNilResponse = errors.New("service returned a nil response")
+var (
+	errNilResponse      = errors.New("service returned a nil response")
+	errStatusUndeclared = errors.New("the status is not declared")
+)
 
 // NewMux starts a mux on r. path reads path parameters. failures answers
 // failed requests; nil answers with the first failure as it is, which only
@@ -421,8 +428,12 @@ func (c *call) respond(w http.ResponseWriter, x reply) {
 		x = c.failure(x.fails)
 	}
 
+	if x.custom && !x.undeclared {
+		x = c.custom(x)
+	}
+
 	if x.undeclared {
-		c.fail(w, Event{Kind: EventUndeclared, Status: x.status, Err: fmt.Errorf("status %d is not declared", x.status)})
+		c.fail(w, Event{Kind: EventUndeclared, Status: x.status, Err: cmp.Or(x.cause, fmt.Errorf("status %d is not declared", x.status))})
 
 		return
 	}
@@ -475,6 +486,35 @@ func (c *call) respond(w http.ResponseWriter, x reply) {
 	c.status, c.body, c.sent = x.status, x.body, body
 	w.WriteHeader(x.status)
 	c.write(w, body)
+}
+
+// custom checks the free response of x-go-generics against what the
+// operation declares. A Content-Type set as a header counts as the content
+// type. With Free (-compat) the response goes out unchanged, as v1 sent it,
+// and only the observer hears of what is not declared.
+func (c *call) custom(x reply) reply {
+	y := x
+	y.headers = x.headers.Clone()
+	if ct := y.headers.Get("Content-Type"); ct != "" {
+		y.ct = cmp.Or(y.ct, ct)
+		y.headers.Del("Content-Type")
+	}
+
+	err := c.rt.admit(&y, x.body != nil || len(x.raw) > 0)
+	switch {
+	case c.rt.free:
+		if err != nil {
+			c.emit(Event{Kind: EventUndeclared, Status: x.status, Err: err})
+		}
+
+		return x
+	case err != nil:
+		x.undeclared, x.cause = true, err
+
+		return x
+	}
+
+	return y
 }
 
 // encode runs before WriteHeader, so a failure can still become a 500.

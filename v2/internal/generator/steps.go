@@ -434,7 +434,7 @@ func (generator *Generator) securityGetters(o operation, request string) []jen.C
 }
 
 // stepChain binds the steps of the operation to the route of one request
-// shape, and declares the statuses they may answer with.
+// shape.
 func (generator *Generator) stepChain(o operation, request string) *jen.Statement {
 	chain := jen.Null()
 	if len(o.steps) == 0 {
@@ -485,7 +485,24 @@ func (generator *Generator) stepChain(o operation, request string) *jen.Statemen
 		)
 	}
 
-	return chain.Op(".").Line().Id("Answers").Call(generator.answerStatuses(o)...)
+	return chain
+}
+
+// answers declares the statuses of the operation for the answers of its
+// steps and for the free response of x-go-generics. With -compat the free
+// response may send the rest too, as v1 did.
+func (generator *Generator) answers(o operation) *jen.Statement {
+	free := generator.useGenerics(o.op)
+	if len(o.steps) == 0 && !free {
+		return jen.Null()
+	}
+
+	chain := jen.Op(".").Line().Id("Answers").Call(generator.answerStatuses(o)...)
+	if free && generator.config.Compat {
+		chain.Op(".").Line().Id("Free").Call()
+	}
+
+	return chain
 }
 
 // answerStatuses are the statuses of the operation with their content types

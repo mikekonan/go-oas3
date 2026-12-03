@@ -193,12 +193,13 @@ func (rec *recorder) serve(t *testing.T, r *http.Request, reply func(req putRequ
 	m := oas.NewMux(stdRouter{mux}, (*http.Request).PathValue, nil, append(opts, oas.Observe(rec.hooks()))...)
 	m.Scheme("Bearer", oas.HTTPAuth("Authorization", "Bearer "), checkScheme("good"))
 	m.Scheme("Key", oas.APIKeyHeader("X-Key"), checkScheme("k1"))
+	// Free: the free responses of these cases behave as in v1.
 	oas.Handle(m, putOp, (*putRequest).parse, func(_ context.Context, req putRequest) putResponse {
 		rec.req = req
 		rec.n++
 
 		return reply(req)
-	})
+	}).Free()
 
 	if err := m.Done(); err != nil {
 		t.Fatalf("Done: %v", err)
@@ -376,6 +377,58 @@ func TestRespond(t *testing.T) {
 	}
 }
 
+// TestCustomIsChecked: the free response of x-go-generics may send only
+// what the operation declares; with Free it goes out as in v1.
+func TestCustomIsChecked(t *testing.T) {
+	ok := oas.NewResponse[opPut]().Status(200).ApplicationJson().Body(thingBody{"a"}).Header("X-Limit", "1")
+	tests := []struct {
+		name  string
+		free  bool
+		reply putResponse
+		code  int
+		event string
+	}{
+		{"declared", false, ok.Build(), 200, ""},
+		{"content type as a header", false, ok.ContentType("").Header("Content-Type", "application/json").Build(), 200, ""},
+		{"status", false, ok.Status(418).Build(), 500, "status 418: the status is not declared"},
+		{"header", false, ok.Header("X-Other", "b").Build(), 500, "header X-Other is not declared for status 200"},
+		{"content type", false, ok.TextHtml().Build(), 500, `content type "text/html" is not declared for status 200`},
+		{"free", true, ok.Status(418).Build(), 418, "status 418: the status is not declared"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var events []oas.Event
+			mux := http.NewServeMux()
+			m := oas.NewMux(stdRouter{mux}, (*http.Request).PathValue, nil, oas.Observe(oas.ObserverFunc(func(_ context.Context, e oas.Event) {
+				events = append(events, e)
+			})))
+			m.Scheme("Bearer", oas.HTTPAuth("Authorization", "Bearer "), checkScheme("good"))
+			m.Scheme("Key", oas.APIKeyHeader("X-Key"), checkScheme("k1"))
+			route := oas.Handle(m, putOp, (*putRequest).parse, func(context.Context, putRequest) putResponse { return tt.reply })
+			route.Answers(oas.Status(200, "application/json").Headers("X-Limit"))
+			if tt.free {
+				route.Free()
+			}
+
+			if err := m.Done(); err != nil {
+				t.Fatal(err)
+			}
+
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, goodRequest())
+			if w.Code != tt.code {
+				t.Fatalf("status %d %q", w.Code, w.Body.String())
+			}
+
+			e, found := lastEvent(events, oas.EventUndeclared)
+			if tt.event == "" && found || tt.event != "" && (!found || e.Err.Error() != tt.event) {
+				t.Fatalf("event %+v", e)
+			}
+		})
+	}
+}
+
 func TestReplyDoesNotShareState(t *testing.T) {
 	a := put200.Headers(rateHeaders{Limit: 1}).Body(thingBody{"a"})
 	b := put200.Headers(rateHeaders{Limit: 2}).Body(thingBody{"b"})
@@ -417,7 +470,7 @@ func TestContentTypePicksOperation(t *testing.T) {
 		op := oas.Operation{Name: ct, Method: http.MethodPost, Pattern: "/p", ContentType: ct}
 		oas.Handle(m, op, func(*putRequest, *oas.Parser) {}, func(context.Context, putRequest) putResponse {
 			return oas.NewResponse[opPut]().Status(200).TextHtml().Body(ct).Build()
-		})
+		}).Free()
 	}
 
 	if err := m.Done(); err != nil {
@@ -453,5 +506,15 @@ func TestT09RawRequest(t *testing.T) {
 
 	if rec.req.Raw().URL.Path != r.URL.Path {
 		t.Fatalf("raw request %v", rec.req.Raw().URL)
+	}
+
+	// Each call is a copy: a change to one reaches neither the next call
+	// nor the request.
+	first := rec.req.Raw()
+	first.Header.Set("Authorization", "changed")
+	first.URL.Path = "/changed"
+	next := rec.req.Raw()
+	if next.Header.Get("Authorization") != "Bearer good" || next.URL.Path != r.URL.Path {
+		t.Fatalf("a copy changed the request: %v %v", next.Header, next.URL)
 	}
 }

@@ -1,6 +1,7 @@
 package oas
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -50,7 +51,8 @@ type Finisher[Who any] interface {
 	Finish(ctx context.Context, who Who, out *Outgoing) error
 }
 
-// Outgoing is the response as it goes to the client.
+// Outgoing is the response as it goes to the client. Status and Body are
+// copies for one finisher; Set is the only way to change the response.
 type Outgoing struct {
 	// Status is the status on the wire.
 	Status int
@@ -319,12 +321,17 @@ func (c *call) finished(w http.ResponseWriter, x reply, body []byte) bool {
 	return true
 }
 
-// finishLast runs the last finisher kept and drops it. An error that only
-// reports goes to the observer and leaves the response as it is.
+// finishLast runs the last finisher kept and drops it. The finisher gets
+// its own copy of the status and the body, so it cannot change what the
+// client or the next finisher gets; only Set reaches the response. An
+// error that only reports goes to the observer and leaves the response as
+// it is.
 func (c *call) finishLast(out *Outgoing) error {
 	p := c.finish[len(c.finish)-1]
 	c.finish = c.finish[:len(c.finish)-1]
-	err := p.finish(c.ctx, out)
+	view := *out
+	view.Body = bytes.Clone(out.Body)
+	err := p.finish(c.ctx, &view)
 	if err != nil && p.step != "" {
 		c.emit(Event{Kind: EventStepFailed, Field: p.step, Err: err})
 	}

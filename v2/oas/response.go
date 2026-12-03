@@ -18,7 +18,13 @@ type reply struct {
 	url        string
 	set        bool
 	undeclared bool
-	fails      []Failure
+	// cause says why the response is undeclared, when it is more than the
+	// status.
+	cause error
+	// custom is the free response of x-go-generics: the mux checks it
+	// against the spec when it is sent.
+	custom bool
+	fails  []Failure
 	// allow are the headers a failure status declares: a finisher may set
 	// them, the mux sends none.
 	allow []string
@@ -319,15 +325,17 @@ func (AnyStatus[N]) from(r reply) AnyStatus[N] {
 }
 
 // ResponseBuilder is the free response of an operation marked x-go-generics:
-// any status, content type, header and body. It exists only where the spec
-// asks for it.
+// the status, content type and headers are chosen at run time, the body is
+// any value. It exists only where the spec asks for it. The mux checks it
+// when it is sent: what the operation does not declare gives the client 500
+// and the observer EventUndeclared; with -compat it goes out as it is.
 type ResponseBuilder[K any] struct {
 	r reply
 }
 
 // NewResponse starts a free response with the JSON content type.
 func NewResponse[K any]() ResponseBuilder[K] {
-	return ResponseBuilder[K]{r: reply{ct: "application/json", set: true}}
+	return ResponseBuilder[K]{r: reply{ct: "application/json", set: true, custom: true}}
 }
 
 // Status sets the status. A code that is not an HTTP status gives the

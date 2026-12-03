@@ -41,8 +41,10 @@ const (
 	EventWriteFailed
 	// EventCompleted: the response was sent.
 	EventCompleted
-	// EventUndeclared: the service chose a status the spec does not declare
-	// for the operation. The client gets 500.
+	// EventUndeclared: the service chose a status, a header or a content
+	// type the spec does not declare for the operation. The client gets 500.
+	// With Free (-compat) the response goes out as it is: the event has no
+	// Writer then, and the v1 Hooks do not get it, as v1 did not.
 	EventUndeclared
 	// EventFailed: the request failed: it did not parse, did not pass
 	// security, or the service returned Fail. Err is the cause, whatever
@@ -65,8 +67,9 @@ type Event struct {
 	Kind    EventKind
 	Op      *Operation
 	Request *http.Request
-	// Writer is set for EventMarshalFailed only, for inspection. The runtime
-	// writes the response itself.
+	// Writer is set for EventMarshalFailed and for an EventUndeclared that
+	// turned into 500, for inspection. The runtime writes the response
+	// itself.
 	Writer http.ResponseWriter
 	// In is the request part for parse, validation and part-parsed events.
 	In In
@@ -167,7 +170,7 @@ func (h *Hooks) Observe(_ context.Context, e Event) {
 	case EventMarshaled:
 		call2(h.ResponseBodyMarshalCompleted, r, name)
 	case EventMarshalFailed, EventUndeclared:
-		if h.ResponseBodyMarshalFailed != nil {
+		if h.ResponseBodyMarshalFailed != nil && e.Writer != nil {
 			h.ResponseBodyMarshalFailed(e.Writer, r, name, e.Err)
 		}
 	case EventWritten:

@@ -179,6 +179,7 @@ var changedByDefault = map[string]string{
 	"limit-zero":           "A required number fails at `0` when its bounds do not allow zero",
 	"limit-not-int":        "parameter that is not a number is read as `0`, as in v1, so it fails too",
 	"tag-short":            "Every item of a list is checked against the item schema",
+	"shelf-418":            "The free response `<Op>Custom` of x-go-generics",
 }
 
 func TestDiffGetItem(t *testing.T) {

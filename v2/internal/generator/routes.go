@@ -320,7 +320,7 @@ func (generator *Generator) service(swagger *openapi3.T, tag string, ops []opera
 				handle.Add(generator.secure(o, v.name+"Request")).Add(generator.stepChain(o, v.name+"Request"))
 			}
 
-			handles = append(handles, handle.Add(generator.telemetryChain(swagger, o, v)))
+			handles = append(handles, handle.Add(generator.answers(o)).Add(generator.telemetryChain(swagger, o, v)))
 		}
 	}
 

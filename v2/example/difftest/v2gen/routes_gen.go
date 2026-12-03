@@ -258,7 +258,9 @@ func mountShelves(m *oas.Mux, s ShelvesService, e Failures) {
 		Name:     "GetShelvesID",
 		Pattern:  "/shelves/{id}",
 		Tags:     []string{"shelves"},
-	}, (*GetShelvesIDRequest).parse, s.GetShelvesID, oas.Fails(404).Body("application/json", e, Failures.Echo))
+	}, (*GetShelvesIDRequest).parse, s.GetShelvesID, oas.Fails(404).Body("application/json", e, Failures.Echo)).
+		Answers(oas.Status(200, "application/json").Headers("x-shelf"), oas.Status(404, "application/json")).
+		Free()
 }
 
 type opGetBasic struct{}

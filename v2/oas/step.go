@@ -140,11 +140,21 @@ func (r *Route[P]) Step[In any, R any](name string, at Point, args []string, s S
 	return r
 }
 
-// Answers are the statuses of the operation, for the answers of its steps.
+// Answers are the statuses of the operation, for the answers of its steps
+// and for the free response of x-go-generics.
 func (r *Route[P]) Answers(list ...StatusSpec) *Route[P] {
 	for _, s := range list {
 		r.rt.answers = append(r.rt.answers, s.s)
 	}
+
+	return r
+}
+
+// Free lets the free response of x-go-generics send what the operation
+// does not declare, as v1 did; the observer still gets EventUndeclared.
+// The generator calls it with -compat.
+func (r *Route[P]) Free() *Route[P] {
+	r.rt.free = true
 
 	return r
 }
@@ -188,23 +198,38 @@ func (r *Route[P]) stepsAt(c *call, w http.ResponseWriter, req P, at Point) bool
 // answered turns the answer of a step into a reply, or into an undeclared
 // one when the operation does not declare what the answer has.
 func (c *call) answered(name string, a answer) reply {
-	st, ok := c.rt.declared(a.status)
-	if !ok {
+	x := reply{status: a.status, raw: a.body, set: true, ct: a.header.Get("Content-Type"), headers: http.Header{}}
+	for k, vs := range a.header {
+		if key := http.CanonicalHeaderKey(k); key != "Content-Type" {
+			x.headers[key] = slices.Clone(vs)
+		}
+	}
+
+	err := c.rt.admit(&x, len(a.body) > 0)
+	if err != nil {
+		if !errors.Is(err, errStatusUndeclared) {
+			c.emit(Event{Kind: EventStepFailed, Field: name, Err: err})
+		}
+
 		return reply{status: a.status, set: true, undeclared: true}
 	}
 
-	x := reply{status: a.status, raw: a.body, set: true, allow: st.headers, headers: http.Header{}}
-	for k, vs := range a.header {
-		key := http.CanonicalHeaderKey(k)
-		switch {
-		case key == "Content-Type":
-			x.ct = a.header.Get(k)
-		case slices.ContainsFunc(st.headers, func(h string) bool { return http.CanonicalHeaderKey(h) == key }):
-			x.headers[key] = slices.Clone(vs)
-		default:
-			c.emit(Event{Kind: EventStepFailed, Field: name, Err: fmt.Errorf("header %s is not declared for status %d", k, a.status)})
+	return x
+}
 
-			return reply{status: a.status, set: true, undeclared: true}
+// admit checks a response against what the route declares for its status:
+// the status, every header, and the content type of a body. A response
+// without a Content-Type gets the only one the status declares. allow
+// becomes the declared headers, so a finisher may set them.
+func (rt *route) admit(x *reply, body bool) error {
+	st, ok := rt.declared(x.status)
+	if !ok {
+		return fmt.Errorf("status %d: %w", x.status, errStatusUndeclared)
+	}
+
+	for key := range x.headers {
+		if !slices.ContainsFunc(st.headers, func(h string) bool { return http.CanonicalHeaderKey(h) == key }) {
+			return fmt.Errorf("header %s is not declared for status %d", key, x.status)
 		}
 	}
 
@@ -212,14 +237,14 @@ func (c *call) answered(name string, a answer) reply {
 	switch {
 	case x.ct == "" && len(st.cts) == 1:
 		x.ct = st.cts[0]
-	case x.ct == "" && len(a.body) == 0, slices.Contains(st.cts, mt):
+	case !body, slices.Contains(st.cts, mt):
 	default:
-		c.emit(Event{Kind: EventStepFailed, Field: name, Err: fmt.Errorf("content type %q is not declared for status %d", x.ct, a.status)})
-
-		return reply{status: a.status, set: true, undeclared: true}
+		return fmt.Errorf("content type %q is not declared for status %d", x.ct, x.status)
 	}
 
-	return x
+	x.allow = st.headers
+
+	return nil
 }
 
 // declared finds the status among the answers of the route: an exact match,

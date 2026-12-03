@@ -470,6 +470,31 @@ func TestT13FinisherSignsWireBytes(t *testing.T) {
 	})
 }
 
+// TestFinisherGetsACopy: a finisher that changes the status or the body
+// changes nothing for the client or for the finisher after it.
+func TestFinisherGetsACopy(t *testing.T) {
+	g := defaultGuards()
+	g.key = meddler{}
+	w, _, _ := signCase{guards: g}.serve(t, signedRequest("k1"))
+	if w.Code != 200 || w.Body.String() != `{"title":"t"}` || w.Header().Get("X-Signature") != digest("k1", w.Body.Bytes()) {
+		t.Fatalf("response %d %q %v", w.Code, w.Body.String(), w.Header())
+	}
+}
+
+// meddler passes every key and changes the response it finishes.
+type meddler struct{}
+
+func (meddler) Check(context.Context, bearerInput, oas.Credential) (caller, error) {
+	return caller{}, nil
+}
+
+func (meddler) Finish(_ context.Context, _ caller, out *oas.Outgoing) error {
+	out.Status = 599
+	clear(out.Body)
+
+	return nil
+}
+
 // TestT13GuardWithoutHTTP: the guard is an ordinary type; a test calls it
 // with its own input, no generated package and no server.
 func TestT13GuardWithoutHTTP(t *testing.T) {

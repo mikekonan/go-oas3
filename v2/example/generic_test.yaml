@@ -130,6 +130,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/GetWidgetsListResponse'
+        '400':
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
 
   /classic-widgets:
     post:

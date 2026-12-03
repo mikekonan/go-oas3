@@ -40,7 +40,8 @@ type (
 	}
 )
 
-func newFixture(t *testing.T) *fixture {
+// newFixture mounts the service. tune changes the idempotency group Loans.
+func newFixture(t *testing.T, tune ...func(g *oas.Idempotency[LoansStepInput])) *fixture {
 	t.Helper()
 	f := &fixture{j: &journal{}, calls: &atomic.Int32{}, lent: &atomic.Int32{}, obs: &observed{}}
 	f.store = &memStore{
@@ -53,10 +54,15 @@ func newFixture(t *testing.T) *fixture {
 		"book-9":  {status: http.StatusOK, header: http.Header{"X-Other": {"1"}}, body: []byte(`{}`)},
 		"book-10": {status: http.StatusOK, header: http.Header{"Content-Type": {"text/plain"}}, body: []byte(`{}`)},
 	}}
+	group := loans(f.store)
+	for _, fn := range tune {
+		fn(&group)
+	}
+
 	router := chi.NewRouter()
 	err := Mount(router, Services{
 		SecuritySchemas: SecuritySchemas{Token: tokens},
-		Steps:           Steps{Trail: trail{j: f.j}, Hold: f.hold, Note: note{}, Cache: c, Loans: loans(f.store)},
+		Steps:           Steps{Trail: trail{j: f.j}, Hold: f.hold, Note: note{}, Cache: c, Loans: group},
 		Books:           booksService{calls: f.calls},
 		Loans:           loansService{calls: f.lent},
 		Health:          healthService{},
@@ -265,6 +271,7 @@ func TestIdempotency(t *testing.T) {
 		{"first", "/loans", "t-alice", "k1", `{"book":1}`, 201, `{"book":1,"id":1}`, "1", 1, ""},
 		{"replay", "/loans", "t-alice", "k1", `{"book":1}`, 201, `{"book":1,"id":1}`, "1", 1, ""},
 		{"another body", "/loans", "t-alice", "k1", `{"book":2}`, 422, `{"error":"the idempotency key was used for another request"}`, "", 1, ""},
+		{"another query", "/loans?copy=2", "t-alice", "k1", `{"book":1}`, 422, `{"error":"the idempotency key was used for another request"}`, "", 1, ""},
 		{"another reader", "/loans", "t-bob", "k1", `{"book":1}`, 201, `{"book":1,"id":2}`, "2", 2, ""},
 		{"busy", "/loans", "t-alice", "k-busy", `{"book":1}`, 409, `{"error":"a request with this idempotency key is in progress"}`, "", 2, ""},
 		{"no key", "/loans", "t-alice", "", `{"book":1}`, 201, `{"book":1,"id":3}`, "3", 3, ""},
@@ -305,4 +312,76 @@ func TestIdempotency(t *testing.T) {
 			t.Fatalf("%s: held %v: a key was not let go", sc.name, f.store.held)
 		}
 	}
+}
+
+// post sends a loan request with an idempotency key.
+func (f *fixture) post(ctx context.Context, key string, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/loans", strings.NewReader(body))
+	req.Header.Set("Authorization", "Bearer t-alice")
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Idempotency-Key", key)
+	rec := httptest.NewRecorder()
+	f.router.ServeHTTP(rec, req)
+
+	return rec
+}
+
+// TestIdempotencyCallbacks: Same, Busy and Keep change what the defaults
+// do; by default a response is kept even when the client went away.
+func TestIdempotencyCallbacks(t *testing.T) {
+	t.Run("client went away", func(t *testing.T) {
+		f := newFixture(t)
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		f.post(ctx, "k1", `{"book":1}`)
+		if f.lent.Load() != 1 {
+			t.Fatalf("handler ran %d times, want 1", f.lent.Load())
+		}
+
+		rec := f.post(t.Context(), "k1", `{"book":1}`)
+		if rec.Code != 201 || f.lent.Load() != 1 {
+			t.Fatalf("got %d %s, handler ran %d times", rec.Code, rec.Body.String(), f.lent.Load())
+		}
+	})
+
+	t.Run("Keep", func(t *testing.T) {
+		f := newFixture(t, func(g *oas.Idempotency[LoansStepInput]) {
+			g.Keep = func(context.Context, *oas.Outgoing) bool { return false }
+		})
+		f.post(t.Context(), "k1", `{"book":1}`)
+		f.post(t.Context(), "k1", `{"book":1}`)
+		if f.lent.Load() != 2 {
+			t.Fatalf("handler ran %d times, want 2", f.lent.Load())
+		}
+	})
+
+	t.Run("Same", func(t *testing.T) {
+		f := newFixture(t, func(g *oas.Idempotency[LoansStepInput]) {
+			g.Same = func(context.Context, LoansStepInput) (string, error) { return "any", nil }
+		})
+		f.post(t.Context(), "k1", `{"book":1}`)
+		rec := f.post(t.Context(), "k1", `{"book":2}`)
+		if rec.Code != 201 || strings.TrimSpace(rec.Body.String()) != `{"book":1,"id":1}` {
+			t.Fatalf("got %d %s", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("Busy", func(t *testing.T) {
+		var attempts []int
+		var f *fixture
+		f = newFixture(t, func(g *oas.Idempotency[LoansStepInput]) {
+			g.Busy = func(_ context.Context, key oas.IdempotencyKey, attempt int) bool {
+				attempts = append(attempts, attempt)
+				f.store.mu.Lock()
+				delete(f.store.held, key)
+				f.store.mu.Unlock()
+
+				return true
+			}
+		})
+		rec := f.post(t.Context(), "k-busy", `{"book":1}`)
+		if rec.Code != 201 || !slices.Equal(attempts, []int{1}) {
+			t.Fatalf("got %d %s, attempts %v", rec.Code, rec.Body.String(), attempts)
+		}
+	})
 }
