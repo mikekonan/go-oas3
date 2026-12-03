@@ -23,9 +23,11 @@ func openMap(s *openapi3.Schema) bool {
 
 // inlineObject: s is an object with properties that has no Go type of its
 // own: it is not under components, and no extension names a type for it.
+// Without -compat one with additionalProperties too is a struct, as it is
+// under components; v1 made it a map, which lost the properties.
 func (typ *Type) inlineObject(s *openapi3.Schema) bool {
 	return s != nil && len(s.Properties) > 0 && s.AnyOf == nil && s.OneOf == nil && len(s.AllOf) == 0 &&
-		len(s.Enum) == 0 && !typ.hasXGoType(s) && !openMap(s) && isSchemaType(s.Type, "object")
+		len(s.Enum) == 0 && !typ.hasXGoType(s) && (!openMap(s) || !typ.config.Compat) && isSchemaType(s.Type, "object")
 }
 
 // nestTypes names the objects written in place: the parent type and the

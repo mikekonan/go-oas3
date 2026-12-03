@@ -677,6 +677,10 @@ unless the item says otherwise.
   of the top object. An optional object without `x-go-pointer` whose fields
   are all zero counts as absent and is not checked, as an optional number
   at `0` is.
+- An object written in place with both `properties` and
+  `additionalProperties` is a struct of its properties, as one under
+  `components` is. v1 made it a map of the `additionalProperties` type, so
+  a valid object could fail to decode and its properties were not checked.
 - An optional property with `x-go-pointer` that comes with a zero its
   bounds do not allow fails: `""` with `minLength: 1`, `0` with
   `minimum: 1`. v1 let such a number through as "not set".

@@ -435,6 +435,13 @@ components:
           type: array
           maxItems: 0
           items: {type: string}
+        attrs:
+          type: object
+          required: [color]
+          properties:
+            color: {type: string, minLength: 2}
+            size: {type: integer}
+          additionalProperties: {type: string}
     Copy:
       type: object
       required: [copies]

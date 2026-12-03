@@ -17,6 +17,7 @@ import (
 
 var (
 	errCodeIsRequired                                    = errors.New("code is required")
+	errColorIsRequired                                   = errors.New("color is required")
 	errCopiesIsRequired                                  = errors.New("copies is required")
 	errCountIsRequired                                   = errors.New("count is required")
 	errEmailIsRequired                                   = errors.New("email is required")
@@ -38,6 +39,7 @@ var (
 )
 
 type Book struct {
+	Attrs    BookAttrs          `json:"attrs,omitzero" xml:"attrs,omitempty"`
 	Author   BookAuthor         `json:"author,omitzero" xml:"author,omitempty"`
 	ByLang   map[string]Edition `json:"byLang,omitzero" xml:"byLang,omitempty"`
 	Copies   int                `json:"copies" xml:"copies"`
@@ -116,6 +118,7 @@ func (body Book) MarshalXML(e *xml.Encoder, start xml.StartElement) error {
 
 func (body Book) Validate() error {
 	return validation.ValidateStruct(&body,
+		validation.Field(&body.Attrs, validation.Skip.When(reflect.ValueOf(body.Attrs).IsZero())),
 		validation.Field(&body.Author, validation.Skip.When(reflect.ValueOf(body.Author).IsZero())),
 		validation.Field(&body.ByLang),
 		validation.Field(&body.Editions, validation.By(oas.Unique)),
@@ -696,6 +699,58 @@ func (enum *PostFormats200ApplicationJson) UnmarshalJSON(data []byte) error {
 
 func (enum *PostFormats200ApplicationJson) UnmarshalText(text []byte) error {
 	return oas.TextEnum(text, enum)
+}
+
+type BookAttrs struct {
+	Color string `json:"color" xml:"color"`
+	Size  int    `json:"size" xml:"size"`
+}
+
+func (body *BookAttrs) UnmarshalJSON(data []byte) error {
+	type plain BookAttrs
+	type bookAttrs struct {
+		plain
+		Color *string `json:"color" xml:"color"`
+	}
+
+	var value bookAttrs
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if err := oas.Take(value.Color, &value.plain.Color, errColorIsRequired); err != nil {
+		return err
+	}
+
+	*body = BookAttrs(value.plain)
+
+	return nil
+}
+
+func (body *BookAttrs) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	type plain BookAttrs
+	type bookAttrs struct {
+		plain
+		Color *string `json:"color" xml:"color"`
+	}
+
+	var value bookAttrs
+	if err := d.DecodeElement(&value, &start); err != nil {
+		return err
+	}
+
+	if err := oas.Take(value.Color, &value.plain.Color, errColorIsRequired); err != nil {
+		return err
+	}
+
+	*body = BookAttrs(value.plain)
+
+	return nil
+}
+
+func (body BookAttrs) Validate() error {
+	return validation.ValidateStruct(&body,
+		validation.Field(&body.Color, validation.Required, validation.RuneLength(2, 0)))
 }
 
 type BookAuthor struct {
