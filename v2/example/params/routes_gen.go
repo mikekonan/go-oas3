@@ -89,6 +89,7 @@ type BooksService interface {
 	PostBooksApplicationJson(ctx context.Context, req PostBooksApplicationJsonRequest) PostBooksResponse
 	PostBooksApplicationXml(ctx context.Context, req PostBooksApplicationXmlRequest) PostBooksResponse
 	GetBooksID(ctx context.Context, req GetBooksIDRequest) GetBooksIDResponse
+	PostFormats(ctx context.Context, req PostFormatsRequest) PostFormatsResponse
 }
 
 // BooksHandler mounts the operations of Books on r and returns r. It serves as v1
@@ -143,6 +144,15 @@ func mountBooks(m *oas.Mux, s BooksService, e Failures) {
 		Pattern:  "/books/{id}",
 		Tags:     []string{"books"},
 	}, (*GetBooksIDRequest).parse, s.GetBooksID, oas.Fails(400).Body("application/json", e, Failures.Problem), oas.Fails(404).Body("application/json", e, Failures.Problem))
+	oas.Handle(m, oas.Operation{
+		Audience:     oas.CompanyInternal,
+		BodyRequired: true,
+		ContentType:  "application/json",
+		Method:       "POST",
+		Name:         "PostFormats",
+		Pattern:      "/formats",
+		Tags:         []string{"books"},
+	}, (*PostFormatsRequest).parse, s.PostFormats, oas.Fails(400))
 }
 
 type MembersService interface {
@@ -427,6 +437,48 @@ type GetBooksIDRequest struct {
 func (r *GetBooksIDRequest) parse(p *oas.Parser) {
 	p.Path("id", &r.Path.ID, strconv.Atoi)
 	p.Validate(oas.InPath, r.Path.Validate)
+}
+
+type opPostFormats struct{}
+
+type PostFormatsResponse = oas.Response[opPostFormats]
+
+var (
+	PostFormats200 = oas.Reply[oas.Headers[PostFormats200Headers, oas.Content[opPostFormats, PostFormats200ApplicationJson]]](200, "application/json")
+	PostFormats400 = oas.Reply[oas.Response[opPostFormats]](400, "")
+)
+
+type PostFormats200Headers struct {
+	XFormat PostFormats200HeadersXFormat
+}
+
+func (h PostFormats200Headers) Apply(dst http.Header) {
+	dst.Set("x-format", cast.ToString(h.XFormat))
+}
+
+type PostFormatsRequestQuery struct {
+	Formats []PostFormatsQueryFormatsItem
+}
+
+func (query PostFormatsRequestQuery) GetFormats() []PostFormatsQueryFormatsItem {
+	return query.Formats
+}
+
+func (query PostFormatsRequestQuery) Validate() error {
+	return nil
+}
+
+type PostFormatsRequest struct {
+	oas.Request[opPostFormats]
+	Body  PostFormatsRequestBody
+	Query PostFormatsRequestQuery
+}
+
+func (r *PostFormatsRequest) parse(p *oas.Parser) {
+	p.QueryAll("formats", &r.Query.Formats, oas.Enum, oas.Optional)
+	p.Validate(oas.InQuery, r.Query.Validate)
+	p.Body(&r.Body, oas.JSON)
+	p.Validate(oas.InBody, r.Body.Validate)
 }
 
 type opPostMembersMember struct{}

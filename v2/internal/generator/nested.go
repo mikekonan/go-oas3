@@ -7,8 +7,9 @@ import (
 	"github.com/getkin/kin-openapi/openapi3"
 )
 
-// nestedType is an object written in place inside another schema. It gets
-// a struct of its own, as a schema of components does.
+// nestedType is an object written in place inside another schema, or an
+// enum of list items or map values. It gets a type of its own, as a schema
+// of components does.
 type nestedType struct {
 	name  string
 	ref   *openapi3.SchemaRef
@@ -30,7 +31,9 @@ func (typ *Type) inlineObject(s *openapi3.Schema) bool {
 // nestTypes names the objects written in place: the parent type and the
 // property, then Item for a list item and Value for a map value, such as
 // ParcelSize or ParcelSizesItem. The parents are the types components()
-// makes: the schemas of components and the bodies written in place.
+// makes: the schemas of components and the bodies written in place. An
+// enum of list items or map values is named the same way; so are the enum
+// of the items of a list parameter and the enum of a response header.
 // A name that another type has already stops generation.
 func (generator *Generator) nestTypes(swagger *openapi3.T) []error {
 	typ, n := generator.typee, generator.normalizer
@@ -44,14 +47,16 @@ func (generator *Generator) nestTypes(swagger *openapi3.T) []error {
 	}
 
 	var walk func(name string, s *openapi3.Schema, where string)
-	nest := func(name string, ref *openapi3.SchemaRef, where string) {
+	// enum: an enum here has no other name. The enum of a property or a
+	// parameter has the name that enums() gives it.
+	nest := func(name string, ref *openapi3.SchemaRef, where string, enum bool) {
 		// A $ref has its type under its own name.
 		if ref == nil || ref.Ref != "" || ref.Value == nil {
 			return
 		}
 
 		name = n.normalize(name)
-		if typ.inlineObject(ref.Value) {
+		if typ.inlineObject(ref.Value) || enum && len(ref.Value.Enum) > 0 && !typ.hasXGoType(ref.Value) {
 			if _, ok := typ.nested[ref.Value]; ok {
 				return
 			}
@@ -72,11 +77,11 @@ func (generator *Generator) nestTypes(swagger *openapi3.T) []error {
 
 	walk = func(name string, s *openapi3.Schema, where string) {
 		for _, p := range sortedMapKeys(s.Properties) {
-			nest(name+title(n.normalize(p)), s.Properties[p], where+".properties."+p)
+			nest(name+title(n.normalize(p)), s.Properties[p], where+".properties."+p, false)
 		}
 
-		nest(name+"Item", s.Items, where+".items")
-		nest(name+"Value", s.AdditionalProperties.Schema, where+".additionalProperties")
+		nest(name+"Item", s.Items, where+".items", true)
+		nest(name+"Value", s.AdditionalProperties.Schema, where+".additionalProperties", true)
 	}
 
 	root := func(name string, ref *openapi3.SchemaRef, where string) {
@@ -92,6 +97,44 @@ func (generator *Generator) nestTypes(swagger *openapi3.T) []error {
 
 	for _, b := range generator.inlineBodies(swagger) {
 		root(b.name, b.ref, b.where)
+	}
+
+	// The enum of the items of a list parameter, <Op><In><Param>Item, and
+	// the enum of a response header, <Op><Status>Headers<Header>.
+	for _, pathEntry := range sortedMapEntries(swagger.Paths.Map()) {
+		for _, opEntry := range sortedMapEntries(pathEntry.Value.Operations()) {
+			opName := n.normalizeOperationName(pathEntry.Key, opEntry.Key)
+			where := opEntry.Key + " " + pathEntry.Key
+			for _, p := range opEntry.Value.Parameters {
+				if p.Value != nil && p.Value.Schema != nil && p.Value.Schema.Ref == "" && p.Value.Schema.Value != nil {
+					name := opName + title(p.Value.In) + n.normalize(p.Value.Name) + "Item"
+					nest(name, p.Value.Schema.Value.Items, where+" parameter "+p.Value.Name+".items", true)
+				}
+			}
+
+			if opEntry.Value.Responses == nil {
+				continue
+			}
+
+			for _, status := range sortedMapKeys(opEntry.Value.Responses.Map()) {
+				resp := opEntry.Value.Responses.Value(status)
+				if resp == nil || resp.Value == nil {
+					continue
+				}
+
+				statusName := status
+				if status == "default" {
+					statusName = "Default"
+				}
+
+				for _, h := range sortedMapKeys(resp.Value.Headers) {
+					if ref := resp.Value.Headers[h]; ref != nil && ref.Value != nil {
+						name := opName + statusName + "Headers" + n.normalize(h)
+						nest(name, ref.Value.Schema, where+" response "+status+" header "+h, true)
+					}
+				}
+			}
+		}
 	}
 
 	return errs

@@ -161,6 +161,43 @@ func TestBody(t *testing.T) {
 	}
 }
 
+// TestEnums covers the enums that have no name in the spec: of list
+// items in a query, a body property, list items in a body, a response
+// header and a response body.
+func TestEnums(t *testing.T) {
+	srv := newServer(t)
+
+	cases := []struct {
+		name, query, body string
+		status            int
+		header, want      string
+	}{
+		{"valid", "?formats=audio&formats=paper", `{"layout":"grid","sizes":["s","m"]}`, 200, "audio", `"audio"`},
+		{"no query", "", `{}`, 200, "paper", `"paper"`},
+		{"query item off enum", "?formats=video", `{}`, 400, "", ""},
+		{"body property off enum", "", `{"layout":"table"}`, 400, "", ""},
+		{"body item off enum", "", `{"sizes":["s","xl"]}`, 400, "", ""},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req, _ := http.NewRequest(http.MethodPost, srv.URL+"/formats"+tc.query, strings.NewReader(tc.body))
+			req.Header.Set("Content-Type", "application/json")
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatalf("do: %v", err)
+			}
+
+			defer resp.Body.Close()
+			raw, _ := io.ReadAll(resp.Body)
+			body := string(bytes.TrimSpace(raw))
+			if resp.StatusCode != tc.status || resp.Header.Get("x-format") != tc.header || tc.want != "" && body != tc.want {
+				t.Fatalf("got %d %q %s, want %d %q %s", resp.StatusCode, resp.Header.Get("x-format"), body, tc.status, tc.header, tc.want)
+			}
+		})
+	}
+}
+
 // TestMount: one call mounts every service, a missing service is an
 // error at start, every wrapper sees the operation with its x-* keys, and
 // RouteBy puts an operation on its own router.
@@ -194,7 +231,7 @@ func TestMount(t *testing.T) {
 	}
 
 	get, byID := seen["GetBooks"], seen["GetBooksID"]
-	if len(seen) != 7 || get.Pattern != "/books" || !slices.Equal(get.Tags, []string{"books"}) || get.Audience != oas.CompanyInternal ||
+	if len(seen) != 8 || get.Pattern != "/books" || !slices.Equal(get.Tags, []string{"books"}) || get.Audience != oas.CompanyInternal ||
 		string(get.Extensions["x-rate-limit"]) != "10" || string(get.Extensions["x-owner"]) != `{"team":"shelf"}` {
 		t.Fatalf("operations %+v", seen)
 	}

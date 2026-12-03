@@ -44,6 +44,7 @@ func (generator *Generator) Check(swagger *openapi3.T) error {
 	errs = append(errs, generator.telemetryRules(swagger, ops)...)
 	errs = append(errs, generator.stepRules(swagger, ops)...)
 	errs = append(errs, generator.nameRules(swagger, ops)...)
+	errs = append(errs, generator.enumRules(swagger, ops)...)
 	for _, o := range ops {
 		if _, err := generator.audience(swagger, o.op); err != nil {
 			errs = append(errs, fmt.Errorf("%s %s: %w", o.method, o.path, err))
@@ -135,6 +136,53 @@ func (generator *Generator) nameRules(swagger *openapi3.T, ops []operation) []er
 	}
 
 	return errs
+}
+
+// enumRules: an enum becomes a string type with a constant for each value,
+// so each value is a string, or null, and gives a constant name of its own.
+// v1 panicked on other values and wrote code that did not compile on a
+// clash, so the rules hold with -compat too. An enum with x-go-type or a
+// format of its own type has no constants.
+func (generator *Generator) enumRules(swagger *openapi3.T, ops []operation) []error {
+	var errs []error
+	for _, v := range eachSchema(swagger, ops) {
+		if !v.fresh || len(v.ref.Value.Enum) == 0 || generator.shouldUseExternalTypeAlias(v.ref.Value) {
+			continue
+		}
+
+		if i := slices.IndexFunc(v.ref.Value.Enum, notString); i >= 0 {
+			errs = append(errs, fmt.Errorf("%s: enum value %v is not a string: only string enums are supported, quote the value if it is a string", v.where, v.ref.Value.Enum[i]))
+			continue
+		}
+
+		seen := map[string]string{}
+		for _, raw := range v.ref.Value.Enum {
+			value, ok := raw.(string)
+			if !ok {
+				continue
+			}
+
+			suffix := generator.normalizer.normalize(title(value))
+			prev, clash := seen[suffix]
+			switch {
+			case suffix == "":
+				errs = append(errs, fmt.Errorf("%s: enum value %q gives no Go name for its constant", v.where, value))
+			case clash:
+				errs = append(errs, fmt.Errorf("%s: enum values %q and %q give one constant name", v.where, prev, value))
+			default:
+				seen[suffix] = value
+			}
+		}
+	}
+
+	return errs
+}
+
+// notString reports an enum value that is not a string or null.
+func notString(raw any) bool {
+	_, ok := raw.(string)
+
+	return !ok && raw != nil
 }
 
 // jsonKey is the isValidTag of encoding/json.

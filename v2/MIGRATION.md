@@ -454,6 +454,17 @@ behaviour.
   for a list item and `Value` for a map value, such as `ParcelSizesItem`.
   v1 named a type that it did not declare, so the code did not compile.
   A generated name that another type already has stops generation.
+- An enum written in place gets its own type too, where v1 named a type
+  that it did not declare: a list item or a map value, such as
+  `ParcelTagsItem`; the item of a list parameter, `<Op><In><Param>Item`; a
+  response header, `<Op><Status>Headers<Header>`; and a body, under the
+  name of the body type. The enum of a property of such a body is
+  `<Body><Property>Enum`. v1 put the content type in that name, so the
+  field had a type that was not declared.
+- Enum values must be strings, and each value must give a constant name
+  of its own: `by-air` and `by_air` both give `ByAir`. Other values stop
+  generation; v1 stopped with a panic, or wrote code that did not compile.
+  A `null` value is allowed and gets no constant.
 - A content without a schema gets the schema of its type: a string for
   `text/*` and XML, bytes for binary types, any value for JSON. v1 stopped
   with a panic.

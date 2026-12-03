@@ -24,7 +24,7 @@ type served struct {
 }
 
 func TestSpecFor(t *testing.T) {
-	all := []string{"get /books", "get /books/{id}", "get /shelves/{shelf}", "post /books", "post /members/{member}", "put /shelves/{shelf}"}
+	all := []string{"get /books", "get /books/{id}", "get /shelves/{shelf}", "post /books", "post /formats", "post /members/{member}", "put /shelves/{shelf}"}
 	cases := []struct {
 		audience oas.Audience
 		show     func(ext string) bool

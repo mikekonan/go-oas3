@@ -106,6 +106,47 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Seen'
+  /formats:
+    post:
+      tags: [books]
+      parameters:
+        - in: query
+          name: formats
+          schema:
+            type: array
+            items:
+              type: string
+              enum: [paper, audio]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                layout:
+                  type: string
+                  enum: [grid, list]
+                sizes:
+                  type: array
+                  items:
+                    type: string
+                    enum: [s, m]
+      responses:
+        "200":
+          description: the first format, in a header and in the body
+          headers:
+            x-format:
+              schema:
+                type: string
+                enum: [paper, audio]
+          content:
+            application/json:
+              schema:
+                type: string
+                enum: [paper, audio]
+        "400":
+          description: bad request
   /books/{id}:
     get:
       tags: [books]

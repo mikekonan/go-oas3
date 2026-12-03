@@ -388,7 +388,12 @@ func (generator *Generator) enumFromSchema(name string, schema *openapi3.SchemaR
 	enumValues := make([]jen.Code, 0, len(schema.Value.Enum))
 	enumNames := []jen.Code{jen.Id("enum"), jen.Id(generator.errVar(fmt.Sprintf("invalid %s enum value", name)))}
 	for _, raw := range schema.Value.Enum {
-		value := raw.(string)
+		// Check let only strings and null through; null has no constant.
+		value, ok := raw.(string)
+		if !ok {
+			continue
+		}
+
 		valName := name + generator.normalizer.normalize(title(value))
 		enumValues = append(enumValues, jen.Id(valName).Id(name).Op("=").Lit(value))
 		enumNames = append(enumNames, jen.Id(valName))
@@ -719,6 +724,11 @@ func (generator *Generator) componentFromSchema(name string, parentSchema *opena
 	}
 
 	if len(parentSchema.Value.Properties) == 0 {
+		// An enum written in place is an enum type under this name.
+		if len(parentSchema.Value.Enum) > 0 && parentSchema.Ref == "" {
+			return generator.enumFromSchema(name, parentSchema)
+		}
+
 		if len(parentSchema.Value.Enum) > 0 {
 			generator.typee.fillGoType(typeDeclaration, "", name+"Enum", parentSchema, false, false)
 			return typeDeclaration
@@ -888,84 +898,26 @@ func (generator *Generator) enums(swagger *openapi3.T) jen.Code {
 
 		for _, method := range operationMethods {
 			operation := pathItem.Operations()[method]
-			var requestBodyResults []jen.Code
-
 			name := generator.normalizer.normalizeOperationName(path, method)
 
-			if operation.RequestBody != nil {
-				// Sort content types to ensure deterministic request body enum generation order
-				var contentTypes []string
-				for contentType := range operation.RequestBody.Value.Content {
-					contentTypes = append(contentTypes, contentType)
-				}
-				slices.Sort(contentTypes)
-
-				for _, contentType := range contentTypes {
-					mediaType := operation.RequestBody.Value.Content[contentType]
-					schema := mediaType.Schema
-
-					namePrefix := generator.normalizer.normalize(name + generator.normalizer.contentType(contentType))
-
-					if len(schema.Value.Enum) > 0 {
-						requestBodyResults = append(requestBodyResults, generator.enumFromSchema(namePrefix+"RequestBodyEnum", schema))
-						continue
-					}
-
-					if enums := generator.propertyEnums(namePrefix, schema.Value); enums != nil {
-						requestBodyResults = append(requestBodyResults, enums)
-					}
-				}
-			}
-
-			var responseResults []jen.Code
-			// Sort response status codes to ensure deterministic response enum generation order
-			var statusCodes []string
-			for statusCode := range operation.Responses.Map() {
-				statusCodes = append(statusCodes, statusCode)
-			}
-			slices.Sort(statusCodes)
-
-			for _, statusCode := range statusCodes {
-				response := operation.Responses.Map()[statusCode]
-
-				// Sort content types to ensure deterministic response content enum generation order
-				var contentTypes []string
-				for contentType, mediaType := range response.Value.Content {
-					if mediaType.Schema.Ref == "" { // only inline schemas
-						contentTypes = append(contentTypes, contentType)
-					}
-				}
-				slices.Sort(contentTypes)
-
-				for _, contentType := range contentTypes {
-					mediaType := response.Value.Content[contentType]
-					schema := mediaType.Schema
-					namePrefix := generator.normalizer.normalize(name + generator.normalizer.contentType(contentType))
-
-					if len(schema.Value.Enum) > 0 {
-						responseResults = append(responseResults, generator.enumFromSchema(namePrefix+"ResponseBodyEnum", schema))
-						continue
-					}
-
-					if enums := generator.propertyEnums(namePrefix, schema.Value); enums != nil {
-						responseResults = append(responseResults, enums)
-					}
-				}
-			}
-
-			var paramResults []jen.Code
 			for _, p := range operation.Parameters {
 				if p.Value.Schema.Ref == "" && len(p.Value.Schema.Value.Enum) > 0 {
-					paramResults = append(paramResults, generator.enumFromSchema(generator.paramTypeName(name, p.Value), p.Value.Schema))
+					pathsResult = append(pathsResult, generator.enumFromSchema(generator.paramTypeName(name, p.Value), p.Value.Schema))
 				}
 			}
+		}
+	}
 
-			// Combine request body and response results for this operation
-			var operationResults []jen.Code
-			operationResults = append(operationResults, responseResults...)
-			operationResults = append(operationResults, requestBodyResults...)
-			operationResults = append(operationResults, paramResults...)
-			pathsResult = append(pathsResult, operationResults...)
+	// The enums of the properties of a body written in place, under the
+	// name of the body type. A body that is an enum is declared by
+	// components().
+	for _, b := range generator.inlineBodies(swagger) {
+		if b.ref == nil || b.ref.Ref != "" || b.ref.Value == nil {
+			continue
+		}
+
+		if enums := generator.propertyEnums(b.name, b.ref.Value); enums != nil {
+			pathsResult = append(pathsResult, enums)
 		}
 	}
 

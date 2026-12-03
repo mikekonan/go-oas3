@@ -1,0 +1,20 @@
+# category: spec-shape
+# The generated enum is a string type; v1 panicked on other values.
+# want: components.schemas.Parcel.properties.size: enum value 1 is not a string
+openapi: 3.0.3
+info: {title: t, version: 1.0.0, x-audience: company-internal}
+paths:
+  /parcels:
+    post:
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Parcel"}
+      responses:
+        "204": {description: kept}
+components:
+  schemas:
+    Parcel:
+      type: object
+      properties:
+        size: {type: integer, enum: [1, 2]}

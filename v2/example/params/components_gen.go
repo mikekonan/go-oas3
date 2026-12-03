@@ -14,12 +14,17 @@ import (
 )
 
 var (
-	errCopiesIsRequired     = errors.New("copies is required")
-	errEmailIsRequired      = errors.New("email is required")
-	errInvalidKindEnumValue = errors.New("invalid Kind enum value")
-	errNameIsRequired       = errors.New("name is required")
-	errTextIsRequired       = errors.New("text is required")
-	errYearIsRequired       = errors.New("year is required")
+	errCopiesIsRequired                                 = errors.New("copies is required")
+	errEmailIsRequired                                  = errors.New("email is required")
+	errInvalidKindEnumValue                             = errors.New("invalid Kind enum value")
+	errInvalidPostFormats200ApplicationJsonEnumValue    = errors.New("invalid PostFormats200ApplicationJson enum value")
+	errInvalidPostFormats200HeadersXFormatEnumValue     = errors.New("invalid PostFormats200HeadersXFormat enum value")
+	errInvalidPostFormatsQueryFormatsItemEnumValue      = errors.New("invalid PostFormatsQueryFormatsItem enum value")
+	errInvalidPostFormatsRequestBodyLayoutEnumEnumValue = errors.New("invalid PostFormatsRequestBodyLayoutEnum enum value")
+	errInvalidPostFormatsRequestBodySizesItemEnumValue  = errors.New("invalid PostFormatsRequestBodySizesItem enum value")
+	errNameIsRequired                                   = errors.New("name is required")
+	errTextIsRequired                                   = errors.New("text is required")
+	errYearIsRequired                                   = errors.New("year is required")
 )
 
 type Book struct {
@@ -373,6 +378,30 @@ func (body Seen) Validate() error {
 
 type Title = string
 
+type PostFormatsRequestBody struct {
+	Layout PostFormatsRequestBodyLayoutEnum  `json:"layout" xml:"layout"`
+	Sizes  []PostFormatsRequestBodySizesItem `json:"sizes" xml:"sizes"`
+}
+
+func (body PostFormatsRequestBody) Validate() error {
+	return nil
+}
+
+type PostFormats200ApplicationJson string
+
+var (
+	PostFormats200ApplicationJsonPaper PostFormats200ApplicationJson = "paper"
+	PostFormats200ApplicationJsonAudio PostFormats200ApplicationJson = "audio"
+)
+
+func (enum PostFormats200ApplicationJson) Check() error {
+	return oas.OneOf(enum, errInvalidPostFormats200ApplicationJsonEnumValue, PostFormats200ApplicationJsonPaper, PostFormats200ApplicationJsonAudio)
+}
+
+func (enum *PostFormats200ApplicationJson) UnmarshalJSON(data []byte) error {
+	return oas.DecodeEnum(data, enum)
+}
+
 type BookAuthor struct {
 	Born int    `json:"born" xml:"born"`
 	Name string `json:"name" xml:"name"`
@@ -424,6 +453,66 @@ func (body BookAuthor) Validate() error {
 	return validation.ValidateStruct(&body,
 		validation.Field(&body.Born, validation.Min(1000)),
 		validation.Field(&body.Name, validation.Required, validation.RuneLength(2, 0)))
+}
+
+type PostFormatsRequestBodySizesItem string
+
+var (
+	PostFormatsRequestBodySizesItemS PostFormatsRequestBodySizesItem = "s"
+	PostFormatsRequestBodySizesItemM PostFormatsRequestBodySizesItem = "m"
+)
+
+func (enum PostFormatsRequestBodySizesItem) Check() error {
+	return oas.OneOf(enum, errInvalidPostFormatsRequestBodySizesItemEnumValue, PostFormatsRequestBodySizesItemS, PostFormatsRequestBodySizesItemM)
+}
+
+func (enum *PostFormatsRequestBodySizesItem) UnmarshalJSON(data []byte) error {
+	return oas.DecodeEnum(data, enum)
+}
+
+type PostFormatsQueryFormatsItem string
+
+var (
+	PostFormatsQueryFormatsItemPaper PostFormatsQueryFormatsItem = "paper"
+	PostFormatsQueryFormatsItemAudio PostFormatsQueryFormatsItem = "audio"
+)
+
+func (enum PostFormatsQueryFormatsItem) Check() error {
+	return oas.OneOf(enum, errInvalidPostFormatsQueryFormatsItemEnumValue, PostFormatsQueryFormatsItemPaper, PostFormatsQueryFormatsItemAudio)
+}
+
+func (enum *PostFormatsQueryFormatsItem) UnmarshalJSON(data []byte) error {
+	return oas.DecodeEnum(data, enum)
+}
+
+type PostFormats200HeadersXFormat string
+
+var (
+	PostFormats200HeadersXFormatPaper PostFormats200HeadersXFormat = "paper"
+	PostFormats200HeadersXFormatAudio PostFormats200HeadersXFormat = "audio"
+)
+
+func (enum PostFormats200HeadersXFormat) Check() error {
+	return oas.OneOf(enum, errInvalidPostFormats200HeadersXFormatEnumValue, PostFormats200HeadersXFormatPaper, PostFormats200HeadersXFormatAudio)
+}
+
+func (enum *PostFormats200HeadersXFormat) UnmarshalJSON(data []byte) error {
+	return oas.DecodeEnum(data, enum)
+}
+
+type PostFormatsRequestBodyLayoutEnum string
+
+var (
+	PostFormatsRequestBodyLayoutEnumGrID PostFormatsRequestBodyLayoutEnum = "grid"
+	PostFormatsRequestBodyLayoutEnumList PostFormatsRequestBodyLayoutEnum = "list"
+)
+
+func (enum PostFormatsRequestBodyLayoutEnum) Check() error {
+	return oas.OneOf(enum, errInvalidPostFormatsRequestBodyLayoutEnumEnumValue, PostFormatsRequestBodyLayoutEnumGrID, PostFormatsRequestBodyLayoutEnumList)
+}
+
+func (enum *PostFormatsRequestBodyLayoutEnum) UnmarshalJSON(data []byte) error {
+	return oas.DecodeEnum(data, enum)
 }
 
 type Kind string

@@ -173,6 +173,18 @@ func (booksService) GetBooks(_ context.Context, req GetBooksRequest) GetBooksRes
 	})
 }
 
+// PostFormats answers with the first format of the query, or paper.
+func (booksService) PostFormats(_ context.Context, req PostFormatsRequest) PostFormatsResponse {
+	format := "paper"
+	if len(req.Query.Formats) > 0 {
+		format = string(req.Query.Formats[0])
+	}
+
+	return PostFormats200.
+		Headers(PostFormats200Headers{XFormat: PostFormats200HeadersXFormat(format)}).
+		Body(PostFormats200ApplicationJson(format))
+}
+
 // GetBooksID fails with errNoBook for 404 and with an unknown error for
 // 500, which the operation does not declare.
 func (booksService) GetBooksID(_ context.Context, req GetBooksIDRequest) GetBooksIDResponse {

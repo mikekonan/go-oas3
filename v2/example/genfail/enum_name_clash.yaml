@@ -1,0 +1,15 @@
+# category: spec-shape
+# Two values with one constant name did not compile.
+# want: components.schemas.Mode: enum values "by-air" and "by_air" give one constant name
+openapi: 3.0.3
+info: {title: t, version: 1.0.0, x-audience: company-internal}
+paths:
+  /parcels:
+    get:
+      parameters:
+        - {name: mode, in: query, schema: {$ref: "#/components/schemas/Mode"}}
+      responses:
+        "204": {description: kept}
+components:
+  schemas:
+    Mode: {type: string, enum: [by-air, by_air]}
