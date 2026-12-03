@@ -309,6 +309,28 @@ components:
             items:
               type: string
               minLength: 1
+        author:
+          type: object
+          required: [name]
+          properties:
+            name: {type: string, minLength: 2}
+            born: {type: integer, minimum: 1000}
+        editions:
+          type: array
+          items: {$ref: '#/components/schemas/Edition'}
+        byLang:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/Edition'}
+        sets:
+          type: array
+          items:
+            type: array
+            items: {$ref: '#/components/schemas/Edition'}
+    Edition:
+      type: object
+      required: [year]
+      properties:
+        year: {type: integer, minimum: 1450}
     Member:
       type: object
       required: [name, email]

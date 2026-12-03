@@ -9,6 +9,7 @@ import (
 	validation "github.com/go-ozzo/ozzo-validation/v4"
 	uuid "github.com/google/uuid"
 	oas "github.com/mikekonan/go-oas3/v2/oas"
+	"reflect"
 	"strings"
 	"time"
 )
@@ -80,6 +81,7 @@ func (body NewItem) Validate() error {
 		validation.Field(&body.Code, validation.Skip.When(body.Code == ""), validation.Match(oas.Regexp("^[A-Z]{3}$"))),
 		validation.Field(&body.Count, validation.Min(1)),
 		validation.Field(&body.Price, validation.Min(0.0).Exclusive()),
+		validation.Field(&body.Size, validation.Skip.When(reflect.ValueOf(body.Size).IsZero())),
 		validation.Field(&body.Tags, validation.Length(0, 3), validation.Each(validation.Required, validation.RuneLength(2, 0))),
 		validation.Field(&body.Title, validation.Required, validation.RuneLength(3, 20)))
 }

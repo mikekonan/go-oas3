@@ -109,7 +109,8 @@ func (body *GetWidgetsListResponse) UnmarshalJSON(data []byte) error {
 }
 
 func (body GetWidgetsListResponse) Validate() error {
-	return nil
+	return validation.ValidateStruct(&body,
+		validation.Field(&body.Items))
 }
 
 type Widget struct {

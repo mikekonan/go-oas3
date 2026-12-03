@@ -153,6 +153,7 @@ So a handler that tries to return it does not compile.
 
 | Name | What it is |
 |---|---|
+| `<Parent><Prop>` | an object written in place inside a schema or a body, such as `ParcelSize`; `Item` is added for a list item and `Value` for a map value |
 | `<Tag>Service` | an interface with one method per operation of the tag; the first tag of an operation counts, `Default` when it has none |
 | `<Op>Request` | the parsed request: `Path`, `Query`, `Header`, `Body`, and `Security` and `Steps` when the spec has them. `Raw()` is the `*http.Request`, `RawBody()` a copy of the body |
 | `<Op>Response` | the only type the method may return |

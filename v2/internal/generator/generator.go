@@ -21,6 +21,9 @@ type Generator struct {
 	normalizer *Normalizer
 	typee      *Type
 	config     *configurator.Config
+	// nestedTypes are the objects written in place, in the order of their
+	// structs in components_gen.go.
+	nestedTypes []nestedType
 
 	// errVars dedupes runtime error messages of components_gen.go into
 	// package-level vars so each unique message allocates once, not per call.
@@ -344,6 +347,13 @@ func (generator *Generator) components(swagger *openapi3.T) jen.Code {
 		componentsFromPathsResult = append(componentsFromPathsResult, entry.Value)
 	}
 
+	for _, t := range generator.nestedTypes {
+		componentsFromPathsResult = append(componentsFromPathsResult, generator.componentFromSchema(t.name, t.ref))
+		if enums := generator.propertyEnums(t.name, t.ref.Value); enums != nil {
+			componentsFromPathsResult = append(componentsFromPathsResult, enums)
+		}
+	}
+
 	componentsResult = generator.normalizer.doubleLineAfterEachElement(componentsResult...)
 
 	componentsFromPathsResult = generator.normalizer.doubleLineAfterEachElement(componentsFromPathsResult...)
@@ -457,116 +467,152 @@ func (generator *Generator) validationFuncFromRules(receiverName string, name st
 }
 
 func (generator *Generator) fieldValidationRuleFromSchema(receiverName string, propertyName string, schema *openapi3.SchemaRef, required bool) jen.Code {
-	var fieldRule jen.Code
 	v := schema.Value
-
 	if generator.typee.getXGoSkipValidation(v) {
-		return fieldRule
+		return nil
 	}
 
-	if isSchemaType(v.Type, "string") {
-		regex := generator.regex(v)
-		hasLengthRule := v.MaxLength != nil || v.MinLength > 0
-		if hasLengthRule || regex != nil {
-			var maxLength uint64
-			if v.MaxLength != nil {
-				maxLength = *v.MaxLength
-			}
-			params := []jen.Code{jen.Op("&").Id(receiverName).Dot(propertyName)}
-			if v.MinLength > 0 && required {
-				params = append(params, jen.Qual("github.com/go-ozzo/ozzo-validation/v4", "Required"))
-			} else if !required {
-				// Optional fields: skip every subsequent rule when the value is
-				// the zero string. ozzo's IsEmpty short-circuit already covers
-				// RuneLength and Match individually, but emitting Skip.When
-				// makes the intent obvious in the generated code and matches
-				// the pre-existing length-only branch's behavior.
-				params = append(params, jen.Qual("github.com/go-ozzo/ozzo-validation/v4", "Skip").Dot("When").Call(jen.Id(receiverName).Dot(propertyName).Op("==").Lit("")))
-			}
-			if hasLengthRule {
-				params = append(params, jen.Qual("github.com/go-ozzo/ozzo-validation/v4", "RuneLength").Call(jen.Lit(int(v.MinLength)), jen.Lit(int(maxLength))))
-			}
-			if regex != nil {
-				params = append(params, jen.Qual("github.com/go-ozzo/ozzo-validation/v4", "Match").Call(regex))
-			}
-			fieldRule = jen.Qual("github.com/go-ozzo/ozzo-validation/v4", "Field").Call(params...)
-		}
-	} else if isSchemaType(v.Type, "integer") || isSchemaType(v.Type, "number") {
-		var rules []jen.Code
-		if v.Min != nil {
-			min := jen.Lit(*v.Min)
-			if isSchemaType(v.Type, "integer") {
-				min = jen.Lit(int(*v.Min))
-			}
-			r := jen.Qual("github.com/go-ozzo/ozzo-validation/v4", "Min").Call(min)
-			if v.ExclusiveMin {
-				r.Dot("Exclusive").Call()
-			}
-			rules = append(rules, r)
-		}
-		if v.Max != nil {
-			max := jen.Lit(*v.Max)
-			if isSchemaType(v.Type, "integer") {
-				max = jen.Lit(int(*v.Max))
-			}
-			r := jen.Qual("github.com/go-ozzo/ozzo-validation/v4", "Max").Call(max)
-			if v.ExclusiveMax {
-				r.Dot("Exclusive").Call()
-			}
-			rules = append(rules, r)
-		}
-		// ozzo skips zero in Min and Max. A required value is always set, so
-		// Required makes a zero that the bounds exclude fail. An optional
-		// value without x-go-pointer cannot tell zero from absent, so a zero
-		// there still passes.
-		if required && !generator.config.Compat && excludesZero(v) {
-			rules = append([]jen.Code{jen.Qual("github.com/go-ozzo/ozzo-validation/v4", "Required")}, rules...)
+	field := jen.Id(receiverName).Dot(propertyName)
+	var rules []jen.Code
+	switch {
+	case isSchemaType(v.Type, "string"):
+		rules = generator.stringRules(field, v, required)
+	case isSchemaType(v.Type, "integer") || isSchemaType(v.Type, "number"):
+		rules = generator.numberRules(v, required)
+	case isSchemaType(v.Type, "array"):
+		rules = generator.arrayRules(field, v, required)
+	}
+
+	// The structs inside the value check themselves when ozzo reaches them.
+	// An optional struct without x-go-pointer is absent when it is zero: zero
+	// and "not set" look the same. reflect stays in the generated code, the
+	// oas package does without it.
+	if walk, holds, direct := generator.structWalk(schema, 0); holds && generator.typed() {
+		if direct && !required && !generator.typee.getXGoPointer(v) {
+			zero := jen.Qual("reflect", "ValueOf").Call(field.Clone()).Dot("IsZero").Call()
+			rules = append(rules, jen.Qual(ozzoPkg, "Skip").Dot("When").Call(zero))
 		}
 
-		if len(rules) > 0 {
-			params := append([]jen.Code{jen.Op("&").Id(receiverName).Dot(propertyName)}, rules...)
-			fieldRule = jen.Qual("github.com/go-ozzo/ozzo-validation/v4", "Field").Call(params...)
-		}
-	} else if isSchemaType(v.Type, "array") {
-		// Arrays: ozzo's validation.Length checks slice length, but it short-
-		// circuits on "empty" values — an empty/nil slice always passes
-		// Length(min,max) regardless of min. To enforce minItems on a required
-		// array we have to pair Length with validation.Required, which is the
-		// rule that actually errors on empty input. Mirror the string handling
-		// above so a required field with a positive lower bound rejects [].
-		each := generator.eachRule(v.Items)
-		if v.MinItems > 0 || v.MaxItems != nil || each != nil {
-			params := []jen.Code{jen.Op("&").Id(receiverName).Dot(propertyName)}
-			if v.MinItems > 0 && required {
-				params = append(params, jen.Qual("github.com/go-ozzo/ozzo-validation/v4", "Required"))
-			} else if v.MinItems > 0 {
-				// Optional array: an absent field (nil slice) passes, but a
-				// present-but-empty [] must still respect minItems. Unlike
-				// strings, nil and empty are distinguishable for slices, so
-				// skip when nil and require non-empty otherwise.
-				params = append(params,
-					jen.Qual("github.com/go-ozzo/ozzo-validation/v4", "Skip").Dot("When").Call(jen.Id(receiverName).Dot(propertyName).Op("==").Nil()),
-					jen.Qual("github.com/go-ozzo/ozzo-validation/v4", "Required"))
-			}
-			if v.MinItems > 0 || v.MaxItems != nil {
-				var maxItems uint64
-				if v.MaxItems != nil {
-					maxItems = *v.MaxItems
-				}
-				params = append(params, jen.Qual("github.com/go-ozzo/ozzo-validation/v4", "Length").Call(
-					jen.Lit(int(v.MinItems)),
-					jen.Lit(int(maxItems)),
-				))
-			}
-
-			if each != nil {
-				params = append(params, each)
-			}
-
-			fieldRule = jen.Qual("github.com/go-ozzo/ozzo-validation/v4", "Field").Call(params...)
+		rules = append(rules, walk...)
+		if len(rules) == 0 {
+			rules = append(rules, jen.Null())
 		}
 	}
-	return fieldRule
+
+	if len(rules) == 0 {
+		return nil
+	}
+
+	return jen.Qual(ozzoPkg, "Field").Call(append([]jen.Code{jen.Op("&").Add(field)}, rules...)...)
+}
+
+func (generator *Generator) stringRules(field *jen.Statement, v *openapi3.Schema, required bool) []jen.Code {
+	regex := generator.regex(v)
+	hasLengthRule := v.MaxLength != nil || v.MinLength > 0
+	if !hasLengthRule && regex == nil {
+		return nil
+	}
+
+	var rules []jen.Code
+	if v.MinLength > 0 && required {
+		rules = append(rules, jen.Qual(ozzoPkg, "Required"))
+	} else if !required {
+		// Optional fields: skip every subsequent rule when the value is
+		// the zero string. ozzo's IsEmpty short-circuit already covers
+		// RuneLength and Match individually, but Skip.When makes the intent
+		// obvious in the generated code.
+		rules = append(rules, jen.Qual(ozzoPkg, "Skip").Dot("When").Call(field.Clone().Op("==").Lit("")))
+	}
+
+	if hasLengthRule {
+		var maxLength uint64
+		if v.MaxLength != nil {
+			maxLength = *v.MaxLength
+		}
+
+		rules = append(rules, jen.Qual(ozzoPkg, "RuneLength").Call(jen.Lit(int(v.MinLength)), jen.Lit(int(maxLength))))
+	}
+
+	if regex != nil {
+		rules = append(rules, jen.Qual(ozzoPkg, "Match").Call(regex))
+	}
+
+	return rules
+}
+
+func (generator *Generator) numberRules(v *openapi3.Schema, required bool) []jen.Code {
+	var rules []jen.Code
+	if v.Min != nil {
+		min := jen.Lit(*v.Min)
+		if isSchemaType(v.Type, "integer") {
+			min = jen.Lit(int(*v.Min))
+		}
+
+		r := jen.Qual(ozzoPkg, "Min").Call(min)
+		if v.ExclusiveMin {
+			r.Dot("Exclusive").Call()
+		}
+
+		rules = append(rules, r)
+	}
+
+	if v.Max != nil {
+		max := jen.Lit(*v.Max)
+		if isSchemaType(v.Type, "integer") {
+			max = jen.Lit(int(*v.Max))
+		}
+
+		r := jen.Qual(ozzoPkg, "Max").Call(max)
+		if v.ExclusiveMax {
+			r.Dot("Exclusive").Call()
+		}
+
+		rules = append(rules, r)
+	}
+
+	// ozzo skips zero in Min and Max. A required value is always set, so
+	// Required makes a zero that the bounds exclude fail. An optional
+	// value without x-go-pointer cannot tell zero from absent, so a zero
+	// there still passes.
+	if required && !generator.config.Compat && excludesZero(v) {
+		rules = append([]jen.Code{jen.Qual(ozzoPkg, "Required")}, rules...)
+	}
+
+	return rules
+}
+
+// arrayRules: ozzo's Length passes an empty list, so a required list with
+// minItems pairs it with Required. An optional list may be absent (nil),
+// but a present empty one still respects minItems.
+func (generator *Generator) arrayRules(field *jen.Statement, v *openapi3.Schema, required bool) []jen.Code {
+	each := generator.eachRule(v.Items)
+	if v.MinItems == 0 && v.MaxItems == nil && each == nil {
+		return nil
+	}
+
+	var rules []jen.Code
+	if v.MinItems > 0 && required {
+		rules = append(rules, jen.Qual(ozzoPkg, "Required"))
+	} else if v.MinItems > 0 {
+		rules = append(rules,
+			jen.Qual(ozzoPkg, "Skip").Dot("When").Call(field.Clone().Op("==").Nil()),
+			jen.Qual(ozzoPkg, "Required"))
+	}
+
+	if v.MinItems > 0 || v.MaxItems != nil {
+		var maxItems uint64
+		if v.MaxItems != nil {
+			maxItems = *v.MaxItems
+		}
+
+		rules = append(rules, jen.Qual(ozzoPkg, "Length").Call(jen.Lit(int(v.MinItems)), jen.Lit(int(maxItems))))
+	}
+
+	if each != nil {
+		rules = append(rules, each)
+	}
+
+	return rules
 }
 
 // eachRule checks every item of a list against the item schema. v1 did not
@@ -833,25 +879,8 @@ func (generator *Generator) enums(swagger *openapi3.T) jen.Code {
 						continue
 					}
 
-					var result []jen.Code
-					// Sort property names to ensure deterministic enum generation order
-					var propNames []string
-					for propName, propSchema := range schema.Value.Properties {
-						if len(propSchema.Value.Enum) > 0 {
-							propNames = append(propNames, propName)
-						}
-					}
-					slices.Sort(propNames)
-
-					for _, propName := range propNames {
-						propSchema := schema.Value.Properties[propName]
-						enumName := namePrefix + generator.normalizer.normalize(title(propName)) + "Enum"
-						enumName = generator.normalizer.normalize(enumName)
-						result = append(result, generator.enumFromSchema(enumName, propSchema))
-					}
-
-					if len(result) > 0 {
-						requestBodyResults = append(requestBodyResults, jen.Null().Add(generator.normalizer.doubleLineAfterEachElement(result...)...))
+					if enums := generator.propertyEnums(namePrefix, schema.Value); enums != nil {
+						requestBodyResults = append(requestBodyResults, enums)
 					}
 				}
 			}
@@ -886,25 +915,8 @@ func (generator *Generator) enums(swagger *openapi3.T) jen.Code {
 						continue
 					}
 
-					var result []jen.Code
-					// Sort property names to ensure deterministic response enum generation order
-					var propNames []string
-					for propName, propSchema := range schema.Value.Properties {
-						if len(propSchema.Value.Enum) > 0 {
-							propNames = append(propNames, propName)
-						}
-					}
-					slices.Sort(propNames)
-
-					for _, propName := range propNames {
-						propSchema := schema.Value.Properties[propName]
-						enumName := namePrefix + generator.normalizer.normalize(title(propName)) + "Enum"
-						enumName = generator.normalizer.normalize(enumName)
-						result = append(result, generator.enumFromSchema(enumName, propSchema))
-					}
-
-					if len(result) > 0 {
-						responseResults = append(responseResults, jen.Null().Add(generator.normalizer.doubleLineAfterEachElement(result...)...))
+					if enums := generator.propertyEnums(namePrefix, schema.Value); enums != nil {
+						responseResults = append(responseResults, enums)
 					}
 				}
 			}
@@ -943,29 +955,33 @@ func (generator *Generator) enums(swagger *openapi3.T) jen.Code {
 			continue
 		}
 
-		var result []jen.Code
-		// Sort property names to ensure deterministic component enum generation order
-		var propNames []string
-		for propName, propSchema := range schema.Value.Properties {
-			if len(propSchema.Value.Enum) > 0 {
-				propNames = append(propNames, propName)
-			}
-		}
-		slices.Sort(propNames)
-
-		for _, propName := range propNames {
-			propSchema := schema.Value.Properties[propName]
-			enumName := namePrefix + generator.normalizer.normalize(title(propName)) + "Enum"
-			enumName = generator.normalizer.normalize(enumName)
-			result = append(result, generator.enumFromSchema(enumName, propSchema))
-		}
-
-		if len(result) > 0 {
-			componentsResult = append(componentsResult, jen.Null().Add(generator.normalizer.doubleLineAfterEachElement(result...)...))
+		if enums := generator.propertyEnums(namePrefix, schema.Value); enums != nil {
+			componentsResult = append(componentsResult, enums)
 		}
 	}
 
 	return jen.Null().Add(generator.normalizer.lineAfterEachElement(pathsResult...)...).Add(generator.normalizer.lineAfterEachElement(componentsResult...)...)
+}
+
+// propertyEnums are the enum types of the properties of the type prefix;
+// nil when there are none.
+func (generator *Generator) propertyEnums(prefix string, schema *openapi3.Schema) jen.Code {
+	var result []jen.Code
+	for _, propName := range sortedMapKeys(schema.Properties) {
+		propSchema := schema.Properties[propName]
+		if len(propSchema.Value.Enum) == 0 {
+			continue
+		}
+
+		enumName := generator.normalizer.normalize(prefix + generator.normalizer.normalize(title(propName)) + "Enum")
+		result = append(result, generator.enumFromSchema(enumName, propSchema))
+	}
+
+	if len(result) == 0 {
+		return nil
+	}
+
+	return jen.Null().Add(generator.normalizer.doubleLineAfterEachElement(result...)...)
 }
 
 func (generator *Generator) specCode(swagger *openapi3.T) jen.Code {

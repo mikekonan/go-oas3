@@ -68,6 +68,9 @@ func parseExtensionBool(ext any) bool {
 type Type struct {
 	normalizer *Normalizer
 	config     *configurator.Config
+	// nested are the type names of the objects written in place; see
+	// nestTypes.
+	nested map[*openapi3.Schema]string
 }
 
 func (typ *Type) fillJsonTag(into *jen.Statement, schemaRef *openapi3.SchemaRef, name string) {
@@ -132,6 +135,14 @@ func (typ *Type) fillGoType(into *jen.Statement, parentTypeName string, typeName
 	}
 
 	schema := schemaRef.Value
+
+	// Before $ref: a $ref may point inside a schema, at an object that has
+	// its type under a nested name.
+	if name, ok := typ.nested[schema]; ok {
+		into.Qual(typ.config.ComponentsPackage, name)
+
+		return
+	}
 
 	if schema.AnyOf != nil || schema.OneOf != nil {
 		into.Interface()

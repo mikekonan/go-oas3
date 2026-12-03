@@ -441,6 +441,11 @@ behaviour.
   `x-go-type-string-parse`.
 - An optional query parameter with an enum `$ref` compiles.
 - A parameter with an inline enum gets its own type `<Op><In><Param>Enum`.
+- An object written in place inside a schema or a body gets its own type:
+  the parent type and the property, such as `ParcelSize`; `Item` is added
+  for a list item and `Value` for a map value, such as `ParcelSizesItem`.
+  v1 named a type that it did not declare, so the code did not compile.
+  A generated name that another type already has stops generation.
 - A regular expression used by a schema and by a parameter is declared in
   each package that uses it, so separate `-path` and `-componentsPath` compile.
 - Parameters of type `array` (in query and header), `boolean`, `number`,
@@ -474,6 +479,11 @@ These change what the server accepts. `-compat` turns them off.
 - Every item of a list is checked against the item schema: length, bounds,
   `pattern`, nested lists. An empty item fails when the item bounds do not
   allow it, for example `0` with `minimum: 1`.
+- A nested object is checked against its schema: an object property, and
+  each object in a list or a map, at any depth. v1 checked only the fields
+  of the top object. An optional object without `x-go-pointer` whose fields
+  are all zero counts as absent and is not checked, as an optional number
+  at `0` is.
 - A required number fails at `0` when its bounds do not allow zero. v1 let it
   through, because the validator treats zero as "not set". An optional
   number without `x-go-pointer` still passes at `0`: zero and "not set" look

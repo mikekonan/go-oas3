@@ -132,6 +132,15 @@ func TestBody(t *testing.T) {
 		{"title short", "application/json", `{"copies":1,"title":"G"}`, `"op":"json error"`},
 		{"title against pattern", "application/json", `{"copies":1,"title":"go"}`, `"op":"json error"`},
 		{"title omitted", "application/json", `{"copies":1}`, `"op":"json","page":1,"ratio":0,"since":"","tags":null}`},
+		{"author name short", "application/json", `{"copies":1,"author":{"name":"A"}}`, `"op":"json error"`},
+		{"author born early", "application/json", `{"copies":1,"author":{"name":"Al","born":5}}`, `"op":"json error"`},
+		{"author without name", "application/json", `{"copies":1,"author":{}}`, `"op":"json error"`},
+		{"edition year early", "application/json", `{"copies":1,"editions":[{"year":1500},{"year":1}]}`, `"op":"json error"`},
+		{"edition by language early", "application/json", `{"copies":1,"byLang":{"en":{"year":1}}}`, `"op":"json error"`},
+		{"edition in a set early", "application/json", `{"copies":1,"sets":[[{"year":1500}],[{"year":1}]]}`, `"op":"json error"`},
+		{"nested values valid", "application/json",
+			`{"copies":1,"author":{"name":"Al","born":1900},"editions":[{"year":1500}],"byLang":{"en":{"year":1600}},"sets":[[{"year":1700}]]}`,
+			`"op":"json","page":1,`},
 	}
 
 	for _, tc := range cases {

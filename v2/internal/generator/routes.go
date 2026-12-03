@@ -16,6 +16,7 @@ const (
 	chiPkg      = "github.com/go-chi/chi/v5"
 	httpPkg     = "net/http"
 	castPkg     = "github.com/spf13/cast"
+	ozzoPkg     = "github.com/go-ozzo/ozzo-validation/v4"
 	currencyPkg = "github.com/mikekonan/go-types/v2/currency"
 	countryPkg  = "github.com/mikekonan/go-types/v2/country"
 	octetStream = "application/octet-stream"

@@ -1,0 +1,187 @@
+package generator
+
+import (
+	"fmt"
+
+	"github.com/dave/jennifer/jen"
+	"github.com/getkin/kin-openapi/openapi3"
+)
+
+// nestedType is an object written in place inside another schema. It gets
+// a struct of its own, as a schema of components does.
+type nestedType struct {
+	name  string
+	ref   *openapi3.SchemaRef
+	where string
+}
+
+// openMap: the object is a Go map, as additionalProperties asks.
+func openMap(s *openapi3.Schema) bool {
+	return s.AdditionalProperties.Schema != nil || (s.AdditionalProperties.Has != nil && *s.AdditionalProperties.Has)
+}
+
+// inlineObject: s is an object with properties that has no Go type of its
+// own: it is not under components, and no extension names a type for it.
+func (typ *Type) inlineObject(s *openapi3.Schema) bool {
+	return s != nil && len(s.Properties) > 0 && s.AnyOf == nil && s.OneOf == nil && len(s.AllOf) == 0 &&
+		len(s.Enum) == 0 && !typ.hasXGoType(s) && !openMap(s) && isSchemaType(s.Type, "object")
+}
+
+// nestTypes names the objects written in place: the parent type and the
+// property, then Item for a list item and Value for a map value, such as
+// ParcelSize or ParcelSizesItem. The parents are the types components()
+// makes: the schemas of components and the bodies written in place.
+// A name that another type has already stops generation.
+func (generator *Generator) nestTypes(swagger *openapi3.T) []error {
+	typ, n := generator.typee, generator.normalizer
+	typ.nested = map[*openapi3.Schema]string{}
+	generator.nestedTypes = nil
+
+	var errs []error
+	owners := map[string]string{}
+	for name := range swagger.Components.Schemas {
+		owners[n.normalize(name)] = "schema " + name
+	}
+
+	var walk func(name string, s *openapi3.Schema, where string)
+	nest := func(name string, ref *openapi3.SchemaRef, where string) {
+		// A $ref has its type under its own name.
+		if ref == nil || ref.Ref != "" || ref.Value == nil {
+			return
+		}
+
+		name = n.normalize(name)
+		if typ.inlineObject(ref.Value) {
+			if _, ok := typ.nested[ref.Value]; ok {
+				return
+			}
+
+			if prev, ok := owners[name]; ok {
+				errs = append(errs, fmt.Errorf("generated name %s is used by both %s and %s", name, prev, where))
+
+				return
+			}
+
+			owners[name] = where
+			typ.nested[ref.Value] = name
+			generator.nestedTypes = append(generator.nestedTypes, nestedType{name: name, ref: ref})
+		}
+
+		walk(name, ref.Value, where)
+	}
+
+	walk = func(name string, s *openapi3.Schema, where string) {
+		for _, p := range sortedMapKeys(s.Properties) {
+			nest(name+title(n.normalize(p)), s.Properties[p], where+".properties."+p)
+		}
+
+		nest(name+"Item", s.Items, where+".items")
+		nest(name+"Value", s.AdditionalProperties.Schema, where+".additionalProperties")
+	}
+
+	root := func(name string, ref *openapi3.SchemaRef, where string) {
+		if ref != nil && ref.Ref == "" && ref.Value != nil {
+			owners[n.normalize(name)] = where
+			walk(n.normalize(name), ref.Value, where)
+		}
+	}
+
+	for _, name := range sortedMapKeys(swagger.Components.Schemas) {
+		root(name, swagger.Components.Schemas[name], "components.schemas."+name)
+	}
+
+	for _, b := range generator.inlineBodies(swagger) {
+		root(b.name, b.ref, b.where)
+	}
+
+	return errs
+}
+
+// inlineBodies are the request and response bodies written in place, under
+// the type names that components() gives them.
+func (generator *Generator) inlineBodies(swagger *openapi3.T) []nestedType {
+	var out []nestedType
+	n := generator.normalizer
+	for _, pathEntry := range sortedMapEntries(swagger.Paths.Map()) {
+		for _, opEntry := range sortedMapEntries(pathEntry.Value.Operations()) {
+			op := opEntry.Value
+			opName := n.normalizeOperationName(pathEntry.Key, opEntry.Key)
+			where := opEntry.Key + " " + pathEntry.Key
+			if op.RequestBody != nil && op.RequestBody.Value != nil {
+				content := op.RequestBody.Value.Content
+				for _, ct := range sortedMapKeys(content) {
+					name := opName + "RequestBody"
+					if len(content) > 1 {
+						name = opName + n.contentType(ct+"RequestBody")
+					}
+
+					out = append(out, nestedType{name: name, ref: content[ct].Schema, where: where + " request " + ct})
+				}
+			}
+
+			if op.Responses == nil {
+				continue
+			}
+
+			for _, status := range sortedMapKeys(op.Responses.Map()) {
+				resp := op.Responses.Value(status)
+				if resp == nil || resp.Value == nil {
+					continue
+				}
+
+				for _, ct := range sortedMapKeys(resp.Value.Content) {
+					name := generator.inlineResponseBodyTypeName(opName, status, ct)
+					out = append(out, nestedType{name: name, ref: resp.Value.Content[ct].Schema, where: where + " response " + status + " " + ct})
+				}
+			}
+		}
+	}
+
+	return out
+}
+
+// structWalk is what ozzo needs to reach the generated structs in a value of
+// the schema; holds is false when the value has none. ozzo validates a
+// struct, and the items of a list or a map of structs, on its own; a list
+// of lists needs Each for each level down. direct: the value is a struct.
+func (generator *Generator) structWalk(ref *openapi3.SchemaRef, depth int) (rules []jen.Code, holds bool, direct bool) {
+	if ref == nil || ref.Value == nil || depth > 16 {
+		return nil, false, false
+	}
+
+	s, typ := ref.Value, generator.typee
+	var elem *openapi3.SchemaRef
+	switch {
+	case typ.hasXGoType(s) && !openMap(s), s.AnyOf != nil, s.OneOf != nil, len(s.Enum) > 0:
+		// A type of the service, an interface or an enum: nothing to walk.
+		return nil, false, false
+	case typ.nested[s] != "":
+		return nil, true, true
+	case len(s.AllOf) > 0:
+		for _, part := range s.AllOf {
+			if part.Ref != "" {
+				return generator.structWalk(part, depth+1)
+			}
+		}
+
+		return nil, false, false
+	case ref.Ref != "" && len(s.Properties) > 0:
+		return nil, true, true
+	case openMap(s):
+		elem = s.AdditionalProperties.Schema
+	case isSchemaType(s.Type, "array"):
+		elem = s.Items
+	default:
+		return nil, false, false
+	}
+
+	inner, holds, direct := generator.structWalk(elem, depth+1)
+	switch {
+	case !holds:
+		return nil, false, false
+	case direct:
+		return nil, true, false
+	default:
+		return []jen.Code{jen.Qual(ozzoPkg, "Each").Call(inner...)}, true, false
+	}
+}

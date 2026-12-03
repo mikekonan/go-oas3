@@ -8,6 +8,7 @@ import (
 	"errors"
 	validation "github.com/go-ozzo/ozzo-validation/v4"
 	oas "github.com/mikekonan/go-oas3/v2/oas"
+	"reflect"
 	"strings"
 )
 
@@ -17,13 +18,18 @@ var (
 	errInvalidKindEnumValue = errors.New("invalid Kind enum value")
 	errNameIsRequired       = errors.New("name is required")
 	errTextIsRequired       = errors.New("text is required")
+	errYearIsRequired       = errors.New("year is required")
 )
 
 type Book struct {
-	Copies  int        `json:"copies"`
-	Pages   []int      `json:"pages"`
-	Shelves [][]string `json:"shelves"`
-	Title   Title      `json:"title,omitempty"`
+	Author   BookAuthor         `json:"author"`
+	ByLang   map[string]Edition `json:"byLang"`
+	Copies   int                `json:"copies"`
+	Editions []Edition          `json:"editions"`
+	Pages    []int              `json:"pages"`
+	Sets     [][]Edition        `json:"sets"`
+	Shelves  [][]string         `json:"shelves"`
+	Title    Title              `json:"title,omitempty"`
 }
 
 func (body *Book) UnmarshalJSON(data []byte) error {
@@ -49,10 +55,44 @@ func (body *Book) UnmarshalJSON(data []byte) error {
 
 func (body Book) Validate() error {
 	return validation.ValidateStruct(&body,
+		validation.Field(&body.Author, validation.Skip.When(reflect.ValueOf(body.Author).IsZero())),
+		validation.Field(&body.ByLang),
+		validation.Field(&body.Editions),
 		validation.Field(&body.Pages, validation.Each(validation.Required, validation.Min(1))),
+		validation.Field(&body.Sets, validation.Each()),
 		validation.Field(&body.Shelves, validation.Each(validation.Each(validation.Required, validation.RuneLength(1, 0)))),
 		validation.Field(&body.Title, validation.Skip.When(body.Title == ""), validation.RuneLength(2, 0), validation.Match(oas.Regexp("^[A-Z]"))),
 		validation.Field(&body.Copies, validation.Required, validation.Min(1)))
+}
+
+type Edition struct {
+	Year int `json:"year"`
+}
+
+func (body *Edition) UnmarshalJSON(data []byte) error {
+	type plain Edition
+	type edition struct {
+		plain
+		Year *int `json:"year"`
+	}
+
+	var value edition
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if err := oas.Take(value.Year, &value.plain.Year, errYearIsRequired); err != nil {
+		return err
+	}
+
+	*body = Edition(value.plain)
+
+	return nil
+}
+
+func (body Edition) Validate() error {
+	return validation.ValidateStruct(&body,
+		validation.Field(&body.Year, validation.Required, validation.Min(1450)))
 }
 
 type Member struct {
@@ -172,6 +212,38 @@ func (body Seen) Validate() error {
 }
 
 type Title = string
+
+type BookAuthor struct {
+	Born int    `json:"born"`
+	Name string `json:"name"`
+}
+
+func (body *BookAuthor) UnmarshalJSON(data []byte) error {
+	type plain BookAuthor
+	type bookAuthor struct {
+		plain
+		Name *string `json:"name"`
+	}
+
+	var value bookAuthor
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if err := oas.Take(value.Name, &value.plain.Name, errNameIsRequired); err != nil {
+		return err
+	}
+
+	*body = BookAuthor(value.plain)
+
+	return nil
+}
+
+func (body BookAuthor) Validate() error {
+	return validation.ValidateStruct(&body,
+		validation.Field(&body.Born, validation.Min(1000)),
+		validation.Field(&body.Name, validation.Required, validation.RuneLength(2, 0)))
+}
 
 type Kind string
 
