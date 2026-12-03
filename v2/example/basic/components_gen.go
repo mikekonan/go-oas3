@@ -7,6 +7,7 @@ import (
 	"errors"
 	validation "github.com/go-ozzo/ozzo-validation/v4"
 	uuid "github.com/google/uuid"
+	oas "github.com/mikekonan/go-oas3/v2/oas"
 	countries "github.com/mikekonan/go-types/v2/country"
 	currency "github.com/mikekonan/go-types/v2/currency"
 	email "github.com/mikekonan/go-types/v2/email"
@@ -26,20 +27,6 @@ var (
 
 type Boolean = bool
 
-type createTransactionRequest struct {
-	Amount        float64              `json:"amount"`
-	AmountCents   int                  `json:"amountCents"`
-	CallbackURL   url.URL              `json:"callbackURL"`
-	Country       countries.Alpha2Code `json:"country"`
-	Currency      currency.Code        `json:"currency"`
-	Description   *string              `json:"description"`
-	Details       *string              `json:"details,omitempty"`
-	Email         email.Email          `json:"email"`
-	RegexParam    string               `json:"regexParam"`
-	Title         string               `json:"title"`
-	TransactionID uuid.UUID            `json:"transactionID"`
-}
-
 type CreateTransactionRequest struct {
 	Amount        float64              `json:"amount"`
 	AmountCents   int                  `json:"amountCents"`
@@ -55,30 +42,28 @@ type CreateTransactionRequest struct {
 }
 
 func (body *CreateTransactionRequest) UnmarshalJSON(data []byte) error {
+	type plain CreateTransactionRequest
+	type createTransactionRequest struct {
+		plain
+		Description *string `json:"description"`
+	}
+
 	var value createTransactionRequest
 	if err := json.Unmarshal(data, &value); err != nil {
 		return err
 	}
 
-	body.Amount = value.Amount
-	body.AmountCents = value.AmountCents
-	body.CallbackURL = value.CallbackURL
-	body.Country = value.Country
-	body.Currency = value.Currency
-	body.Details = value.Details
-	body.Email = value.Email
-	body.RegexParam = value.RegexParam
-	body.Title = strings.TrimSpace(value.Title)
-	body.TransactionID = value.TransactionID
-
-	if value.Description == nil {
-		return errDescriptionIsRequired
+	if err := oas.Take(value.Description, &value.plain.Description, errDescriptionIsRequired); err != nil {
+		return err
 	}
 
-	body.Description = strings.TrimSpace(*value.Description)
+	*body = CreateTransactionRequest(value.plain)
+	body.Title = strings.TrimSpace(body.Title)
+	body.Description = strings.TrimSpace(body.Description)
 
 	return nil
 }
+
 func (body CreateTransactionRequest) Validate() error {
 	return validation.ValidateStruct(&body,
 		validation.Field(&body.Amount, validation.Min(0.009).Exclusive()),
@@ -92,24 +77,10 @@ func (body CreateTransactionRequest) Validate() error {
 
 type Email = email.Email
 
-type genericResponse struct {
-	Result GenericResponseResultEnum `json:"result"`
-}
-
 type GenericResponse struct {
 	Result GenericResponseResultEnum `json:"result"`
 }
 
-func (body *GenericResponse) UnmarshalJSON(data []byte) error {
-	var value genericResponse
-	if err := json.Unmarshal(data, &value); err != nil {
-		return err
-	}
-
-	body.Result = value.Result
-
-	return nil
-}
 func (body GenericResponse) Validate() error {
 	return nil
 }
@@ -122,12 +93,6 @@ type URL = url.URL
 
 type URLWithDescription = url.URL
 
-type updateTransactionRequest struct {
-	Description *string `json:"description"`
-	Details     *string `json:"details,omitempty"`
-	Title       string  `json:"title"`
-}
-
 type UpdateTransactionRequest struct {
 	Description string  `json:"description"`
 	Details     *string `json:"details,omitempty"`
@@ -135,48 +100,34 @@ type UpdateTransactionRequest struct {
 }
 
 func (body *UpdateTransactionRequest) UnmarshalJSON(data []byte) error {
+	type plain UpdateTransactionRequest
+	type updateTransactionRequest struct {
+		plain
+		Description *string `json:"description"`
+	}
+
 	var value updateTransactionRequest
 	if err := json.Unmarshal(data, &value); err != nil {
 		return err
 	}
 
-	body.Details = value.Details
-	body.Title = strings.TrimSpace(value.Title)
-
-	if value.Description == nil {
-		return errDescriptionIsRequired
+	if err := oas.Take(value.Description, &value.plain.Description, errDescriptionIsRequired); err != nil {
+		return err
 	}
 
-	body.Description = strings.TrimSpace(*value.Description)
+	*body = UpdateTransactionRequest(value.plain)
+	body.Title = strings.TrimSpace(body.Title)
+	body.Description = strings.TrimSpace(body.Description)
 
 	return nil
-}
-
-type getSecureEndpoint200ApplicationJson struct {
-	Message string `json:"message"`
 }
 
 type GetSecureEndpoint200ApplicationJson struct {
 	Message string `json:"message"`
 }
 
-func (body *GetSecureEndpoint200ApplicationJson) UnmarshalJSON(data []byte) error {
-	var value getSecureEndpoint200ApplicationJson
-	if err := json.Unmarshal(data, &value); err != nil {
-		return err
-	}
-
-	body.Message = value.Message
-
-	return nil
-}
 func (body GetSecureEndpoint200ApplicationJson) Validate() error {
 	return nil
-}
-
-type getSemiSecureEndpoint200ApplicationJson struct {
-	ApiKey  string `json:"apiKey"`
-	Message string `json:"message"`
 }
 
 type GetSemiSecureEndpoint200ApplicationJson struct {
@@ -184,101 +135,44 @@ type GetSemiSecureEndpoint200ApplicationJson struct {
 	Message string `json:"message"`
 }
 
-func (body *GetSemiSecureEndpoint200ApplicationJson) UnmarshalJSON(data []byte) error {
-	var value getSemiSecureEndpoint200ApplicationJson
-	if err := json.Unmarshal(data, &value); err != nil {
-		return err
-	}
-
-	body.ApiKey = value.ApiKey
-	body.Message = value.Message
-
-	return nil
-}
 func (body GetSemiSecureEndpoint200ApplicationJson) Validate() error {
 	return nil
-}
-
-type postBearerEndpoint200ApplicationJson struct {
-	Message string `json:"message"`
 }
 
 type PostBearerEndpoint200ApplicationJson struct {
 	Message string `json:"message"`
 }
 
-func (body *PostBearerEndpoint200ApplicationJson) UnmarshalJSON(data []byte) error {
-	var value postBearerEndpoint200ApplicationJson
-	if err := json.Unmarshal(data, &value); err != nil {
-		return err
-	}
-
-	body.Message = value.Message
-
-	return nil
-}
 func (body PostBearerEndpoint200ApplicationJson) Validate() error {
 	return nil
 }
 
 type GenericResponseResultEnum string
 
-var GenericResponseResultEnumSuccess GenericResponseResultEnum = "success"
-var GenericResponseResultEnumFailed GenericResponseResultEnum = "failed"
+var (
+	GenericResponseResultEnumSuccess GenericResponseResultEnum = "success"
+	GenericResponseResultEnumFailed  GenericResponseResultEnum = "failed"
+)
 
 func (enum GenericResponseResultEnum) Check() error {
-	switch enum {
-	case GenericResponseResultEnumSuccess, GenericResponseResultEnumFailed:
-
-		return nil
-	}
-
-	return errInvalidGenericResponseResultEnumEnumValue
+	return oas.OneOf(enum, errInvalidGenericResponseResultEnumEnumValue, GenericResponseResultEnumSuccess, GenericResponseResultEnumFailed)
 }
 
 func (enum *GenericResponseResultEnum) UnmarshalJSON(data []byte) error {
-	var strValue string
-	if err := json.Unmarshal(data, &strValue); err != nil {
-
-		return err
-	}
-	enumValue := GenericResponseResultEnum(strValue)
-	if err := enumValue.Check(); err != nil {
-
-		return err
-	}
-	*enum = enumValue
-
-	return nil
+	return oas.DecodeEnum(data, enum)
 }
 
 type WithEnum string
 
-var WithEnumOne WithEnum = "one"
-var WithEnumTwo WithEnum = "two"
+var (
+	WithEnumOne WithEnum = "one"
+	WithEnumTwo WithEnum = "two"
+)
 
 func (enum WithEnum) Check() error {
-	switch enum {
-	case WithEnumOne, WithEnumTwo:
-
-		return nil
-	}
-
-	return errInvalidWithEnumEnumValue
+	return oas.OneOf(enum, errInvalidWithEnumEnumValue, WithEnumOne, WithEnumTwo)
 }
 
 func (enum *WithEnum) UnmarshalJSON(data []byte) error {
-	var strValue string
-	if err := json.Unmarshal(data, &strValue); err != nil {
-
-		return err
-	}
-	enumValue := WithEnum(strValue)
-	if err := enumValue.Check(); err != nil {
-
-		return err
-	}
-	*enum = enumValue
-
-	return nil
+	return oas.DecodeEnum(data, enum)
 }

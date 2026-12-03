@@ -3,9 +3,11 @@
 package generic
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	validation "github.com/go-ozzo/ozzo-validation/v4"
+	oas "github.com/mikekonan/go-oas3/v2/oas"
 )
 
 var (
@@ -17,36 +19,34 @@ var (
 	errNameIsRequired                              = errors.New("name is required")
 )
 
-type createWidgetRequest struct {
-	Name *string `json:"name"`
-}
-
 type CreateWidgetRequest struct {
 	Name string `json:"name"`
 }
 
 func (body *CreateWidgetRequest) UnmarshalJSON(data []byte) error {
+	type plain CreateWidgetRequest
+	type createWidgetRequest struct {
+		plain
+		Name *string `json:"name"`
+	}
+
 	var value createWidgetRequest
 	if err := json.Unmarshal(data, &value); err != nil {
 		return err
 	}
 
-	if value.Name == nil {
-		return errNameIsRequired
+	if err := oas.Take(value.Name, &value.plain.Name, errNameIsRequired); err != nil {
+		return err
 	}
 
-	body.Name = *value.Name
+	*body = CreateWidgetRequest(value.plain)
 
 	return nil
 }
+
 func (body CreateWidgetRequest) Validate() error {
 	return validation.ValidateStruct(&body,
 		validation.Field(&body.Name, validation.Required, validation.RuneLength(1, 100)))
-}
-
-type errorBody struct {
-	Code    *string `json:"code"`
-	Message *string `json:"message"`
 }
 
 type ErrorBody struct {
@@ -55,31 +55,32 @@ type ErrorBody struct {
 }
 
 func (body *ErrorBody) UnmarshalJSON(data []byte) error {
+	type plain ErrorBody
+	type errorBody struct {
+		plain
+		Code    *string `json:"code"`
+		Message *string `json:"message"`
+	}
+
 	var value errorBody
 	if err := json.Unmarshal(data, &value); err != nil {
 		return err
 	}
 
-	if value.Code == nil {
-		return errCodeIsRequired
+	if err := cmp.Or(
+		oas.Take(value.Code, &value.plain.Code, errCodeIsRequired),
+		oas.Take(value.Message, &value.plain.Message, errMessageIsRequired),
+	); err != nil {
+		return err
 	}
 
-	body.Code = *value.Code
-
-	if value.Message == nil {
-		return errMessageIsRequired
-	}
-
-	body.Message = *value.Message
+	*body = ErrorBody(value.plain)
 
 	return nil
 }
+
 func (body ErrorBody) Validate() error {
 	return nil
-}
-
-type getWidgetsListResponse struct {
-	Items *[]Widget `json:"items"`
 }
 
 type GetWidgetsListResponse struct {
@@ -87,26 +88,28 @@ type GetWidgetsListResponse struct {
 }
 
 func (body *GetWidgetsListResponse) UnmarshalJSON(data []byte) error {
+	type plain GetWidgetsListResponse
+	type getWidgetsListResponse struct {
+		plain
+		Items *[]Widget `json:"items"`
+	}
+
 	var value getWidgetsListResponse
 	if err := json.Unmarshal(data, &value); err != nil {
 		return err
 	}
 
-	if value.Items == nil {
-		return errItemsIsRequired
+	if err := oas.Take(value.Items, &value.plain.Items, errItemsIsRequired); err != nil {
+		return err
 	}
 
-	body.Items = *value.Items
+	*body = GetWidgetsListResponse(value.plain)
 
 	return nil
 }
+
 func (body GetWidgetsListResponse) Validate() error {
 	return nil
-}
-
-type widget struct {
-	ID   *string `json:"id"`
-	Name *string `json:"name"`
 }
 
 type Widget struct {
@@ -115,56 +118,45 @@ type Widget struct {
 }
 
 func (body *Widget) UnmarshalJSON(data []byte) error {
+	type plain Widget
+	type widget struct {
+		plain
+		ID   *string `json:"id"`
+		Name *string `json:"name"`
+	}
+
 	var value widget
 	if err := json.Unmarshal(data, &value); err != nil {
 		return err
 	}
 
-	if value.ID == nil {
-		return errIDIsRequired
+	if err := cmp.Or(
+		oas.Take(value.ID, &value.plain.ID, errIDIsRequired),
+		oas.Take(value.Name, &value.plain.Name, errNameIsRequired),
+	); err != nil {
+		return err
 	}
 
-	body.ID = *value.ID
-
-	if value.Name == nil {
-		return errNameIsRequired
-	}
-
-	body.Name = *value.Name
+	*body = Widget(value.plain)
 
 	return nil
 }
+
 func (body Widget) Validate() error {
 	return nil
 }
 
 type GetWidgetsListQuerySortEnum string
 
-var GetWidgetsListQuerySortEnumName GetWidgetsListQuerySortEnum = "name"
-var GetWidgetsListQuerySortEnumID GetWidgetsListQuerySortEnum = "id"
+var (
+	GetWidgetsListQuerySortEnumName GetWidgetsListQuerySortEnum = "name"
+	GetWidgetsListQuerySortEnumID   GetWidgetsListQuerySortEnum = "id"
+)
 
 func (enum GetWidgetsListQuerySortEnum) Check() error {
-	switch enum {
-	case GetWidgetsListQuerySortEnumName, GetWidgetsListQuerySortEnumID:
-
-		return nil
-	}
-
-	return errInvalidGetWidgetsListQuerySortEnumEnumValue
+	return oas.OneOf(enum, errInvalidGetWidgetsListQuerySortEnumEnumValue, GetWidgetsListQuerySortEnumName, GetWidgetsListQuerySortEnumID)
 }
 
 func (enum *GetWidgetsListQuerySortEnum) UnmarshalJSON(data []byte) error {
-	var strValue string
-	if err := json.Unmarshal(data, &strValue); err != nil {
-
-		return err
-	}
-	enumValue := GetWidgetsListQuerySortEnum(strValue)
-	if err := enumValue.Check(); err != nil {
-
-		return err
-	}
-	*enum = enumValue
-
-	return nil
+	return oas.DecodeEnum(data, enum)
 }

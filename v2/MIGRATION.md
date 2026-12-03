@@ -425,9 +425,12 @@ These change what the server accepts. `-compat` turns them off.
 
 The `names` block lists the v1 exported names that v2 does not have, as
 regular expressions. The builder types are replaced by the status variables
-above; `GetHeader` by the `Header` field.
+above; `GetHeader` by the `Header` field. A schema type without required and
+`x-go-string-trimmable` properties has no `UnmarshalJSON`: `encoding/json`
+decodes it the same way.
 
 ```names
 ^[A-Za-z0-9]+ResponseBuilder(\.Build)?$
 ^[A-Za-z0-9]+Request\.GetHeader$
+^[A-Za-z0-9]+\.UnmarshalJSON$
 ```

@@ -3,9 +3,12 @@
 package params
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	validation "github.com/go-ozzo/ozzo-validation/v4"
+	oas "github.com/mikekonan/go-oas3/v2/oas"
+	"strings"
 )
 
 var (
@@ -13,14 +16,8 @@ var (
 	errEmailIsRequired      = errors.New("email is required")
 	errInvalidKindEnumValue = errors.New("invalid Kind enum value")
 	errNameIsRequired       = errors.New("name is required")
+	errTextIsRequired       = errors.New("text is required")
 )
-
-type book struct {
-	Copies  *int       `json:"copies"`
-	Pages   []int      `json:"pages"`
-	Shelves [][]string `json:"shelves"`
-	Title   Title      `json:"title,omitempty"`
-}
 
 type Book struct {
 	Copies  int        `json:"copies"`
@@ -30,36 +27,32 @@ type Book struct {
 }
 
 func (body *Book) UnmarshalJSON(data []byte) error {
+	type plain Book
+	type book struct {
+		plain
+		Copies *int `json:"copies"`
+	}
+
 	var value book
 	if err := json.Unmarshal(data, &value); err != nil {
 		return err
 	}
 
-	body.Pages = value.Pages
-	body.Shelves = value.Shelves
-	body.Title = value.Title
-
-	if value.Copies == nil {
-		return errCopiesIsRequired
+	if err := oas.Take(value.Copies, &value.plain.Copies, errCopiesIsRequired); err != nil {
+		return err
 	}
 
-	body.Copies = *value.Copies
+	*body = Book(value.plain)
 
 	return nil
 }
+
 func (body Book) Validate() error {
 	return validation.ValidateStruct(&body,
 		validation.Field(&body.Pages, validation.Each(validation.Required, validation.Min(1))),
 		validation.Field(&body.Shelves, validation.Each(validation.Each(validation.Required, validation.RuneLength(1, 0)))),
 		validation.Field(&body.Title, validation.Skip.When(body.Title == ""), validation.RuneLength(2, 0)),
 		validation.Field(&body.Copies, validation.Required, validation.Min(1)))
-}
-
-type member struct {
-	Email    *string           `json:"email"`
-	Name     *string           `json:"name"`
-	Notes    map[string]string `json:"notes"`
-	Password string            `json:"password"`
 }
 
 type Member struct {
@@ -70,66 +63,94 @@ type Member struct {
 }
 
 func (body *Member) UnmarshalJSON(data []byte) error {
+	type plain Member
+	type member struct {
+		plain
+		Email *string `json:"email"`
+		Name  *string `json:"name"`
+	}
+
 	var value member
 	if err := json.Unmarshal(data, &value); err != nil {
 		return err
 	}
 
-	body.Notes = value.Notes
-	body.Password = value.Password
-
-	if value.Email == nil {
-		return errEmailIsRequired
+	if err := cmp.Or(
+		oas.Take(value.Email, &value.plain.Email, errEmailIsRequired),
+		oas.Take(value.Name, &value.plain.Name, errNameIsRequired),
+	); err != nil {
+		return err
 	}
 
-	body.Email = *value.Email
-
-	if value.Name == nil {
-		return errNameIsRequired
-	}
-
-	body.Name = *value.Name
+	*body = Member(value.plain)
 
 	return nil
 }
+
 func (body Member) Validate() error {
 	return nil
 }
 
-type problem struct {
-	Error string `json:"error"`
+type Note struct {
+	Text string `json:"text"`
+}
+
+func (body *Note) UnmarshalJSON(data []byte) error {
+	type plain Note
+	type note struct {
+		plain
+	}
+
+	var value note
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	*body = Note(value.plain)
+	body.Text = strings.TrimSpace(body.Text)
+
+	return nil
+}
+
+func (body Note) Validate() error {
+	return nil
+}
+
+type Plain struct {
+	Text string `json:"text"`
+}
+
+func (body *Plain) UnmarshalJSON(data []byte) error {
+	type plainFields Plain
+	type plain struct {
+		plainFields
+		Text *string `json:"text"`
+	}
+
+	var value plain
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if err := oas.Take(value.Text, &value.plainFields.Text, errTextIsRequired); err != nil {
+		return err
+	}
+
+	*body = Plain(value.plainFields)
+
+	return nil
+}
+
+func (body Plain) Validate() error {
+	return nil
 }
 
 type Problem struct {
 	Error string `json:"error"`
 }
 
-func (body *Problem) UnmarshalJSON(data []byte) error {
-	var value problem
-	if err := json.Unmarshal(data, &value); err != nil {
-		return err
-	}
-
-	body.Error = value.Error
-
-	return nil
-}
 func (body Problem) Validate() error {
 	return nil
-}
-
-type seen struct {
-	Flag  bool     `json:"flag"`
-	Ids   []int    `json:"ids"`
-	Kind  string   `json:"kind"`
-	Names []string `json:"names"`
-	Note  *string  `json:"note"`
-	Op    string   `json:"op"`
-	Page  int      `json:"page"`
-	Ratio float64  `json:"ratio"`
-	Since string   `json:"since"`
-	Tags  []string `json:"tags"`
-	Title string   `json:"title,omitempty"`
 }
 
 type Seen struct {
@@ -146,26 +167,6 @@ type Seen struct {
 	Title string   `json:"title,omitempty"`
 }
 
-func (body *Seen) UnmarshalJSON(data []byte) error {
-	var value seen
-	if err := json.Unmarshal(data, &value); err != nil {
-		return err
-	}
-
-	body.Flag = value.Flag
-	body.Ids = value.Ids
-	body.Kind = value.Kind
-	body.Names = value.Names
-	body.Note = value.Note
-	body.Op = value.Op
-	body.Page = value.Page
-	body.Ratio = value.Ratio
-	body.Since = value.Since
-	body.Tags = value.Tags
-	body.Title = value.Title
-
-	return nil
-}
 func (body Seen) Validate() error {
 	return nil
 }
@@ -174,31 +175,15 @@ type Title = string
 
 type Kind string
 
-var KindPaper Kind = "paper"
-var KindAudio Kind = "audio"
+var (
+	KindPaper Kind = "paper"
+	KindAudio Kind = "audio"
+)
 
 func (enum Kind) Check() error {
-	switch enum {
-	case KindPaper, KindAudio:
-
-		return nil
-	}
-
-	return errInvalidKindEnumValue
+	return oas.OneOf(enum, errInvalidKindEnumValue, KindPaper, KindAudio)
 }
 
 func (enum *Kind) UnmarshalJSON(data []byte) error {
-	var strValue string
-	if err := json.Unmarshal(data, &strValue); err != nil {
-
-		return err
-	}
-	enumValue := Kind(strValue)
-	if err := enumValue.Check(); err != nil {
-
-		return err
-	}
-	*enum = enumValue
-
-	return nil
+	return oas.DecodeEnum(data, enum)
 }

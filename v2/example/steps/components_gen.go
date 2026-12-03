@@ -6,16 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	validation "github.com/go-ozzo/ozzo-validation/v4"
+	oas "github.com/mikekonan/go-oas3/v2/oas"
 )
 
 var (
 	errBookIsRequired = errors.New("book is required")
 )
-
-type loan struct {
-	Book *int `json:"book"`
-	ID   int  `json:"id"`
-}
 
 type Loan struct {
 	Book int `json:"book"`
@@ -23,52 +19,37 @@ type Loan struct {
 }
 
 func (body *Loan) UnmarshalJSON(data []byte) error {
+	type plain Loan
+	type loan struct {
+		plain
+		Book *int `json:"book"`
+	}
+
 	var value loan
 	if err := json.Unmarshal(data, &value); err != nil {
 		return err
 	}
 
-	body.ID = value.ID
-
-	if value.Book == nil {
-		return errBookIsRequired
+	if err := oas.Take(value.Book, &value.plain.Book, errBookIsRequired); err != nil {
+		return err
 	}
 
-	body.Book = *value.Book
+	*body = Loan(value.plain)
 
 	return nil
 }
+
 func (body Loan) Validate() error {
 	return validation.ValidateStruct(&body,
 		validation.Field(&body.Book, validation.Required, validation.Min(1)))
-}
-
-type problem struct {
-	Error string `json:"error"`
 }
 
 type Problem struct {
 	Error string `json:"error"`
 }
 
-func (body *Problem) UnmarshalJSON(data []byte) error {
-	var value problem
-	if err := json.Unmarshal(data, &value); err != nil {
-		return err
-	}
-
-	body.Error = value.Error
-
-	return nil
-}
 func (body Problem) Validate() error {
 	return nil
-}
-
-type seen struct {
-	Hold string `json:"hold"`
-	Key  string `json:"key"`
-	Op   string `json:"op"`
 }
 
 type Seen struct {
@@ -77,18 +58,6 @@ type Seen struct {
 	Op   string `json:"op"`
 }
 
-func (body *Seen) UnmarshalJSON(data []byte) error {
-	var value seen
-	if err := json.Unmarshal(data, &value); err != nil {
-		return err
-	}
-
-	body.Hold = value.Hold
-	body.Key = value.Key
-	body.Op = value.Op
-
-	return nil
-}
 func (body Seen) Validate() error {
 	return nil
 }

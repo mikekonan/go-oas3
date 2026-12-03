@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -76,6 +77,48 @@ func Enum[E interface {
 	}
 
 	return e, nil
+}
+
+// OneOf is the Check of an enum: nil when v is one of values, else err.
+func OneOf[E comparable](v E, err error, values ...E) error {
+	if slices.Contains(values, v) {
+		return nil
+	}
+
+	return err
+}
+
+// DecodeEnum is the UnmarshalJSON of an enum: a JSON string that passes
+// Check. e does not change on an error.
+func DecodeEnum[E interface {
+	~string
+	Check() error
+}](data []byte, e *E) error {
+	var raw string
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+
+	v, err := Enum[E](raw)
+	if err != nil {
+		return err
+	}
+
+	*e = v
+
+	return nil
+}
+
+// Take takes the value of a required property into dst. A missing or
+// null value, a nil v, is the error missing.
+func Take[T any](v *T, dst *T, missing error) error {
+	if v == nil {
+		return missing
+	}
+
+	*dst = *v
+
+	return nil
 }
 
 // Lax wraps a converter that cannot fail, such as cast.ToInt.

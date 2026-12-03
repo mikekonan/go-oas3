@@ -3,6 +3,7 @@ package generator
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -554,50 +555,25 @@ func (generator *Generator) enumFromSchema(name string, schema *openapi3.SchemaR
 		return generator.generateExternalTypeAlias(name, schema)
 	}
 
-	var result []jen.Code
-	result = append(result, jen.Type().Id(generator.normalizer.normalize(name)).String())
-
 	enumValues := make([]jen.Code, 0, len(schema.Value.Enum))
-	enumSwitchCases := make([]jen.Code, 0, len(schema.Value.Enum))
+	enumNames := []jen.Code{jen.Id("enum"), jen.Id(generator.errVar(fmt.Sprintf("invalid %s enum value", name)))}
 	for _, raw := range schema.Value.Enum {
 		value := raw.(string)
 		valName := name + generator.normalizer.normalize(strings.Title(value))
-		enumValues = append(enumValues, jen.Var().Id(valName).Id(name).Op("=").Lit(value))
-		enumSwitchCases = append(enumSwitchCases, jen.Id(valName))
+		enumValues = append(enumValues, jen.Id(valName).Id(name).Op("=").Lit(value))
+		enumNames = append(enumNames, jen.Id(valName))
 	}
 
-	result = append(result, enumValues...)
+	result := []jen.Code{
+		jen.Type().Id(name).String(),
+		jen.Var().Defs(enumValues...),
+		jen.Func().Params(jen.Id("enum").Id(name)).Id("Check").Params().Error().Block(
+			jen.Return(jen.Qual(oasPkg, "OneOf").Call(enumNames...))),
+		jen.Func().Params(jen.Id("enum").Op("*").Id(name)).Id("UnmarshalJSON").Params(jen.Id("data").Index().Byte()).Error().Block(
+			jen.Return(jen.Qual(oasPkg, "DecodeEnum").Call(jen.Id("data"), jen.Id("enum")))),
+	}
 
-	result = append(result, jen.Func().Params(
-		jen.Id("enum").Id(name)).Id("Check").Params().Params(
-		jen.Id("error")).Block(
-		jen.Switch(jen.Id("enum")).Block(
-			jen.Case(enumSwitchCases...).Block(
-				jen.Line().Return().Id("nil"))),
-		jen.Line().Return().Id(generator.errVar(fmt.Sprintf("invalid %s enum value", name))),
-	).Add(jen.Line()))
-
-	result = append(result, jen.Func().Params(
-		jen.Id("enum").Op("*").Id(name)).Id("UnmarshalJSON").Params(
-		jen.Id("data").Index().Id("byte")).Params(
-		jen.Id("error")).Block(
-		jen.Var().Id("strValue").Id("string"),
-		jen.If(jen.Id("err").Op(":=").Qual("encoding/json",
-			"Unmarshal").Call(jen.Id("data"),
-			jen.Op("&").Id("strValue")),
-			jen.Id("err").Op("!=").Id("nil")).Block(
-			jen.Line().Return().Id("err")),
-		jen.Id("enumValue").Op(":=").Id(name).Call(jen.Id("strValue")),
-		jen.If(jen.Id("err").Op(":=").Id("enumValue").Dot("Check").Call(),
-			jen.Id("err").Op("!=").Id("nil")).Block(
-			jen.Line().Return().Id("err")),
-		jen.Op("*").Id("enum").Op("=").Id("enumValue"),
-		jen.Line().Return().Id("nil"),
-	))
-
-	result = generator.normalizer.lineAfterEachElement(result...)
-
-	return jen.Null().Add(result...).Add(jen.Line())
+	return jen.Null().Add(generator.normalizer.doubleLineAfterEachElement(result...)...)
 }
 
 func (generator *Generator) getXGoRegex(schema *openapi3.SchemaRef) string {
@@ -866,137 +842,115 @@ func (generator *Generator) componentFromSchema(name string, parentSchema *opena
 		return typeDeclaration
 	}
 
-	componentStruct := typeDeclaration.Struct(generator.typeProperties(name, parentSchema.Value, false)...)
-	helperName := generator.normalizer.decapitalize(name)
-	componentHelperStruct := jen.Type().Id(helperName).Struct(generator.typeProperties(helperName, parentSchema.Value, true)...)
+	componentStruct := typeDeclaration.Struct(generator.typeProperties(name, parentSchema.Value)...)
 
-	var fieldValidationRules []jen.Code
-	var unmarshalNonRequiredAssignments []jen.Code
+	// Rules of the optional properties first, then of the required ones, each
+	// in name order.
+	var fieldValidationRules, shadows, required, trims []jen.Code
+	for _, isRequired := range []bool{false, true} {
+		for _, property := range slices.Sorted(maps.Keys(parentSchema.Value.Properties)) {
+			if slices.Contains(parentSchema.Value.Required, property) != isRequired {
+				continue
+			}
 
-	// Process non-required properties in deterministic order
-	var nonRequiredProps []string
-	for propName := range parentSchema.Value.Properties {
-		isRequired := slices.Contains(parentSchema.Value.Required, propName)
-		if !isRequired {
-			nonRequiredProps = append(nonRequiredProps, propName)
+			schema := parentSchema.Value.Properties[property]
+			field := strings.Title(generator.normalizer.normalize(property))
+			if rule := generator.fieldValidationRuleFromSchema("body", field, schema, isRequired); rule != nil {
+				fieldValidationRules = append(fieldValidationRules, jen.Line().Add(rule))
+			}
+
+			if generator.getXGoStringTrimmable(schema) {
+				trims = append(trims, jen.Id("body").Dot(field).Op("=").Qual("strings", "TrimSpace").Call(jen.Id("body").Dot(field)))
+			}
+
+			if isRequired {
+				shadows = append(shadows, generator.propertyField(name, property, schema, true))
+				required = append(required, jen.Qual(oasPkg, "Take").Call(
+					jen.Id("value").Dot(field), jen.Op("&").Id("value").Dot(plainName(name)).Dot(field), jen.Id(generator.errVar(property+" is required"))))
+			}
 		}
 	}
-	slices.Sort(nonRequiredProps)
-
-	for _, property := range nonRequiredProps {
-		schema := parentSchema.Value.Properties[property]
-		propertyName := strings.Title(generator.normalizer.normalize(property))
-
-		// Regex validation happens inside Validate() via ozzo's validation.Match
-		// (see fieldValidationRuleFromSchema) — UnmarshalJSON only handles
-		// presence/absence and JSON well-formedness so a malformed payload and a
-		// schema-invalid payload surface through different error paths.
-		fvRule := generator.fieldValidationRuleFromSchema("body", propertyName, schema, false)
-		if fvRule != nil {
-			fieldValidationRules = append(fieldValidationRules, jen.Line().Add(fvRule))
-		}
-
-		isTrimmable := generator.getXGoStringTrimmable(schema)
-		if isTrimmable {
-			unmarshalNonRequiredAssignments = append(unmarshalNonRequiredAssignments,
-				jen.Id("body").Dot(propertyName).Op("=").Qual("strings", "TrimSpace").Call(jen.Id("value").Dot(propertyName)).Line())
-		} else {
-			unmarshalNonRequiredAssignments = append(unmarshalNonRequiredAssignments,
-				jen.Id("body").Dot(propertyName).Op("=").Id("value").Dot(propertyName).Line())
-		}
-	}
-
-	var unmarshalRequiredAssignments []jen.Code
-
-	// Process required properties in deterministic order
-	var requiredProps []string
-	for _, reqProp := range parentSchema.Value.Required {
-		if _, exists := parentSchema.Value.Properties[reqProp]; exists {
-			requiredProps = append(requiredProps, reqProp)
-		}
-	}
-	slices.Sort(requiredProps)
-
-	for _, property := range requiredProps {
-		schema := parentSchema.Value.Properties[property]
-		propertyName := strings.Title(generator.normalizer.normalize(property))
-
-		// Regex validation happens inside Validate() via ozzo's validation.Match
-		// (see fieldValidationRuleFromSchema) — UnmarshalJSON only handles
-		// presence/absence and JSON well-formedness so a malformed payload and a
-		// schema-invalid payload surface through different error paths.
-		fvRule := generator.fieldValidationRuleFromSchema("body", propertyName, schema, true)
-		if fvRule != nil {
-			fieldValidationRules = append(fieldValidationRules, jen.Line().Add(fvRule))
-		}
-
-		code := jen.If(jen.Id("value").Dot(propertyName).Op("==").Id("nil")).
-			Block(jen.Return().Id(generator.errVar(fmt.Sprintf("%s is required", property)))).
-			Line().Line()
-
-		isTrimmable := generator.getXGoStringTrimmable(schema)
-		if isTrimmable {
-			unmarshalRequiredAssignments = append(unmarshalRequiredAssignments,
-				code.Id("body").Dot(propertyName).Op("=").Qual("strings", "TrimSpace").Call(jen.Op("*").Id("value").Dot(propertyName)).Line().Line())
-		} else {
-			unmarshalRequiredAssignments = append(unmarshalRequiredAssignments,
-				code.Id("body").Dot(propertyName).Op("=").Op("*").Id("value").Dot(propertyName).Line().Line())
-		}
-	}
-
-	unmarshalFunc := jen.Func().Params(
-		jen.Id("body").Op("*").Id(name)).Id("UnmarshalJSON").Params(
-		jen.Id("data").Index().Id("byte")).Params(
-		jen.Id("error")).Block(
-		jen.Var().Id("value").Id(helperName),
-		jen.If(jen.Id("err").Op(":=").Qual("encoding/json",
-			"Unmarshal").Call(jen.Id("data"),
-			jen.Op("&").Id("value")),
-			jen.Id("err").Op("!=").Id("nil")).Block(
-			jen.Return().Id("err")).Line().Line().
-			Add(unmarshalNonRequiredAssignments...).Line().Line().
-			Add(unmarshalRequiredAssignments...).Line().Line().
-			Add(jen.Return().Id("nil"))).Line()
 
 	validateFunc := generator.validationFuncFromRules("body", name, fieldValidationRules, parentSchema.Value)
+	if len(required) == 0 && len(trims) == 0 {
+		// Nothing to check or trim while decoding: encoding/json does it all.
+		return jen.Add(componentStruct).Add(jen.Line().Line()).Add(validateFunc)
+	}
 
-	return jen.Add(componentHelperStruct).
-		Add(jen.Line().Line()).
-		Add(componentStruct).
-		Add(jen.Line().Line()).
-		Add(unmarshalFunc).
+	return jen.Add(componentStruct).Line().Line().
+		Add(generator.unmarshalFunc(name, shadows, required, trims)).Line().Line().
 		Add(validateFunc)
 }
 
-func (generator *Generator) typeProperties(typeName string, schema *openapi3.Schema, pointersForRequired bool) (parameters []jen.Code) {
-	// Sort property names to ensure deterministic type property ordering
-	var propNames []string
-	for propName := range schema.Properties {
-		propNames = append(propNames, propName)
+// unmarshalFunc is the UnmarshalJSON of a schema type with required or
+// trimmed properties. One pass decodes all properties: pointers to the
+// required ones shadow their fields of the embedded plain type, and
+// oas.Take takes each one or gives its error. The first error in the order
+// of required wins, and the body does not change on an error. The decoded
+// type has the name of the v1 helper type, so decoding errors read the same.
+func (generator *Generator) unmarshalFunc(name string, shadows []jen.Code, required []jen.Code, trims []jen.Code) jen.Code {
+	plain, twin := plainName(name), generator.normalizer.decapitalize(name)
+	body := []jen.Code{
+		jen.Type().Id(plain).Id(name),
+		jen.Type().Id(twin).Struct(append([]jen.Code{jen.Id(plain)}, shadows...)...).Line(),
+		jen.Var().Id("value").Id(twin),
+		jen.If(jen.Err().Op(":=").Qual("encoding/json", "Unmarshal").Call(jen.Id("data"), jen.Op("&").Id("value")), jen.Err().Op("!=").Nil()).Block(jen.Return(jen.Err())).Line(),
 	}
-	slices.Sort(propNames)
-
-	for _, originName := range propNames {
-		schemaRef := schema.Properties[originName]
-		name := generator.normalizer.normalize(originName)
-
-		parameter := jen.Id(name)
-		if len(schemaRef.Value.Enum) > 0 {
-			if schemaRef.Ref != "" {
-				name = generator.normalizer.extractNameFromRef(schemaRef.Ref)
-			} else {
-				name = strings.Title(typeName) + strings.Title(name) + "Enum"
-			}
+	switch len(required) {
+	case 0:
+	case 1:
+		body = append(body, jen.If(jen.Err().Op(":=").Add(required[0]), jen.Err().Op("!=").Nil()).Block(jen.Return(jen.Err())).Line())
+	default:
+		var args []jen.Code
+		for _, r := range required {
+			args = append(args, jen.Line().Add(r))
 		}
 
-		asPointer := pointersForRequired && slices.Contains(schema.Required, originName)
+		body = append(body, jen.If(jen.Err().Op(":=").Qual("cmp", "Or").Call(append(args, jen.Line())...), jen.Err().Op("!=").Nil()).Block(jen.Return(jen.Err())).Line())
+	}
 
-		generator.typee.fillGoType(parameter, typeName, name, schemaRef, asPointer, false)
-		generator.typee.fillJsonTag(parameter, schemaRef, originName)
-		parameters = append(parameters, parameter)
+	body = append(body, jen.Op("*").Id("body").Op("=").Id(name).Call(jen.Id("value").Dot(plain)))
+	body = append(body, trims...)
+
+	return jen.Func().Params(jen.Id("body").Op("*").Id(name)).Id("UnmarshalJSON").Params(jen.Id("data").Index().Byte()).Error().Block(
+		append(body, jen.Line().Return(jen.Nil()))...)
+}
+
+func (generator *Generator) typeProperties(typeName string, schema *openapi3.Schema) (parameters []jen.Code) {
+	for _, originName := range slices.Sorted(maps.Keys(schema.Properties)) {
+		parameters = append(parameters, generator.propertyField(typeName, originName, schema.Properties[originName], false))
 	}
 
 	return
+}
+
+// propertyField is the field of a property in the type typeName; asPointer
+// makes it a pointer.
+func (generator *Generator) propertyField(typeName string, originName string, schemaRef *openapi3.SchemaRef, asPointer bool) jen.Code {
+	name := generator.normalizer.normalize(originName)
+	parameter := jen.Id(name)
+	if len(schemaRef.Value.Enum) > 0 {
+		if schemaRef.Ref != "" {
+			name = generator.normalizer.extractNameFromRef(schemaRef.Ref)
+		} else {
+			name = strings.Title(typeName) + strings.Title(name) + "Enum"
+		}
+	}
+
+	generator.typee.fillGoType(parameter, typeName, name, schemaRef, asPointer, false)
+	generator.typee.fillJsonTag(parameter, schemaRef, originName)
+
+	return parameter
+}
+
+// plainName is the local copy of the type name without its methods. It is
+// "plain" unless the helper type of v1 has that name.
+func plainName(name string) string {
+	if name == "Plain" {
+		return "plainFields"
+	}
+
+	return "plain"
 }
 
 func (generator *Generator) enums(swagger *openapi3.T) jen.Code {

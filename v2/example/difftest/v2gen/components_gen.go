@@ -3,10 +3,12 @@
 package v2gen
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	validation "github.com/go-ozzo/ozzo-validation/v4"
 	uuid "github.com/google/uuid"
+	oas "github.com/mikekonan/go-oas3/v2/oas"
 	"regexp"
 	"strings"
 	"time"
@@ -24,49 +26,17 @@ var (
 
 type Blob = []byte
 
-type echo struct {
-	Error string `json:"error"`
-	Kind  int    `json:"kind"`
-	Seen  string `json:"seen"`
-}
-
 type Echo struct {
 	Error string `json:"error"`
 	Kind  int    `json:"kind"`
 	Seen  string `json:"seen"`
 }
 
-func (body *Echo) UnmarshalJSON(data []byte) error {
-	var value echo
-	if err := json.Unmarshal(data, &value); err != nil {
-		return err
-	}
-
-	body.Error = value.Error
-	body.Kind = value.Kind
-	body.Seen = value.Seen
-
-	return nil
-}
 func (body Echo) Validate() error {
 	return nil
 }
 
 type Flag = bool
-
-type newItem struct {
-	Attrs map[string]string `json:"attrs"`
-	Code  string            `json:"code"`
-	Count int               `json:"count"`
-	ID    uuid.UUID         `json:"id"`
-	Kind  *Kind             `json:"kind"`
-	Note  *string           `json:"note,omitempty"`
-	Price float64           `json:"price"`
-	Size  Size              `json:"size"`
-	Tags  []string          `json:"tags"`
-	Title *string           `json:"title"`
-	When  time.Time         `json:"when"`
-}
 
 type NewItem struct {
 	Attrs map[string]string `json:"attrs"`
@@ -83,35 +53,31 @@ type NewItem struct {
 }
 
 func (body *NewItem) UnmarshalJSON(data []byte) error {
+	type plain NewItem
+	type newItem struct {
+		plain
+		Kind  *Kind   `json:"kind"`
+		Title *string `json:"title"`
+	}
+
 	var value newItem
 	if err := json.Unmarshal(data, &value); err != nil {
 		return err
 	}
 
-	body.Attrs = value.Attrs
-	body.Code = value.Code
-	body.Count = value.Count
-	body.ID = value.ID
-	body.Note = value.Note
-	body.Price = value.Price
-	body.Size = value.Size
-	body.Tags = value.Tags
-	body.When = value.When
-
-	if value.Kind == nil {
-		return errKindIsRequired
+	if err := cmp.Or(
+		oas.Take(value.Kind, &value.plain.Kind, errKindIsRequired),
+		oas.Take(value.Title, &value.plain.Title, errTitleIsRequired),
+	); err != nil {
+		return err
 	}
 
-	body.Kind = *value.Kind
-
-	if value.Title == nil {
-		return errTitleIsRequired
-	}
-
-	body.Title = strings.TrimSpace(*value.Title)
+	*body = NewItem(value.plain)
+	body.Title = strings.TrimSpace(body.Title)
 
 	return nil
 }
+
 func (body NewItem) Validate() error {
 	return validation.ValidateStruct(&body,
 		validation.Field(&body.Code, validation.Skip.When(body.Code == ""), validation.Match(codeRegex)),
@@ -121,32 +87,29 @@ func (body NewItem) Validate() error {
 		validation.Field(&body.Title, validation.Required, validation.RuneLength(3, 20)))
 }
 
-type patch struct {
-	Title *string `json:"title"`
-}
-
 type Patch struct {
 	Title string `json:"title"`
 }
 
 func (body *Patch) UnmarshalJSON(data []byte) error {
+	type plain Patch
+	type patch struct {
+		plain
+		Title *string `json:"title"`
+	}
+
 	var value patch
 	if err := json.Unmarshal(data, &value); err != nil {
 		return err
 	}
 
-	if value.Title == nil {
-		return errTitleIsRequired
+	if err := oas.Take(value.Title, &value.plain.Title, errTitleIsRequired); err != nil {
+		return err
 	}
 
-	body.Title = *value.Title
+	*body = Patch(value.plain)
 
 	return nil
-}
-
-type shelf struct {
-	ID   *int   `json:"id"`
-	Name string `json:"name"`
 }
 
 type Shelf struct {
@@ -155,28 +118,28 @@ type Shelf struct {
 }
 
 func (body *Shelf) UnmarshalJSON(data []byte) error {
+	type plain Shelf
+	type shelf struct {
+		plain
+		ID *int `json:"id"`
+	}
+
 	var value shelf
 	if err := json.Unmarshal(data, &value); err != nil {
 		return err
 	}
 
-	body.Name = value.Name
-
-	if value.ID == nil {
-		return errIDIsRequired
+	if err := oas.Take(value.ID, &value.plain.ID, errIDIsRequired); err != nil {
+		return err
 	}
 
-	body.ID = *value.ID
+	*body = Shelf(value.plain)
 
 	return nil
 }
+
 func (body Shelf) Validate() error {
 	return nil
-}
-
-type size struct {
-	H int  `json:"h"`
-	W *int `json:"w"`
 }
 
 type Size struct {
@@ -185,21 +148,26 @@ type Size struct {
 }
 
 func (body *Size) UnmarshalJSON(data []byte) error {
+	type plain Size
+	type size struct {
+		plain
+		W *int `json:"w"`
+	}
+
 	var value size
 	if err := json.Unmarshal(data, &value); err != nil {
 		return err
 	}
 
-	body.H = value.H
-
-	if value.W == nil {
-		return errWIsRequired
+	if err := oas.Take(value.W, &value.plain.W, errWIsRequired); err != nil {
+		return err
 	}
 
-	body.W = *value.W
+	*body = Size(value.plain)
 
 	return nil
 }
+
 func (body Size) Validate() error {
 	return validation.ValidateStruct(&body,
 		validation.Field(&body.W, validation.Min(1)))
@@ -209,31 +177,15 @@ type Time = time.Time
 
 type Kind string
 
-var KindBook Kind = "book"
-var KindDisc Kind = "disc"
+var (
+	KindBook Kind = "book"
+	KindDisc Kind = "disc"
+)
 
 func (enum Kind) Check() error {
-	switch enum {
-	case KindBook, KindDisc:
-
-		return nil
-	}
-
-	return errInvalidKindEnumValue
+	return oas.OneOf(enum, errInvalidKindEnumValue, KindBook, KindDisc)
 }
 
 func (enum *Kind) UnmarshalJSON(data []byte) error {
-	var strValue string
-	if err := json.Unmarshal(data, &strValue); err != nil {
-
-		return err
-	}
-	enumValue := Kind(strValue)
-	if err := enumValue.Check(); err != nil {
-
-		return err
-	}
-	*enum = enumValue
-
-	return nil
+	return oas.DecodeEnum(data, enum)
 }

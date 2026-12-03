@@ -3,9 +3,11 @@
 package arraytest
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	validation "github.com/go-ozzo/ozzo-validation/v4"
+	oas "github.com/mikekonan/go-oas3/v2/oas"
 )
 
 var (
@@ -13,15 +15,6 @@ var (
 	errRequiredIntArrayIsRequired    = errors.New("requiredIntArray is required")
 	errRequiredStringArrayIsRequired = errors.New("requiredStringArray is required")
 )
-
-type arrayTestRequest struct {
-	EmptyAllowedArray   []string       `json:"emptyAllowedArray"`
-	ObjectArray         []NestedObject `json:"objectArray"`
-	OptionalMinArray    []string       `json:"optionalMinArray"`
-	OptionalStringArray []string       `json:"optionalStringArray"`
-	RequiredIntArray    *[]int         `json:"requiredIntArray"`
-	RequiredStringArray *[]string      `json:"requiredStringArray"`
-}
 
 type ArrayTestRequest struct {
 	EmptyAllowedArray   []string       `json:"emptyAllowedArray"`
@@ -33,30 +26,30 @@ type ArrayTestRequest struct {
 }
 
 func (body *ArrayTestRequest) UnmarshalJSON(data []byte) error {
+	type plain ArrayTestRequest
+	type arrayTestRequest struct {
+		plain
+		RequiredIntArray    *[]int    `json:"requiredIntArray"`
+		RequiredStringArray *[]string `json:"requiredStringArray"`
+	}
+
 	var value arrayTestRequest
 	if err := json.Unmarshal(data, &value); err != nil {
 		return err
 	}
 
-	body.EmptyAllowedArray = value.EmptyAllowedArray
-	body.ObjectArray = value.ObjectArray
-	body.OptionalMinArray = value.OptionalMinArray
-	body.OptionalStringArray = value.OptionalStringArray
-
-	if value.RequiredIntArray == nil {
-		return errRequiredIntArrayIsRequired
+	if err := cmp.Or(
+		oas.Take(value.RequiredIntArray, &value.plain.RequiredIntArray, errRequiredIntArrayIsRequired),
+		oas.Take(value.RequiredStringArray, &value.plain.RequiredStringArray, errRequiredStringArrayIsRequired),
+	); err != nil {
+		return err
 	}
 
-	body.RequiredIntArray = *value.RequiredIntArray
-
-	if value.RequiredStringArray == nil {
-		return errRequiredStringArrayIsRequired
-	}
-
-	body.RequiredStringArray = *value.RequiredStringArray
+	*body = ArrayTestRequest(value.plain)
 
 	return nil
 }
+
 func (body ArrayTestRequest) Validate() error {
 	return validation.ValidateStruct(&body,
 		validation.Field(&body.EmptyAllowedArray, validation.Length(0, 3)),
@@ -66,32 +59,32 @@ func (body ArrayTestRequest) Validate() error {
 		validation.Field(&body.RequiredStringArray, validation.Required, validation.Length(1, 10), validation.Each(validation.Required, validation.RuneLength(2, 50))))
 }
 
-type nestedObject struct {
-	ID   *string `json:"id"`
-	Name string  `json:"name"`
-}
-
 type NestedObject struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 }
 
 func (body *NestedObject) UnmarshalJSON(data []byte) error {
+	type plain NestedObject
+	type nestedObject struct {
+		plain
+		ID *string `json:"id"`
+	}
+
 	var value nestedObject
 	if err := json.Unmarshal(data, &value); err != nil {
 		return err
 	}
 
-	body.Name = value.Name
-
-	if value.ID == nil {
-		return errIDIsRequired
+	if err := oas.Take(value.ID, &value.plain.ID, errIDIsRequired); err != nil {
+		return err
 	}
 
-	body.ID = *value.ID
+	*body = NestedObject(value.plain)
 
 	return nil
 }
+
 func (body NestedObject) Validate() error {
 	return nil
 }

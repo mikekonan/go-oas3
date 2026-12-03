@@ -374,3 +374,16 @@ components:
       properties:
         error:
           type: string
+    Note:
+      type: object
+      properties:
+        text:
+          type: string
+          x-go-string-trimmable: true
+    Plain:
+      description: its v1 helper type has the name of the local copy
+      type: object
+      required: [text]
+      properties:
+        text:
+          type: string
