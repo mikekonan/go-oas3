@@ -190,7 +190,7 @@ func (rec *recorder) serve(t *testing.T, r *http.Request, reply func(req putRequ
 	t.Helper()
 
 	mux := http.NewServeMux()
-	m := oas.NewMux(stdRouter{mux}, (*http.Request).PathValue, append(opts, oas.Observe(rec.hooks()))...)
+	m := oas.NewMux(stdRouter{mux}, (*http.Request).PathValue, nil, append(opts, oas.Observe(rec.hooks()))...)
 	m.Scheme("Bearer", oas.HTTPAuth("Authorization", "Bearer "), checkScheme("good"))
 	m.Scheme("Key", oas.APIKeyHeader("X-Key"), checkScheme("k1"))
 	oas.Handle(m, putOp, (*putRequest).parse, func(_ context.Context, req putRequest) putResponse {
@@ -392,7 +392,7 @@ func TestReplyDoesNotShareState(t *testing.T) {
 
 func TestDoneReportsMissingParts(t *testing.T) {
 	mux := http.NewServeMux()
-	m := oas.NewMux(stdRouter{mux}, (*http.Request).PathValue)
+	m := oas.NewMux(stdRouter{mux}, (*http.Request).PathValue, nil)
 	m.Require("Things", false)
 	oas.Handle(m, putOp, (*putRequest).parse, func(context.Context, putRequest) putResponse { return putResponse{} })
 
@@ -412,7 +412,7 @@ func TestDoneReportsMissingParts(t *testing.T) {
 
 func TestContentTypePicksOperation(t *testing.T) {
 	mux := http.NewServeMux()
-	m := oas.NewMux(stdRouter{mux}, (*http.Request).PathValue)
+	m := oas.NewMux(stdRouter{mux}, (*http.Request).PathValue, nil)
 	for _, ct := range []string{"application/xml", "application/json"} {
 		op := oas.Operation{Name: ct, Method: http.MethodPost, Pattern: "/p", ContentType: ct}
 		oas.Handle(m, op, func(*putRequest, *oas.Parser) {}, func(context.Context, putRequest) putResponse {

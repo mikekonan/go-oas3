@@ -59,7 +59,7 @@ type Mux struct {
 	observers  []Observer
 	wraps      []func(op Operation, next http.Handler) http.Handler
 	routeBy    func(op Operation) Router
-	policyBy   func(op Operation) Policy
+	failures   FailureResponder
 	classifier Classifier
 	pass       map[string]bool
 	passAll    bool
@@ -108,9 +108,11 @@ type call struct {
 
 var errNilResponse = errors.New("service returned a nil response")
 
-// NewMux starts a mux on r. path reads path parameters.
-func NewMux(r Router, path PathFunc, opts ...Option) *Mux {
-	m := &Mux{router: r, path: path, schemes: map[SecurityScheme]scheme{}, pass: map[string]bool{}}
+// NewMux starts a mux on r. path reads path parameters. failures answers
+// failed requests; nil answers with the first failure as it is, which only
+// suits handlers that send failures without a body.
+func NewMux(r Router, path PathFunc, failures FailureResponder, opts ...Option) *Mux {
+	m := &Mux{router: r, path: path, failures: failures, schemes: map[SecurityScheme]scheme{}, pass: map[string]bool{}}
 	for _, opt := range opts {
 		opt(m)
 	}
@@ -231,11 +233,15 @@ func Handle[Req any, K any, P interface {
 
 		if !h.present(c) {
 			c.emit(Event{Kind: EventSecurityFailed, Err: errNoCredentials})
-			c.respond(w, c.deny(errNoCredentials))
+			c.respond(w, failed(c.deny(errNoCredentials)))
 
 			return
 		}
 
+		// A request that did not parse still meets its guards, so the
+		// FailureResponder can choose between the two failures. The
+		// handler never sees it.
+		var fs []Failure
 		parse(&req, p)
 		switch {
 		case !p.failed:
@@ -244,14 +250,19 @@ func Handle[Req any, K any, P interface {
 				take(c.f, P(&req), h.in, false)
 			}
 		case !rt.pass:
-			c.respond(w, badRequest(meta.ProcessingResult))
-
-			return
+			fs = append(fs, badRequest(meta.ProcessingResult))
 		}
 
 		results, err := h.secure(c, &req)
 		if err != nil {
-			c.respond(w, c.deny(err))
+			fs = append(fs, c.deny(err))
+		}
+
+		if len(fs) > 0 {
+			// The guards only checked: the handler does not run, so nothing
+			// of theirs finishes the response.
+			c.finish = nil
+			c.respond(w, failed(fs...))
 
 			return
 		}
@@ -374,16 +385,6 @@ func (m *Mux) byContentType(rts []*route) http.Handler {
 	})
 }
 
-func (m *Mux) policy(op Operation) Policy {
-	if m.policyBy != nil {
-		if p := m.policyBy(op); p != nil {
-			return p
-		}
-	}
-
-	return defaultPolicy(op)
-}
-
 func (m *Mux) classify(err error) Class {
 	if m.classifier != nil {
 		if class := m.classifier.Classify(err); class != 0 {
@@ -409,8 +410,8 @@ func (c *call) respond(w http.ResponseWriter, x reply) {
 		return
 	}
 
-	if x.fail != nil {
-		x = c.failure(*x.fail)
+	if len(x.fails) > 0 {
+		x = c.failure(x.fails)
 	}
 
 	if x.undeclared {
@@ -502,36 +503,55 @@ func (c *call) write(w http.ResponseWriter, body []byte) {
 	c.emit(Event{Kind: EventCompleted})
 }
 
-// failure turns a failure into the response of a declared status. The
-// observer gets the cause whatever the policy shows. When the operation
-// declares no status for the class, the response is undeclared: 500.
-func (c *call) failure(f Failure) reply {
-	if f.Class == 0 {
-		f.Class = c.m.classify(f.Err)
+// failure answers the failures of a request with one declared status. The
+// FailureResponder picks the failure and fills what its body shows; the
+// observer gets the cause of the one picked. When the operation declares
+// no status for it, the response is undeclared: 500.
+func (c *call) failure(fs []Failure) reply {
+	for i := range fs {
+		fs[i] = c.settle(fs[i])
+	}
+
+	f := fs[0]
+	if c.m.failures != nil {
+		f = c.settle(c.m.failures.Respond(c.ctx, *c.op, fs))
 	}
 
 	c.failed(f.Class, f.Err)
 
-	fs, status, ok := pickFail(c.rt.fails, f.Class)
+	st, ok := declaredFail(c.rt.fails, f.Status)
 	if !ok {
 		c.emit(Event{Kind: EventFailed, Status: http.StatusInternalServerError, Class: f.Class, Err: f.Err})
 
-		return reply{status: status, set: true, undeclared: true}
+		return reply{status: f.Status, set: true, undeclared: true}
 	}
 
-	f.Status = status
-	c.emit(Event{Kind: EventFailed, Status: status, Class: f.Class, Err: f.Err})
-	x := reply{status: status, ct: fs.ct, set: true}
-	if fs.body != nil {
-		x.body = fs.body(c.m.policy(*c.op).Expose(f))
+	c.emit(Event{Kind: EventFailed, Status: f.Status, Class: f.Class, Err: f.Err})
+	x := reply{status: f.Status, ct: st.ct, set: true}
+	if st.body != nil {
+		x.body = st.body(c.ctx, *c.op, f)
 	}
 
 	return x
 }
 
-// deny is the response to a request that security turned away: the class
+// settle fills the class of a failure from the classifier and its status
+// from the class, when they are not set.
+func (c *call) settle(f Failure) Failure {
+	if f.Class == 0 {
+		f.Class = c.m.classify(f.Err)
+	}
+
+	if f.Status == 0 {
+		_, f.Status, _ = pickFail(c.rt.fails, f.Class)
+	}
+
+	return f
+}
+
+// deny is the failure of a request that security turned away: the class
 // from the classifier, Unauthorized when it gives none.
-func (c *call) deny(err error) reply {
+func (c *call) deny(err error) Failure {
 	class := Unauthorized
 	if c.m.classifier != nil {
 		if k := c.m.classifier.Classify(err); k != 0 {
@@ -539,7 +559,7 @@ func (c *call) deny(err error) reply {
 		}
 	}
 
-	return reply{set: true, fail: &Failure{Class: class, Err: err}}
+	return Failure{Class: class, Err: err}
 }
 
 func (c *call) fail(w http.ResponseWriter, e Event) {
@@ -591,13 +611,18 @@ func isRedirect(status int) bool {
 
 // badRequest is the failure of a request that did not parse or did not
 // pass security. Its error keeps the text of go-oas3 v1.
-func badRequest(res RequestProcessingResult) reply {
+func badRequest(res RequestProcessingResult) Failure {
 	f := Failure{Class: Invalid, In: res.In(), Field: res.Field(), Err: res.Err()}
 	if res.Type() == SecurityParseFailed || res.Type() == SecurityCheckFailed {
 		f.Class = Unauthorized
 	}
 
-	return reply{set: true, fail: &f}
+	return f
+}
+
+// failed is a reply that answers failures.
+func failed(fs ...Failure) reply {
+	return reply{set: true, fails: fs}
 }
 
 type errReader struct{ err error }

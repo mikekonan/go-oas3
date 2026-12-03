@@ -22,7 +22,6 @@ var services = Services{
 	Shelves:    shelvesService{},
 	Members:    membersService{log: slog.New(slog.DiscardHandler)},
 	Transforms: transforms{},
-	Errors:     errorBodies{},
 	SecuritySchemas: SecuritySchemas{
 		Token: tokens{
 			"t-alice": {Name: "alice", Shelves: []string{"aa", "ab"}, Write: true},
@@ -36,7 +35,7 @@ func newServer(t *testing.T, opts ...oas.Option) *httptest.Server {
 	t.Helper()
 	router := chi.NewRouter()
 	opts = append([]oas.Option{oas.Classify(byErr), oas.PassBadRequests("PostBooksApplicationJson", "PostBooksApplicationXml")}, opts...)
-	if err := Mount(router, services, opts...); err != nil {
+	if err := Mount(router, services, failures{}, opts...); err != nil {
 		t.Fatalf("mount: %v", err)
 	}
 
@@ -150,12 +149,12 @@ func TestT10Body(t *testing.T) {
 // error at start, every wrapper sees the operation with its x-* keys, and
 // RouteBy puts an operation on its own router.
 func TestT07Mount(t *testing.T) {
-	if err := Mount(chi.NewRouter(), Services{}); err == nil {
+	if err := Mount(chi.NewRouter(), Services{}, failures{}); err == nil {
 		t.Fatal("mounted without the books service")
 	}
 
-	if err := Mount(chi.NewRouter(), Services{Books: booksService{}}); err == nil || !strings.Contains(err.Error(), "Errors") {
-		t.Fatalf("mounted without the error bodies: %v", err)
+	if err := Mount(chi.NewRouter(), services, nil); err == nil || !strings.Contains(err.Error(), "Failures") {
+		t.Fatalf("mounted without failures: %v", err)
 	}
 
 	seen := map[string]oas.Operation{}
@@ -174,7 +173,7 @@ func TestT07Mount(t *testing.T) {
 	})
 
 	router := chi.NewRouter()
-	if err := Mount(router, services, wrap, routeBy); err != nil {
+	if err := Mount(router, services, failures{}, wrap, routeBy); err != nil {
 		t.Fatalf("mount: %v", err)
 	}
 
@@ -227,7 +226,7 @@ func TestT01UndeclaredStatus(t *testing.T) {
 	router := chi.NewRouter()
 	s := services
 	s.Books = undeclaredService{}
-	if err := Mount(router, s, oas.Observe(obs)); err != nil {
+	if err := Mount(router, s, failures{}, oas.Observe(obs)); err != nil {
 		t.Fatalf("mount: %v", err)
 	}
 
@@ -259,7 +258,7 @@ func TestT06Observe(t *testing.T) {
 	}}
 
 	router := chi.NewRouter()
-	if err := Mount(router, services, oas.Observe(obs, hooks)); err != nil {
+	if err := Mount(router, services, failures{}, oas.Observe(obs, hooks)); err != nil {
 		t.Fatalf("mount: %v", err)
 	}
 

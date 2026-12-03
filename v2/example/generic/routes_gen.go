@@ -13,27 +13,27 @@ import (
 // Services are the implementations Mount serves.
 type Services struct {
 	SecuritySchemas SecuritySchemas
-	Errors          ErrorBodies
 	Widgets         WidgetsService
 }
 
-// Mount registers every operation of the spec on r. When a service, Errors,
-// a security scheme or Transforms is missing, it registers nothing and returns
-// an error.
-func Mount(r oas.Router, s Services, opts ...oas.Option) error {
-	m := oas.NewMux(r, chi.URLParam, opts...)
+// Mount registers every operation of the spec on r; f answers failed requests.
+// When f, a service, a security scheme or Transforms is missing, it registers
+// nothing and returns an error.
+func Mount(r oas.Router, s Services, f Failures, opts ...oas.Option) error {
+	m := oas.NewMux(r, chi.URLParam, f, opts...)
+	m.Require("Failures", f != nil)
 	mountSecurity(m, s.SecuritySchemas)
-	m.Require("Errors", s.Errors != nil)
-	mountWidgets(m, s.Widgets, s.Errors, s.SecuritySchemas)
+	mountWidgets(m, s.Widgets, f, s.SecuritySchemas)
 
 	return m.Done()
 }
 
-// ErrorBodies builds the body of a failed request, one method per body type
-// of the failure statuses. The policy of the operation has already decided
-// what the Failure shows.
-type ErrorBodies interface {
-	ErrorBody(f oas.Failure) ErrorBody
+// Failures answers failed requests. Respond picks the failure the client
+// gets and what it shows; one method per error body type of the spec
+// builds the body.
+type Failures interface {
+	oas.FailureResponder
+	ErrorBody(ctx context.Context, op oas.Operation, f oas.Failure) ErrorBody
 }
 
 const (
@@ -72,7 +72,7 @@ type WidgetsService interface {
 // panics when a service, a security scheme or Transforms is missing. New code
 // uses Mount.
 func WidgetsHandler(impl WidgetsService, r chi.Router, hooks *oas.Hooks, securitySchemas SecuritySchemas) http.Handler {
-	m := oas.NewMux(r, chi.URLParam, oas.PassBadRequests(), oas.Observe(hooks))
+	m := oas.NewMux(r, chi.URLParam, nil, oas.PassBadRequests(), oas.Observe(hooks))
 	mountSecurity(m, securitySchemas)
 	mountWidgets(m, impl, nil, securitySchemas)
 	if err := m.Done(); err != nil {
@@ -82,7 +82,7 @@ func WidgetsHandler(impl WidgetsService, r chi.Router, hooks *oas.Hooks, securit
 	return r
 }
 
-func mountWidgets(m *oas.Mux, s WidgetsService, e ErrorBodies, g SecuritySchemas) {
+func mountWidgets(m *oas.Mux, s WidgetsService, e Failures, g SecuritySchemas) {
 	if !m.Require("Widgets", s != nil) {
 		return
 	}
@@ -94,7 +94,7 @@ func mountWidgets(m *oas.Mux, s WidgetsService, e ErrorBodies, g SecuritySchemas
 		Name:        "PostClassicWidgets",
 		Pattern:     "/classic-widgets",
 		Tags:        []string{"widgets"},
-	}, (*PostClassicWidgetsRequest).parse, s.PostClassicWidgets, oas.Fails(400).Body("application/json", e, ErrorBodies.ErrorBody), oas.Fails(500).Body("application/json", e, ErrorBodies.ErrorBody))
+	}, (*PostClassicWidgetsRequest).parse, s.PostClassicWidgets, oas.Fails(400).Body("application/json", e, Failures.ErrorBody), oas.Fails(500).Body("application/json", e, Failures.ErrorBody))
 	oas.Handle(m, oas.Operation{
 		Audience:    oas.CompanyInternal,
 		ContentType: "application/json",
@@ -102,7 +102,7 @@ func mountWidgets(m *oas.Mux, s WidgetsService, e ErrorBodies, g SecuritySchemas
 		Name:        "PostWidgets",
 		Pattern:     "/widgets",
 		Tags:        []string{"widgets"},
-	}, (*PostWidgetsRequest).parse, s.PostWidgets, oas.Fails(400).Body("application/json", e, ErrorBodies.ErrorBody), oas.Fails(500).Body("application/json", e, ErrorBodies.ErrorBody))
+	}, (*PostWidgetsRequest).parse, s.PostWidgets, oas.Fails(400).Body("application/json", e, Failures.ErrorBody), oas.Fails(500).Body("application/json", e, Failures.ErrorBody))
 	oas.Handle(m, oas.Operation{
 		Audience: oas.CompanyInternal,
 		Method:   "GET",
@@ -130,7 +130,7 @@ func mountWidgets(m *oas.Mux, s WidgetsService, e ErrorBodies, g SecuritySchemas
 		Name:     "GetWidgetsRedirect",
 		Pattern:  "/widgets/redirect",
 		Tags:     []string{"widgets"},
-	}, (*GetWidgetsRedirectRequest).parse, s.GetWidgetsRedirect, oas.Fails(500).Body("application/json", e, ErrorBodies.ErrorBody))
+	}, (*GetWidgetsRedirectRequest).parse, s.GetWidgetsRedirect, oas.Fails(500).Body("application/json", e, Failures.ErrorBody))
 	oas.Handle(m, oas.Operation{
 		Audience: oas.CompanyInternal,
 		Method:   "GET",
@@ -138,7 +138,7 @@ func mountWidgets(m *oas.Mux, s WidgetsService, e ErrorBodies, g SecuritySchemas
 		Pattern:  "/widgets/secure",
 		Security: [][]oas.SecurityScheme{{SecuritySchemeBearer}},
 		Tags:     []string{"widgets"},
-	}, (*GetWidgetsSecureRequest).parse, s.GetWidgetsSecure, oas.Fails(401).Body("application/json", e, ErrorBodies.ErrorBody)).
+	}, (*GetWidgetsSecureRequest).parse, s.GetWidgetsSecure, oas.Fails(401).Body("application/json", e, Failures.ErrorBody)).
 		Secure(SecuritySchemeBearer, g.Bearer, func(r *GetWidgetsSecureRequest) (BearerInput, *string) {
 			return r, &r.Security.Bearer
 		})

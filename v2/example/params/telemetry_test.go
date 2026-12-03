@@ -66,7 +66,7 @@ func postMember(t *testing.T, path string, body string) posted {
 	s := services
 	s.Members = membersService{log: log}
 	router := chi.NewRouter()
-	if err := Mount(router, s, oas.Classify(byErr), oas.Trace(tr), oas.Observe(oas.LogDone(log))); err != nil {
+	if err := Mount(router, s, failures{}, oas.Classify(byErr), oas.Trace(tr), oas.Observe(oas.LogDone(log))); err != nil {
 		t.Fatalf("mount: %v", err)
 	}
 

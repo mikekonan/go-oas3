@@ -1,8 +1,8 @@
 package oas
 
 import (
+	"context"
 	"fmt"
-	"net/http"
 	"slices"
 )
 
@@ -42,13 +42,16 @@ const (
 	ExternalPublic       Audience = "external-public"
 )
 
-// Failure is what the client may learn about a failed request. A Policy
-// decides which fields are filled; the observer always gets the cause.
+// Failure is a failed step of a request: a field that did not parse, a
+// credential that did not pass, an error of the service. The
+// FailureResponder of the service decides what the client learns from it;
+// the observer always gets the cause.
 type Failure struct {
 	// Status is the status the client gets.
 	Status int
 	Class  Class
-	// Message is the text for the client.
+	// Message is the text for the client. The mux leaves it empty; the
+	// FailureResponder fills it.
 	Message string
 	// In and Field locate a parameter that failed to parse; In is InBody
 	// for the body. Both are zero for other failures.
@@ -67,18 +70,18 @@ type Classifier interface {
 // ClassifierFunc adapts a function to Classifier.
 type ClassifierFunc func(err error) Class
 
-// Policy decides what a failure shows to the client.
-type Policy interface {
-	Expose(f Failure) Failure
+// FailureResponder answers a failed request. It is a strategy of the
+// service: the mux only collects the facts.
+//
+// fs are the failures of the request in the order they happened, such as a
+// field that did not parse and then a credential that did not pass. Each
+// one has the declared status of its class. Respond returns the failure the
+// client gets and fills what its body shows. A returned Status of 0 is the
+// declared status of the Class; a Status the operation does not declare
+// gives 500 and EventUndeclared.
+type FailureResponder interface {
+	Respond(ctx context.Context, op Operation, fs []Failure) Failure
 }
-
-// Hide shows the status and its standard text only. It is the policy of
-// external audiences: the answer does not help to learn the API.
-type Hide struct{}
-
-// Show shows the cause and the parameter that failed. It is the policy of
-// internal audiences.
-type Show struct{}
 
 // FailStatus is a status that the spec declares for failures of an
 // operation, with the way to build its body. The generator writes one per
@@ -86,7 +89,7 @@ type Show struct{}
 type FailStatus struct {
 	status int
 	ct     string
-	body   func(f Failure) any
+	body   func(ctx context.Context, op Operation, f Failure) any
 }
 
 // Classify sets the classifier of the errors that services return with
@@ -94,15 +97,6 @@ type FailStatus struct {
 func Classify(c Classifier) Option {
 	return func(m *Mux) {
 		m.classifier = c
-	}
-}
-
-// PolicyBy picks the policy of each operation. A nil result, like no
-// PolicyBy at all, means Show for the internal audiences and Hide for the
-// others.
-func PolicyBy(pick func(op Operation) Policy) Option {
-	return func(m *Mux) {
-		m.policyBy = pick
 	}
 }
 
@@ -128,7 +122,8 @@ func Fails(status int) FailStatus {
 	return FailStatus{status: status}
 }
 
-// External is true for the audiences outside the company.
+// External is true for the audiences outside the company. The mux does not
+// use it; a FailureResponder may.
 func (a Audience) External() bool {
 	return a == ExternalPartner || a == ExternalPublic
 }
@@ -162,32 +157,18 @@ func (f ClassifierFunc) Classify(err error) Class {
 	return f(err)
 }
 
-// Expose keeps the status and the class and replaces the message with the
-// standard status text.
-func (Hide) Expose(f Failure) Failure {
-	return Failure{Status: f.Status, Class: f.Class, Message: http.StatusText(f.Status)}
-}
-
-// Expose keeps everything and uses the cause as the message.
-func (Show) Expose(f Failure) Failure {
-	if f.Message == "" && f.Err != nil {
-		f.Message = f.Err.Error()
-	}
-
-	return f
-}
-
 // Body sets the content type and the body of the status. build is a method
-// expression of the generated ErrorBodies, e is the implementation; when e
-// is nil, the status is sent without a body.
-func (s FailStatus) Body[E comparable, B any](ct string, e E, build func(e E, f Failure) B) FailStatus {
+// expression of the generated Failures, one per body type, so the compiler
+// checks that the body has the type the spec declares. e is the
+// implementation; when e is nil, the status is sent without a body.
+func (s FailStatus) Body[E comparable, B any](ct string, e E, build func(e E, ctx context.Context, op Operation, f Failure) B) FailStatus {
 	var zero E
 	if e == zero {
 		return s
 	}
 
 	s.ct = ct
-	s.body = func(f Failure) any { return build(e, f) }
+	s.body = func(ctx context.Context, op Operation, f Failure) any { return build(e, ctx, op, f) }
 
 	return s
 }
@@ -231,11 +212,21 @@ func pickFail(fails []FailStatus, class Class) (FailStatus, int, bool) {
 	return FailStatus{}, statuses[0], false
 }
 
-func defaultPolicy(op Operation) Policy {
-	switch op.Audience {
-	case ComponentInternal, BusinessUnitInternal, CompanyInternal:
-		return Show{}
-	default:
-		return Hide{}
+// declaredFail is the failure status that answers status: the status
+// itself, else "default" for a failure status. ok is false when the
+// operation declares neither.
+func declaredFail(fails []FailStatus, status int) (FailStatus, bool) {
+	if i := slices.IndexFunc(fails, func(f FailStatus) bool { return f.status == status }); i >= 0 {
+		return fails[i], true
 	}
+
+	if status < 400 || status > 599 {
+		return FailStatus{}, false
+	}
+
+	if i := slices.IndexFunc(fails, func(f FailStatus) bool { return f.status == 0 }); i >= 0 {
+		return fails[i], true
+	}
+
+	return FailStatus{}, false
 }

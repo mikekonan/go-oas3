@@ -1,11 +1,22 @@
 // category: error-body
-// want: does not implement v2new\.ErrorBodies \(missing method Echo\)
+// want: does not implement v2new\.Failures \(missing method Echo\)
 // The spec has Echo error bodies. A service that does not build them
 // cannot be mounted.
 package cases
 
-import "example/difftest/v2new"
+import (
+	"context"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/mikekonan/go-oas3/v2/oas"
+
+	"example/difftest/v2new"
+)
 
 type noBodies struct{}
 
-var _ = v2new.Services{Errors: noBodies{}}
+func (noBodies) Respond(_ context.Context, _ oas.Operation, fs []oas.Failure) oas.Failure {
+	return fs[0]
+}
+
+var _ = v2new.Mount(chi.NewRouter(), v2new.Services{}, noBodies{})

@@ -289,7 +289,7 @@ func (c *call) finished(w http.ResponseWriter, x reply, body []byte) bool {
 			}
 
 			h.Del("Set-Cookie")
-			c.respond(w, reply{set: true, fail: &Failure{Err: err}})
+			c.respond(w, failed(Failure{Err: err}))
 
 			return false
 		}

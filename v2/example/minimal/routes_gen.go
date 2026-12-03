@@ -14,14 +14,22 @@ type Services struct {
 	Default DefaultService
 }
 
-// Mount registers every operation of the spec on r. When a service, Errors,
-// a security scheme or Transforms is missing, it registers nothing and returns
-// an error.
-func Mount(r oas.Router, s Services, opts ...oas.Option) error {
-	m := oas.NewMux(r, chi.URLParam, opts...)
+// Mount registers every operation of the spec on r; f answers failed requests.
+// When f, a service, a security scheme or Transforms is missing, it registers
+// nothing and returns an error.
+func Mount(r oas.Router, s Services, f Failures, opts ...oas.Option) error {
+	m := oas.NewMux(r, chi.URLParam, f, opts...)
+	m.Require("Failures", f != nil)
 	mountDefault(m, s.Default)
 
 	return m.Done()
+}
+
+// Failures answers failed requests. Respond picks the failure the client
+// gets and what it shows; one method per error body type of the spec
+// builds the body.
+type Failures interface {
+	oas.FailureResponder
 }
 
 type DefaultService interface {
@@ -33,7 +41,7 @@ type DefaultService interface {
 // panics when a service, a security scheme or Transforms is missing. New code
 // uses Mount.
 func DefaultHandler(impl DefaultService, r chi.Router, hooks *oas.Hooks) http.Handler {
-	m := oas.NewMux(r, chi.URLParam, oas.PassBadRequests(), oas.Observe(hooks))
+	m := oas.NewMux(r, chi.URLParam, nil, oas.PassBadRequests(), oas.Observe(hooks))
 	mountDefault(m, impl)
 	if err := m.Done(); err != nil {
 		panic(err)

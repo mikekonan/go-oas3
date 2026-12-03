@@ -3,6 +3,7 @@ package basic
 import (
 	"context"
 	"net/http"
+	"slices"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/mikekonan/go-oas3/v2/oas"
@@ -74,6 +75,29 @@ func (present[In]) Check(_ context.Context, _ In, cred oas.Credential) (string, 
 	return cred.Value, nil
 }
 
+// failures shows the cause inside the company and the status text outside
+// it. A bad token wins over a bad field, so an outsider learns nothing about
+// the fields.
+type failures struct{}
+
+func (failures) Respond(_ context.Context, op oas.Operation, fs []oas.Failure) oas.Failure {
+	f := fs[0]
+	if i := slices.IndexFunc(fs, func(f oas.Failure) bool { return f.Class == oas.Unauthorized }); i >= 0 {
+		f = fs[i]
+	}
+
+	f.Message = http.StatusText(f.Status)
+	if !op.Audience.External() && f.Err != nil {
+		f.Message = f.Err.Error()
+	}
+
+	return f
+}
+
+func (failures) GenericResponse(_ context.Context, _ oas.Operation, _ oas.Failure) GenericResponse {
+	return GenericResponse{Result: GenericResponseResultEnumFailed}
+}
+
 // NewApp mounts the example services on a chi router.
 func NewApp() (*http.Server, error) {
 	r := chi.NewRouter()
@@ -87,7 +111,7 @@ func NewApp() (*http.Server, error) {
 			Bearer:     present[BearerInput]{},
 			Cookie:     present[CookieInput]{},
 		},
-	})
+	}, failures{})
 	if err != nil {
 		return nil, err
 	}

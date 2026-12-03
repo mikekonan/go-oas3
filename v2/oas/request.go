@@ -175,7 +175,7 @@ func (m RequestMeta) RawBody() []byte {
 // the class gives a status the operation declares, and the policy of the
 // operation decides what the client sees.
 func (r Request[K]) Fail(err error) Response[K] {
-	return Response[K]{r: reply{set: true, fail: &Failure{Err: err}}}
+	return Response[K]{r: failed(Failure{Err: err})}
 }
 
 func (r *Request[K]) meta() *RequestMeta {

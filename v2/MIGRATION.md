@@ -58,7 +58,7 @@ Tests can read a response without reflect: `Status()`, `ContentType()`,
 
 | v1 | v2 |
 |---|---|
-| one `<Tag>Handler(impl, r, hooks, securitySchemas)` call per tag | `Mount(r, Services{...}, oas.Observe(hooks))` once; it returns an error when a service is missing |
+| one `<Tag>Handler(impl, r, hooks, securitySchemas)` call per tag | `Mount(r, Services{...}, failures, oas.Observe(hooks))` once; it returns an error when a service is missing |
 | `hooks *Hooks` | `hooks *oas.Hooks`, the same 24 fields |
 | `<Tag>Handler` with a nil service fails on the first request | `<Tag>Handler` still exists and panics at start |
 | `SecuritySchemas` is generated for every spec | only when the spec declares security schemes |
@@ -87,16 +87,31 @@ bad requests reach the service, and `x-audience` is optional.
   service, set once with `oas.Classify`, tells the class of the error, and
   the class picks the status in the same way. An error that the classifier
   does not know is `oas.Internal`, 500.
-- `ErrorBodies` builds the failure bodies, one method per error body type of
-  the spec. `Services.Errors` is required when the spec has error bodies, so
-  a body type that the service does not build does not compile.
-  `<Tag>Handler` sends failures without a body.
-- The audience decides what the body shows. For `external-partner` and
-  `external-public`, the message is the status text and the field is empty,
-  so the answer does not help to learn the API. For the internal audiences,
-  the message is the cause. `oas.PolicyBy` picks another policy per
-  operation. In both cases the observer gets the cause in an `EventFailed`
-  event.
+- The service decides what a failure shows. `Failures` is the third
+  argument of `Mount`, so a service that forgets it does not compile:
+
+  ```go
+  Respond(ctx context.Context, op oas.Operation, fs []oas.Failure) oas.Failure
+  Problem(ctx context.Context, op oas.Operation, f oas.Failure) Problem
+  ```
+
+  - `Respond` gets every failure of the request in order and returns the
+    one the client gets. It fills `Message` and may clear `Field`; the mux
+    fills neither. It may also change the status: a status the operation
+    does not declare gives 500 and `EventUndeclared`.
+  - There is one more method per error body type of the spec, not per
+    operation. A body type without a method does not compile.
+  - `x-audience` is plain data in `op.Audience`. The mux has no rule about
+    it; `Respond` may read it, for example to show the cause inside the
+    company and the status text outside it.
+  - `<Tag>Handler` sends failures without a body and answers with the first
+    failure.
+- A request that does not parse still meets its guards, but the handler
+  never sees it. So `Respond` can let a bad credential win over a bad
+  field, and an outsider learns nothing about the fields. A guard sees the
+  zero value of a field that did not parse. Its `Finish` does not run on
+  such a request.
+- The observer always gets the cause in an `EventFailed` event.
 
 ## Security
 

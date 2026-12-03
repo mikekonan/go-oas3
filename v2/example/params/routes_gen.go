@@ -20,32 +20,32 @@ var xTagsRegex = regexp.MustCompile("^[a-z]+$")
 // Services are the implementations Mount serves.
 type Services struct {
 	SecuritySchemas SecuritySchemas
-	Errors          ErrorBodies
 	Transforms      Transforms
 	Books           BooksService
 	Members         MembersService
 	Shelves         ShelvesService
 }
 
-// Mount registers every operation of the spec on r. When a service, Errors,
-// a security scheme or Transforms is missing, it registers nothing and returns
-// an error.
-func Mount(r oas.Router, s Services, opts ...oas.Option) error {
-	m := oas.NewMux(r, chi.URLParam, opts...)
+// Mount registers every operation of the spec on r; f answers failed requests.
+// When f, a service, a security scheme or Transforms is missing, it registers
+// nothing and returns an error.
+func Mount(r oas.Router, s Services, f Failures, opts ...oas.Option) error {
+	m := oas.NewMux(r, chi.URLParam, f, opts...)
+	m.Require("Failures", f != nil)
 	mountSecurity(m, s.SecuritySchemas)
-	m.Require("Errors", s.Errors != nil)
-	mountBooks(m, s.Books, s.Errors)
-	mountMembers(m, s.Members, s.Errors, s.Transforms)
-	mountShelves(m, s.Shelves, s.Errors, s.SecuritySchemas)
+	mountBooks(m, s.Books, f)
+	mountMembers(m, s.Members, f, s.Transforms)
+	mountShelves(m, s.Shelves, f, s.SecuritySchemas)
 
 	return m.Done()
 }
 
-// ErrorBodies builds the body of a failed request, one method per body type
-// of the failure statuses. The policy of the operation has already decided
-// what the Failure shows.
-type ErrorBodies interface {
-	Problem(f oas.Failure) Problem
+// Failures answers failed requests. Respond picks the failure the client
+// gets and what it shows; one method per error body type of the spec
+// builds the body.
+type Failures interface {
+	oas.FailureResponder
+	Problem(ctx context.Context, op oas.Operation, f oas.Failure) Problem
 }
 
 // Transforms are the transforms that x-log and x-trace name. Each one turns
@@ -99,7 +99,7 @@ type BooksService interface {
 // panics when a service, a security scheme or Transforms is missing. New code
 // uses Mount.
 func BooksHandler(impl BooksService, r chi.Router, hooks *oas.Hooks) http.Handler {
-	m := oas.NewMux(r, chi.URLParam, oas.PassBadRequests(), oas.Observe(hooks))
+	m := oas.NewMux(r, chi.URLParam, nil, oas.PassBadRequests(), oas.Observe(hooks))
 	mountBooks(m, impl, nil)
 	if err := m.Done(); err != nil {
 		panic(err)
@@ -108,7 +108,7 @@ func BooksHandler(impl BooksService, r chi.Router, hooks *oas.Hooks) http.Handle
 	return r
 }
 
-func mountBooks(m *oas.Mux, s BooksService, e ErrorBodies) {
+func mountBooks(m *oas.Mux, s BooksService, e Failures) {
 	if !m.Require("Books", s != nil) {
 		return
 	}
@@ -120,7 +120,7 @@ func mountBooks(m *oas.Mux, s BooksService, e ErrorBodies) {
 		Name:       "GetBooks",
 		Pattern:    "/books",
 		Tags:       []string{"books"},
-	}, (*GetBooksRequest).parse, s.GetBooks, oas.Fails(0).Body("application/json", e, ErrorBodies.Problem))
+	}, (*GetBooksRequest).parse, s.GetBooks, oas.Fails(0).Body("application/json", e, Failures.Problem))
 	oas.Handle(m, oas.Operation{
 		Audience:    oas.CompanyInternal,
 		ContentType: "application/json",
@@ -143,7 +143,7 @@ func mountBooks(m *oas.Mux, s BooksService, e ErrorBodies) {
 		Name:     "GetBooksID",
 		Pattern:  "/books/{id}",
 		Tags:     []string{"books"},
-	}, (*GetBooksIDRequest).parse, s.GetBooksID, oas.Fails(400).Body("application/json", e, ErrorBodies.Problem), oas.Fails(404).Body("application/json", e, ErrorBodies.Problem))
+	}, (*GetBooksIDRequest).parse, s.GetBooksID, oas.Fails(400).Body("application/json", e, Failures.Problem), oas.Fails(404).Body("application/json", e, Failures.Problem))
 }
 
 type MembersService interface {
@@ -155,7 +155,7 @@ type MembersService interface {
 // panics when a service, a security scheme or Transforms is missing. New code
 // uses Mount.
 func MembersHandler(impl MembersService, r chi.Router, hooks *oas.Hooks, transforms Transforms) http.Handler {
-	m := oas.NewMux(r, chi.URLParam, oas.PassBadRequests(), oas.Observe(hooks))
+	m := oas.NewMux(r, chi.URLParam, nil, oas.PassBadRequests(), oas.Observe(hooks))
 	mountMembers(m, impl, nil, transforms)
 	if err := m.Done(); err != nil {
 		panic(err)
@@ -164,7 +164,7 @@ func MembersHandler(impl MembersService, r chi.Router, hooks *oas.Hooks, transfo
 	return r
 }
 
-func mountMembers(m *oas.Mux, s MembersService, e ErrorBodies, t Transforms) {
+func mountMembers(m *oas.Mux, s MembersService, e Failures, t Transforms) {
 	if !m.Require("Members", s != nil) || !m.Require("Transforms", t != nil) {
 		return
 	}
@@ -176,7 +176,7 @@ func mountMembers(m *oas.Mux, s MembersService, e ErrorBodies, t Transforms) {
 		Name:        "PostMembersMember",
 		Pattern:     "/members/{member}",
 		Tags:        []string{"members"},
-	}, (*PostMembersMemberRequest).parse, s.PostMembersMember, oas.Fails(404).Body("application/json", e, ErrorBodies.Problem)).
+	}, (*PostMembersMemberRequest).parse, s.PostMembersMember, oas.Fails(404).Body("application/json", e, Failures.Problem)).
 		Fields(
 			oas.On(func(r *PostMembersMemberRequest) (string, bool) {
 				return r.Path.Member, true
@@ -230,7 +230,7 @@ type ShelvesService interface {
 // panics when a service, a security scheme or Transforms is missing. New code
 // uses Mount.
 func ShelvesHandler(impl ShelvesService, r chi.Router, hooks *oas.Hooks, securitySchemas SecuritySchemas) http.Handler {
-	m := oas.NewMux(r, chi.URLParam, oas.PassBadRequests(), oas.Observe(hooks))
+	m := oas.NewMux(r, chi.URLParam, nil, oas.PassBadRequests(), oas.Observe(hooks))
 	mountSecurity(m, securitySchemas)
 	mountShelves(m, impl, nil, securitySchemas)
 	if err := m.Done(); err != nil {
@@ -240,7 +240,7 @@ func ShelvesHandler(impl ShelvesService, r chi.Router, hooks *oas.Hooks, securit
 	return r
 }
 
-func mountShelves(m *oas.Mux, s ShelvesService, e ErrorBodies, g SecuritySchemas) {
+func mountShelves(m *oas.Mux, s ShelvesService, e Failures, g SecuritySchemas) {
 	if !m.Require("Shelves", s != nil) {
 		return
 	}
@@ -252,7 +252,7 @@ func mountShelves(m *oas.Mux, s ShelvesService, e ErrorBodies, g SecuritySchemas
 		Pattern:  "/shelves/{shelf}",
 		Security: [][]oas.SecurityScheme{{SecuritySchemeToken}},
 		Tags:     []string{"shelves"},
-	}, (*GetShelvesShelfRequest).parse, s.GetShelvesShelf, oas.Fails(401).Body("application/json", e, ErrorBodies.Problem), oas.Fails(403).Body("application/json", e, ErrorBodies.Problem)).
+	}, (*GetShelvesShelfRequest).parse, s.GetShelvesShelf, oas.Fails(401).Body("application/json", e, Failures.Problem), oas.Fails(403).Body("application/json", e, Failures.Problem)).
 		Secure(SecuritySchemeToken, g.Token, func(r *GetShelvesShelfRequest) (TokenInput, *Reader) {
 			return r, &r.Security.Token
 		})
@@ -265,7 +265,7 @@ func mountShelves(m *oas.Mux, s ShelvesService, e ErrorBodies, g SecuritySchemas
 		Scopes:      map[oas.SecurityScheme][]string{SecuritySchemeToken: {"shelves:write"}},
 		Security:    [][]oas.SecurityScheme{{SecuritySchemeToken}, {SecuritySchemeSession}},
 		Tags:        []string{"shelves"},
-	}, (*PutShelvesShelfRequest).parse, s.PutShelvesShelf, oas.Fails(401).Body("application/json", e, ErrorBodies.Problem), oas.Fails(403).Body("application/json", e, ErrorBodies.Problem)).
+	}, (*PutShelvesShelfRequest).parse, s.PutShelvesShelf, oas.Fails(401).Body("application/json", e, Failures.Problem), oas.Fails(403).Body("application/json", e, Failures.Problem)).
 		SecureOptional(SecuritySchemeSession, g.Session, func(r *PutShelvesShelfRequest) (SessionInput, **string) {
 			return r, &r.Security.Session
 		}).

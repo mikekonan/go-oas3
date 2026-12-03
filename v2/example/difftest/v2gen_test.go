@@ -23,8 +23,7 @@ func newV2(t *testing.T) server {
 		Blobs:           v2Service{},
 		Items:           v2Service{},
 		Shelves:         v2Service{},
-		Errors:          v2Service{},
-	}, oas.Observe(v2Hooks(tr)))
+	}, v2Service{}, oas.Observe(v2Hooks(tr)))
 	if err != nil {
 		t.Fatalf("mount: %v", err)
 	}
@@ -38,9 +37,19 @@ func v2Echo(res oas.RequestProcessingResult, parts ...any) v2gen.Echo {
 
 type v2Service struct{}
 
+// Respond answers with the first failure and shows its cause.
+func (v2Service) Respond(_ context.Context, _ oas.Operation, fs []oas.Failure) oas.Failure {
+	f := fs[0]
+	if f.Err != nil {
+		f.Message = f.Err.Error()
+	}
+
+	return f
+}
+
 // Echo is the error body of a request that Mount answers itself: without
 // -compat, a bad request does not reach the service.
-func (v2Service) Echo(f oas.Failure) v2gen.Echo {
+func (v2Service) Echo(_ context.Context, _ oas.Operation, f oas.Failure) v2gen.Echo {
 	return v2gen.Echo{Error: f.Message}
 }
 

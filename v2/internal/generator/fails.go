@@ -73,20 +73,25 @@ func (generator *Generator) errorBodies(ops []operation) []string {
 	return names
 }
 
-// errorBodiesInterface has one method per body type: the service builds
-// each failure body once, and a body type it does not build does not
-// compile.
-func (generator *Generator) errorBodiesInterface(names []string) jen.Code {
-	generator.declare("ErrorBodies", "the error bodies of the spec")
-	methods := make([]jen.Code, 0, len(names))
+// failuresInterface is the strategy of the service for failed requests:
+// Respond picks the failure, and one method per body type builds the body,
+// so a body type the service does not build does not compile.
+func (generator *Generator) failuresInterface(names []string) jen.Code {
+	generator.declare("Failures", "the failure responder of the spec")
+	methods := make([]jen.Code, 0, len(names)+1)
+	methods = append(methods, jen.Qual(oasPkg, "FailureResponder"))
 	for _, name := range names {
-		methods = append(methods, jen.Id(name).Params(jen.Id("f").Qual(oasPkg, "Failure")).Qual(generator.config.ComponentsPackage, name))
+		methods = append(methods, jen.Id(name).Params(
+			jen.Id("ctx").Qual("context", "Context"),
+			jen.Id("op").Qual(oasPkg, "Operation"),
+			jen.Id("f").Qual(oasPkg, "Failure"),
+		).Qual(generator.config.ComponentsPackage, name))
 	}
 
-	return jen.Comment("ErrorBodies builds the body of a failed request, one method per body type").Line().
-		Comment("of the failure statuses. The policy of the operation has already decided").Line().
-		Comment("what the Failure shows.").Line().
-		Type().Id("ErrorBodies").Interface(methods...)
+	return jen.Comment("Failures answers failed requests. Respond picks the failure the client").Line().
+		Comment("gets and what it shows; one method per error body type of the spec").Line().
+		Comment("builds the body.").Line().
+		Type().Id("Failures").Interface(methods...)
 }
 
 // failArgs are the failure statuses of o as arguments of oas.Handle.
@@ -96,7 +101,7 @@ func (generator *Generator) failArgs(o operation) []jen.Code {
 	for _, fs := range statuses {
 		arg := jen.Qual(oasPkg, "Fails").Call(jen.Lit(fs.code))
 		if fs.body != "" {
-			arg = arg.Dot("Body").Call(jen.Lit(fs.ct), jen.Id("e"), jen.Id("ErrorBodies").Dot(fs.body))
+			arg = arg.Dot("Body").Call(jen.Lit(fs.ct), jen.Id("e"), jen.Id("Failures").Dot(fs.body))
 		}
 
 		args = append(args, arg)

@@ -18,7 +18,7 @@ type reply struct {
 	url        string
 	set        bool
 	undeclared bool
-	fail       *Failure
+	fails      []Failure
 	// taken are the statuses that a "default" response does not cover.
 	taken []int
 }
@@ -111,11 +111,11 @@ func (x Response[K]) Cookies() []http.Cookie {
 
 // Err is the error passed to Fail, or nil.
 func (x Response[K]) Err() error {
-	if x.r.fail == nil {
+	if len(x.r.fails) == 0 {
 		return nil
 	}
 
-	return x.r.fail.Err
+	return x.r.fails[0].Err
 }
 
 // RedirectURL is the redirect target, or "".

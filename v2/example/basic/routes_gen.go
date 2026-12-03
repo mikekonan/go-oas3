@@ -19,31 +19,31 @@ var xFingerprintRegex = regexp.MustCompile("[0-9a-fA-F]+")
 // Services are the implementations Mount serves.
 type Services struct {
 	SecuritySchemas SecuritySchemas
-	Errors          ErrorBodies
 	Auth            AuthService
 	Callbacks       CallbacksService
 	Transactions    TransactionsService
 }
 
-// Mount registers every operation of the spec on r. When a service, Errors,
-// a security scheme or Transforms is missing, it registers nothing and returns
-// an error.
-func Mount(r oas.Router, s Services, opts ...oas.Option) error {
-	m := oas.NewMux(r, chi.URLParam, opts...)
+// Mount registers every operation of the spec on r; f answers failed requests.
+// When f, a service, a security scheme or Transforms is missing, it registers
+// nothing and returns an error.
+func Mount(r oas.Router, s Services, f Failures, opts ...oas.Option) error {
+	m := oas.NewMux(r, chi.URLParam, f, opts...)
+	m.Require("Failures", f != nil)
 	mountSecurity(m, s.SecuritySchemas)
-	m.Require("Errors", s.Errors != nil)
-	mountAuth(m, s.Auth, s.Errors, s.SecuritySchemas)
-	mountCallbacks(m, s.Callbacks, s.Errors, s.SecuritySchemas)
-	mountTransactions(m, s.Transactions, s.Errors, s.SecuritySchemas)
+	mountAuth(m, s.Auth, f, s.SecuritySchemas)
+	mountCallbacks(m, s.Callbacks, f, s.SecuritySchemas)
+	mountTransactions(m, s.Transactions, f, s.SecuritySchemas)
 
 	return m.Done()
 }
 
-// ErrorBodies builds the body of a failed request, one method per body type
-// of the failure statuses. The policy of the operation has already decided
-// what the Failure shows.
-type ErrorBodies interface {
-	GenericResponse(f oas.Failure) GenericResponse
+// Failures answers failed requests. Respond picks the failure the client
+// gets and what it shows; one method per error body type of the spec
+// builds the body.
+type Failures interface {
+	oas.FailureResponder
+	GenericResponse(ctx context.Context, op oas.Operation, f oas.Failure) GenericResponse
 }
 
 const (
@@ -99,7 +99,7 @@ type AuthService interface {
 // panics when a service, a security scheme or Transforms is missing. New code
 // uses Mount.
 func AuthHandler(impl AuthService, r chi.Router, hooks *oas.Hooks, securitySchemas SecuritySchemas) http.Handler {
-	m := oas.NewMux(r, chi.URLParam, oas.PassBadRequests(), oas.Observe(hooks))
+	m := oas.NewMux(r, chi.URLParam, nil, oas.PassBadRequests(), oas.Observe(hooks))
 	mountSecurity(m, securitySchemas)
 	mountAuth(m, impl, nil, securitySchemas)
 	if err := m.Done(); err != nil {
@@ -109,7 +109,7 @@ func AuthHandler(impl AuthService, r chi.Router, hooks *oas.Hooks, securitySchem
 	return r
 }
 
-func mountAuth(m *oas.Mux, s AuthService, e ErrorBodies, g SecuritySchemas) {
+func mountAuth(m *oas.Mux, s AuthService, e Failures, g SecuritySchemas) {
 	if !m.Require("Auth", s != nil) {
 		return
 	}
@@ -159,7 +159,7 @@ type CallbacksService interface {
 // panics when a service, a security scheme or Transforms is missing. New code
 // uses Mount.
 func CallbacksHandler(impl CallbacksService, r chi.Router, hooks *oas.Hooks, securitySchemas SecuritySchemas) http.Handler {
-	m := oas.NewMux(r, chi.URLParam, oas.PassBadRequests(), oas.Observe(hooks))
+	m := oas.NewMux(r, chi.URLParam, nil, oas.PassBadRequests(), oas.Observe(hooks))
 	mountSecurity(m, securitySchemas)
 	mountCallbacks(m, impl, nil, securitySchemas)
 	if err := m.Done(); err != nil {
@@ -169,7 +169,7 @@ func CallbacksHandler(impl CallbacksService, r chi.Router, hooks *oas.Hooks, sec
 	return r
 }
 
-func mountCallbacks(m *oas.Mux, s CallbacksService, e ErrorBodies, g SecuritySchemas) {
+func mountCallbacks(m *oas.Mux, s CallbacksService, e Failures, g SecuritySchemas) {
 	if !m.Require("Callbacks", s != nil) {
 		return
 	}
@@ -199,7 +199,7 @@ type TransactionsService interface {
 // panics when a service, a security scheme or Transforms is missing. New code
 // uses Mount.
 func TransactionsHandler(impl TransactionsService, r chi.Router, hooks *oas.Hooks, securitySchemas SecuritySchemas) http.Handler {
-	m := oas.NewMux(r, chi.URLParam, oas.PassBadRequests(), oas.Observe(hooks))
+	m := oas.NewMux(r, chi.URLParam, nil, oas.PassBadRequests(), oas.Observe(hooks))
 	mountSecurity(m, securitySchemas)
 	mountTransactions(m, impl, nil, securitySchemas)
 	if err := m.Done(); err != nil {
@@ -209,7 +209,7 @@ func TransactionsHandler(impl TransactionsService, r chi.Router, hooks *oas.Hook
 	return r
 }
 
-func mountTransactions(m *oas.Mux, s TransactionsService, e ErrorBodies, g SecuritySchemas) {
+func mountTransactions(m *oas.Mux, s TransactionsService, e Failures, g SecuritySchemas) {
 	if !m.Require("Transactions", s != nil) {
 		return
 	}
@@ -221,7 +221,7 @@ func mountTransactions(m *oas.Mux, s TransactionsService, e ErrorBodies, g Secur
 		Name:        "PostTransaction",
 		Pattern:     "/transaction",
 		Tags:        []string{"transactions"},
-	}, (*PostTransactionRequest).parse, s.PostTransaction, oas.Fails(400).Body("application/json", e, ErrorBodies.GenericResponse), oas.Fails(500).Body("application/json", e, ErrorBodies.GenericResponse))
+	}, (*PostTransactionRequest).parse, s.PostTransaction, oas.Fails(400).Body("application/json", e, Failures.GenericResponse), oas.Fails(500).Body("application/json", e, Failures.GenericResponse))
 	oas.Handle(m, oas.Operation{
 		Audience:    oas.CompanyInternal,
 		ContentType: "application/json",
@@ -229,7 +229,7 @@ func mountTransactions(m *oas.Mux, s TransactionsService, e ErrorBodies, g Secur
 		Name:        "PutTransaction",
 		Pattern:     "/transaction",
 		Tags:        []string{"transactions"},
-	}, (*PutTransactionRequest).parse, s.PutTransaction, oas.Fails(400).Body("application/json", e, ErrorBodies.GenericResponse), oas.Fails(500).Body("application/json", e, ErrorBodies.GenericResponse))
+	}, (*PutTransactionRequest).parse, s.PutTransaction, oas.Fails(400).Body("application/json", e, Failures.GenericResponse), oas.Fails(500).Body("application/json", e, Failures.GenericResponse))
 	oas.Handle(m, oas.Operation{
 		Audience: oas.CompanyInternal,
 		Method:   "DELETE",
@@ -237,7 +237,7 @@ func mountTransactions(m *oas.Mux, s TransactionsService, e ErrorBodies, g Secur
 		Pattern:  "/transactions/{uuid}",
 		Security: [][]oas.SecurityScheme{{SecuritySchemeBearer}, {SecuritySchemeCookie}},
 		Tags:     []string{"transactions"},
-	}, (*DeleteTransactionsUUIDRequest).parse, s.DeleteTransactionsUUID, oas.Fails(400).Body("application/json", e, ErrorBodies.GenericResponse)).
+	}, (*DeleteTransactionsUUIDRequest).parse, s.DeleteTransactionsUUID, oas.Fails(400).Body("application/json", e, Failures.GenericResponse)).
 		SecureOptional(SecuritySchemeBearer, g.Bearer, func(r *DeleteTransactionsUUIDRequest) (BearerInput, **string) {
 			return r, &r.Security.Bearer
 		}).

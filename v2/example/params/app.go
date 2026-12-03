@@ -39,7 +39,9 @@ var byErr = oas.ClassifierFunc(func(err error) oas.Class {
 type (
 	booksService   struct{}
 	shelvesService struct{}
-	errorBodies    struct{}
+	// failures shows the cause inside the company and the status text
+	// outside it; a bad token wins over a bad field.
+	failures struct{}
 	// membersService logs with the context of the request, so its lines
 	// carry the fields that x-log marks.
 	membersService struct {
@@ -130,9 +132,24 @@ func (transforms) Keys(v map[string]string) slog.Value {
 	return slog.StringValue(strings.Join(slices.Sorted(maps.Keys(v)), ","))
 }
 
-// Problem builds every error body of the spec. The policy of the operation
-// has already decided what f shows.
-func (errorBodies) Problem(f oas.Failure) Problem {
+// Respond picks the failure the client gets and what it shows.
+func (failures) Respond(_ context.Context, op oas.Operation, fs []oas.Failure) oas.Failure {
+	f := fs[0]
+	if i := slices.IndexFunc(fs, func(f oas.Failure) bool { return f.Class == oas.Unauthorized }); i >= 0 {
+		f = fs[i]
+	}
+
+	if op.Audience.External() || f.Err == nil {
+		f.Message, f.Field = http.StatusText(f.Status), ""
+	} else {
+		f.Message = f.Err.Error()
+	}
+
+	return f
+}
+
+// Problem builds every error body of the spec.
+func (failures) Problem(_ context.Context, _ oas.Operation, f oas.Failure) Problem {
 	return Problem{Error: f.Message}
 }
 

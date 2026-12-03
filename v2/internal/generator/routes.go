@@ -77,9 +77,9 @@ func (generator *Generator) routes(swagger *openapi3.T) jen.Code {
 	}
 
 	transforms, transformed := generator.transformsOf(swagger, ops)
-	code := []jen.Code{generator.mount(sortedMapKeys(tags), secured, guarded, len(bodies) > 0, transformed)}
-	if len(bodies) > 0 {
-		code = append(code, generator.errorBodiesInterface(bodies))
+	code := []jen.Code{
+		generator.mount(sortedMapKeys(tags), secured, guarded, len(bodies) > 0, transformed),
+		generator.failuresInterface(bodies),
 	}
 
 	if len(transforms) > 0 {
@@ -232,15 +232,13 @@ func (generator *Generator) mount(tags []string, secured bool, guarded map[strin
 
 	fields := make([]jen.Code, 0, len(tags)+2)
 	calls := make([]jen.Code, 0, len(tags)+4)
-	calls = append(calls, jen.Id("m").Op(":=").Qual(oasPkg, "NewMux").Call(jen.Id("r"), jen.Qual(chiPkg, "URLParam"), opts))
+	calls = append(calls,
+		jen.Id("m").Op(":=").Qual(oasPkg, "NewMux").Call(jen.Id("r"), jen.Qual(chiPkg, "URLParam"), jen.Id("f"), opts),
+		jen.Id("m").Dot("Require").Call(jen.Lit("Failures"), jen.Id("f").Op("!=").Nil()),
+	)
 	if secured {
 		fields = append(fields, jen.Id("SecuritySchemas").Id("SecuritySchemas"))
 		calls = append(calls, jen.Id("mountSecurity").Call(jen.Id("m"), jen.Id("s").Dot("SecuritySchemas")))
-	}
-
-	if errorBodies {
-		fields = append(fields, jen.Id("Errors").Id("ErrorBodies"))
-		calls = append(calls, jen.Id("m").Dot("Require").Call(jen.Lit("Errors"), jen.Id("s").Dot("Errors").Op("!=").Nil()))
 	}
 
 	if len(transformed) > 0 {
@@ -251,7 +249,7 @@ func (generator *Generator) mount(tags []string, secured bool, guarded map[strin
 		fields = append(fields, jen.Id(tag).Id(tag+"Service"))
 		args := []jen.Code{jen.Id("m"), jen.Id("s").Dot(tag)}
 		if errorBodies {
-			args = append(args, jen.Id("s").Dot("Errors"))
+			args = append(args, jen.Id("f"))
 		}
 
 		if guarded[tag] {
@@ -269,11 +267,11 @@ func (generator *Generator) mount(tags []string, secured bool, guarded map[strin
 
 	return jen.Comment("Services are the implementations Mount serves.").Line().
 		Type().Id("Services").Struct(fields...).Line().Line().
-		Comment("Mount registers every operation of the spec on r. When a service, Errors,").Line().
-		Comment("a security scheme or Transforms is missing, it registers nothing and returns").Line().
-		Comment("an error.").Line().
+		Comment("Mount registers every operation of the spec on r; f answers failed requests.").Line().
+		Comment("When f, a service, a security scheme or Transforms is missing, it registers").Line().
+		Comment("nothing and returns an error.").Line().
 		Func().Id("Mount").
-		Params(jen.Id("r").Qual(oasPkg, "Router"), jen.Id("s").Id("Services"), jen.Id("opts").Op("...").Qual(oasPkg, "Option")).
+		Params(jen.Id("r").Qual(oasPkg, "Router"), jen.Id("s").Id("Services"), jen.Id("f").Id("Failures"), jen.Id("opts").Op("...").Qual(oasPkg, "Option")).
 		Error().
 		Block(calls...)
 }
@@ -304,7 +302,7 @@ func (generator *Generator) service(swagger *openapi3.T, tag string, ops []opera
 	}
 
 	params := []jen.Code{jen.Id("impl").Id(tag + "Service"), jen.Id("r").Qual(chiPkg, "Router"), jen.Id("hooks").Op("*").Qual(oasPkg, "Hooks")}
-	body := []jen.Code{jen.Id("m").Op(":=").Qual(oasPkg, "NewMux").Call(jen.Id("r"), jen.Qual(chiPkg, "URLParam"),
+	body := []jen.Code{jen.Id("m").Op(":=").Qual(oasPkg, "NewMux").Call(jen.Id("r"), jen.Qual(chiPkg, "URLParam"), jen.Nil(),
 		jen.Qual(oasPkg, "PassBadRequests").Call(), jen.Qual(oasPkg, "Observe").Call(jen.Id("hooks")))}
 	if secured {
 		params = append(params, jen.Id("securitySchemas").Id("SecuritySchemas"))
@@ -315,7 +313,7 @@ func (generator *Generator) service(swagger *openapi3.T, tag string, ops []opera
 	mountParams := []jen.Code{jen.Id("m").Op("*").Qual(oasPkg, "Mux"), jen.Id("s").Id(tag + "Service")}
 	if errorBodies {
 		mountArgs = append(mountArgs, jen.Nil())
-		mountParams = append(mountParams, jen.Id("e").Id("ErrorBodies"))
+		mountParams = append(mountParams, jen.Id("e").Id("Failures"))
 	}
 
 	if secured && generator.typed() {

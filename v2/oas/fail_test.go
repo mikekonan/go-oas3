@@ -13,25 +13,32 @@ import (
 	"github.com/mikekonan/go-oas3/v2/oas"
 )
 
-// problem is the error body of PutThing, errorBodies what the generator
-// writes for it and bodies what the service implements.
+// problem is the error body of PutThing, failures what the generator
+// writes for it and show what the service implements.
 type problem struct {
 	Status  int    `json:"status"`
 	Message string `json:"message"`
 	Field   string `json:"field,omitempty"`
+	Op      string `json:"op"`
 }
 
-type errorBodies interface {
-	Problem(f oas.Failure) problem
+type failures interface {
+	oas.FailureResponder
+	Problem(ctx context.Context, op oas.Operation, f oas.Failure) problem
 }
 
-type bodies struct{}
+// show answers with the first failure and shows its cause.
+type show struct{}
+
+// respondFunc is a responder of one test.
+type respondFunc func(ctx context.Context, op oas.Operation, fs []oas.Failure) oas.Failure
 
 type failCase struct {
-	opts  []oas.Option
-	fails []oas.FailStatus
-	op    oas.Operation
-	reply func(req putRequest) putResponse
+	opts      []oas.Option
+	fails     []oas.FailStatus
+	op        oas.Operation
+	responder oas.FailureResponder
+	reply     func(req putRequest) putResponse
 }
 
 var (
@@ -52,17 +59,34 @@ var (
 	}))
 )
 
-func (bodies) Problem(f oas.Failure) problem {
-	return problem{Status: f.Status, Message: f.Message, Field: f.Field}
+func (show) Respond(_ context.Context, _ oas.Operation, fs []oas.Failure) oas.Failure {
+	f := fs[0]
+	if f.Err != nil {
+		f.Message = f.Err.Error()
+	}
+
+	return f
+}
+
+func (show) Problem(_ context.Context, op oas.Operation, f oas.Failure) problem {
+	return problem{Status: f.Status, Message: f.Message, Field: f.Field, Op: op.Name}
+}
+
+func (r respondFunc) Respond(ctx context.Context, op oas.Operation, fs []oas.Failure) oas.Failure {
+	return r(ctx, op, fs)
+}
+
+func (respondFunc) Problem(ctx context.Context, op oas.Operation, f oas.Failure) problem {
+	return show{}.Problem(ctx, op, f)
 }
 
 // failsOf are the failure statuses: each with the problem body, 0 is
 // "default".
 func failsOf(statuses ...int) []oas.FailStatus {
-	var e errorBodies = bodies{}
+	var e failures = show{}
 	out := make([]oas.FailStatus, 0, len(statuses))
 	for _, s := range statuses {
-		out = append(out, oas.Fails(s).Body("application/json", e, errorBodies.Problem))
+		out = append(out, oas.Fails(s).Body("application/json", e, failures.Problem))
 	}
 
 	return out
@@ -84,7 +108,12 @@ func (fc failCase) serve(t *testing.T, r *http.Request) (*httptest.ResponseRecor
 	opts := append(slices.Clone(fc.opts), oas.Observe(oas.ObserverFunc(func(_ context.Context, e oas.Event) {
 		events = append(events, e)
 	})))
-	m := oas.NewMux(stdRouter{mux}, (*http.Request).PathValue, opts...)
+	responder := fc.responder
+	if responder == nil {
+		responder = show{}
+	}
+
+	m := oas.NewMux(stdRouter{mux}, (*http.Request).PathValue, responder, opts...)
 	m.Scheme("Bearer", oas.HTTPAuth("Authorization", "Bearer "), checkScheme("good"))
 	m.Scheme("Key", oas.APIKeyHeader("X-Key"), checkScheme("k1"))
 	oas.Handle(m, op, (*putRequest).parse, func(_ context.Context, req putRequest) putResponse {
@@ -156,7 +185,7 @@ func TestT02ClassToStatus(t *testing.T) {
 			}
 
 			p := readProblem(t, w)
-			if p.Status != tt.status || p.Message != tt.err.Error() {
+			if p.Status != tt.status || p.Message != tt.err.Error() || p.Op != "PutThing" {
 				t.Fatalf("body %+v", p)
 			}
 
@@ -231,17 +260,17 @@ func TestT03BadRequest(t *testing.T) {
 	})
 
 	t.Run("unknown name", func(t *testing.T) {
-		m := oas.NewMux(stdRouter{http.NewServeMux()}, (*http.Request).PathValue, oas.PassBadRequests("Nope"))
+		m := oas.NewMux(stdRouter{http.NewServeMux()}, (*http.Request).PathValue, show{}, oas.PassBadRequests("Nope"))
 		if err := m.Done(); err == nil || !strings.Contains(err.Error(), "Nope") {
 			t.Fatalf("Done: %v", err)
 		}
 	})
 }
 
-// TestT05Audience: an external operation shows the status text only, an
-// internal one the cause; the observer always gets the cause.
-func TestT05Audience(t *testing.T) {
-	r := func() *http.Request {
+// TestT05Responder: the service decides what a failure shows and which
+// status it gets; the observer always gets the cause.
+func TestT05Responder(t *testing.T) {
+	badStatus := func() *http.Request {
 		return goodRequest(func(r *http.Request) { r.URL.RawQuery = "status=bad&tag=ab" })
 	}
 	op := func(a oas.Audience) oas.Operation {
@@ -250,32 +279,61 @@ func TestT05Audience(t *testing.T) {
 
 		return o
 	}
+	// byAudience is what a service may write: the cause inside the
+	// company, the status text outside.
+	byAudience := respondFunc(func(ctx context.Context, op oas.Operation, fs []oas.Failure) oas.Failure {
+		f := show{}.Respond(ctx, op, fs)
+		if op.Audience.External() {
+			f.Message, f.Field = http.StatusText(f.Status), ""
+		}
+
+		return f
+	})
+	with := func(change func(f *oas.Failure)) respondFunc {
+		return func(_ context.Context, _ oas.Operation, fs []oas.Failure) oas.Failure {
+			f := fs[0]
+			change(&f)
+
+			return f
+		}
+	}
 
 	tests := []struct {
-		name    string
-		op      oas.Operation
-		opts    []oas.Option
-		message string
-		field   string
+		name      string
+		op        oas.Operation
+		responder oas.FailureResponder
+		fails     []oas.FailStatus
+		status    int
+		message   string
+		field     string
 	}{
-		{"external hides", op(oas.ExternalPublic), nil, "Bad Request", ""},
-		{"partner hides", op(oas.ExternalPartner), nil, "Bad Request", ""},
-		{"no audience hides", op(""), nil, "Bad Request", ""},
-		{"internal shows", op(oas.CompanyInternal), nil, `invalid status "bad"`, "status"},
-		{"policy by operation", op(oas.ExternalPublic), []oas.Option{oas.PolicyBy(func(oas.Operation) oas.Policy { return oas.Show{} })},
-			`invalid status "bad"`, "status"},
+		{"external hides", op(oas.ExternalPublic), byAudience, failsOf(400), 400, "Bad Request", ""},
+		{"internal shows", op(oas.CompanyInternal), byAudience, failsOf(400), 400, `invalid status "bad"`, "status"},
+		{"nothing filled", op(oas.CompanyInternal), with(func(*oas.Failure) {}), failsOf(400), 400, "", "status"},
+		{"another declared status", putOp, with(func(f *oas.Failure) { f.Status = 422 }), failsOf(400, 422), 422, "", "status"},
+		{"status by class", putOp, with(func(f *oas.Failure) { f.Class, f.Status = oas.Conflict, 0 }), failsOf(400, 0), 409, "", "status"},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			w, _, events := failCase{opts: tt.opts, fails: failsOf(400), op: tt.op, reply: echo}.serve(t, r())
-			if p := readProblem(t, w); w.Code != 400 || p.Message != tt.message || p.Field != tt.field {
+			fc := failCase{responder: tt.responder, fails: tt.fails, op: tt.op, reply: echo}
+			w, _, events := fc.serve(t, badStatus())
+			if p := readProblem(t, w); w.Code != tt.status || p.Status != tt.status || p.Message != tt.message || p.Field != tt.field {
 				t.Fatalf("response %d %+v", w.Code, p)
 			}
 
-			if e, _ := lastEvent(events, oas.EventFailed); e.Err == nil || e.Err.Error() != `invalid status "bad"` {
+			if e, _ := lastEvent(events, oas.EventFailed); e.Status != tt.status || e.Err == nil || e.Err.Error() != `invalid status "bad"` {
 				t.Fatalf("event %+v", e)
 			}
 		})
 	}
+
+	t.Run("undeclared status", func(t *testing.T) {
+		fc := failCase{responder: with(func(f *oas.Failure) { f.Status = 418 }), fails: failsOf(400), reply: echo}
+		w, _, events := fc.serve(t, badStatus())
+		undeclared, ok := lastEvent(events, oas.EventUndeclared)
+		if w.Code != 500 || !ok || undeclared.Status != 418 {
+			t.Fatalf("response %d, event %+v", w.Code, undeclared)
+		}
+	})
 }

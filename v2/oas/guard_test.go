@@ -65,10 +65,11 @@ type signature[In signed] struct {
 }
 
 type signCase struct {
-	op     oas.Operation
-	opts   []oas.Option
-	guards guards
-	reply  func(req signRequest) signResponse
+	op        oas.Operation
+	opts      []oas.Option
+	guards    guards
+	responder oas.FailureResponder
+	reply     func(req signRequest) signResponse
 }
 
 type guards struct {
@@ -192,7 +193,11 @@ func (sc signCase) serve(t *testing.T, r *http.Request) (*httptest.ResponseRecor
 	opts := append(slices.Clone(sc.opts), oas.Observe(oas.ObserverFunc(func(_ context.Context, e oas.Event) {
 		events = append(events, e)
 	})))
-	m := oas.NewMux(stdRouter{mux}, (*http.Request).PathValue, opts...)
+	if sc.responder == nil {
+		sc.responder = show{}
+	}
+
+	m := oas.NewMux(stdRouter{mux}, (*http.Request).PathValue, sc.responder, opts...)
 	m.Scheme("Bearer", oas.HTTPAuth("", "Bearer "), nil)
 	m.Scheme("Key", oas.APIKeyHeader("X-Key"), nil)
 	m.Scheme("Session", oas.APIKeyCookie("sid"), nil)
@@ -303,6 +308,47 @@ func TestT04Rejected(t *testing.T) {
 	}
 }
 
+// TestT04ParseAndGuard: a request that does not parse still meets its
+// guards, and the responder gets both failures in order. It decides which
+// one the client sees.
+func TestT04ParseAndGuard(t *testing.T) {
+	var got [][]oas.Class
+	tokenFirst := respondFunc(func(_ context.Context, _ oas.Operation, fs []oas.Failure) oas.Failure {
+		classes := make([]oas.Class, 0, len(fs))
+		for _, f := range fs {
+			classes = append(classes, f.Class)
+		}
+
+		got = append(got, classes)
+		if i := slices.IndexFunc(fs, func(f oas.Failure) bool { return f.Class == oas.Unauthorized }); i >= 0 {
+			return fs[i]
+		}
+
+		return fs[0]
+	})
+	badQuery := func(r *http.Request) { r.URL.RawQuery = "status=bad" }
+
+	tests := []struct {
+		name    string
+		r       *http.Request
+		status  int
+		classes []oas.Class
+	}{
+		{"bad query, unknown key", signedRequest("k9", badQuery), 401, []oas.Class{oas.Invalid, oas.Unauthorized}},
+		{"bad query, good key", signedRequest("k1", badQuery), 400, []oas.Class{oas.Invalid}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got = nil
+			w, served, _ := signCase{responder: tokenFirst}.serve(t, tt.r)
+			if w.Code != tt.status || served != nil || len(got) != 1 || !slices.Equal(got[0], tt.classes) {
+				t.Fatalf("status %d, served %v, classes %v", w.Code, served != nil, got)
+			}
+		})
+	}
+}
+
 // TestT04Branches: the first branch whose every guard passes wins; a branch
 // that fails half way leaves nothing in the request.
 func TestT04Branches(t *testing.T) {
@@ -326,7 +372,7 @@ func TestT04Branches(t *testing.T) {
 // TestT04GuardRequired: an operation under a scheme without a guard does
 // not mount.
 func TestT04GuardRequired(t *testing.T) {
-	m := oas.NewMux(stdRouter{http.NewServeMux()}, (*http.Request).PathValue)
+	m := oas.NewMux(stdRouter{http.NewServeMux()}, (*http.Request).PathValue, show{})
 	m.Scheme("Bearer", oas.HTTPAuth("", "Bearer "), nil)
 	m.Scheme("Key", oas.APIKeyHeader("X-Key"), nil)
 	m.Scheme("Session", oas.APIKeyCookie("sid"), nil)
