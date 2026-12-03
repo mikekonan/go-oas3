@@ -1,0 +1,119 @@
+openapi: 3.0.3
+info:
+  title: media
+  version: 1.0.0
+  description: Bodies of content types other than JSON.
+  x-audience: company-internal
+tags:
+  - name: parcels
+paths:
+  /notes:
+    post:
+      tags: [parcels]
+      requestBody:
+        required: true
+        content:
+          text/plain:
+            schema: {type: string, maxLength: 5}
+      responses:
+        "200":
+          description: the note
+          content:
+            text/plain:
+              schema: {type: string}
+        "400": {description: bad note}
+  /labels:
+    put:
+      tags: [parcels]
+      requestBody:
+        content:
+          application/octet-stream:
+            schema: {type: string, format: binary}
+      responses:
+        "200":
+          description: the label
+          content:
+            image/png:
+              schema: {type: string, format: binary}
+        "400": {description: bad label}
+  /manifests:
+    post:
+      tags: [parcels]
+      requestBody:
+        required: true
+        content:
+          text/xml:
+            schema:
+              $ref: "#/components/schemas/Manifest"
+      responses:
+        "200":
+          description: the manifest
+          content:
+            text/xml:
+              schema:
+                $ref: "#/components/schemas/Manifest"
+        "400": {description: bad manifest}
+  /problems:
+    post:
+      tags: [parcels]
+      requestBody:
+        required: true
+        content:
+          application/problem+json:
+            schema:
+              $ref: "#/components/schemas/Manifest"
+      responses:
+        "204": {description: kept}
+        "400": {description: bad problem}
+  /codes:
+    post:
+      tags: [parcels]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items: {type: string, maxLength: 3}
+      responses:
+        "204": {description: kept}
+        "400": {description: bad codes}
+  /reports:
+    get:
+      tags: [parcels]
+      responses:
+        "200":
+          description: the report
+          content:
+            text/csv:
+              schema: {type: string}
+  /scans:
+    post:
+      tags: [parcels]
+      requestBody:
+        content:
+          application/octet-stream: {}
+      responses:
+        "200":
+          description: the scan
+          content:
+            application/octet-stream: {}
+        "400": {description: bad scan}
+  /routes:
+    get:
+      tags: [parcels]
+      responses:
+        "200":
+          description: the route
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/Manifest"
+components:
+  schemas:
+    Manifest:
+      type: object
+      properties:
+        ref:
+          type: string
+          maxLength: 4

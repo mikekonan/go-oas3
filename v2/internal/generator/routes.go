@@ -9,6 +9,8 @@ import (
 
 	"github.com/dave/jennifer/jen"
 	"github.com/getkin/kin-openapi/openapi3"
+
+	"github.com/mikekonan/go-oas3/v2/internal/media"
 )
 
 const (
@@ -581,10 +583,10 @@ func (generator *Generator) replies(o operation, status string, resp *openapi3.R
 		generator.declare(name, fmt.Sprintf("response %s %s %s", o.name, status, ct))
 
 		var step *jen.Statement
-		switch ct {
-		case "":
+		switch {
+		case ct == "":
 			step = jen.Qual(oasPkg, "Response").Types(jen.Id("op" + o.name))
-		case octetStream:
+		case generator.asIs(ct, resp.Content[ct].Schema):
 			step = jen.Qual(oasPkg, "Binary").Types(jen.Id("op"+o.name), generator.responseBodyType(o, status, ct, resp))
 		default:
 			step = jen.Qual(oasPkg, "Content").Types(jen.Id("op"+o.name), generator.responseBodyType(o, status, ct, resp))
@@ -788,19 +790,43 @@ func (generator *Generator) parseCalls(v variant, groups []paramGroup) []jen.Cod
 	}
 
 	decode := "JSON"
-	switch v.ct {
-	case "application/xml":
+	kind := generator.bodyKind(v.ct, v.body)
+	switch kind {
+	case media.XML:
 		decode = "XML"
-	case octetStream:
+	case media.Binary, media.Text:
 		decode = "Bytes"
 	}
 
 	calls = append(calls, jen.Id("p").Dot("Body").Call(jen.Op("&").Id("r").Dot("Body"), jen.Qual(oasPkg, decode)))
-	if v.ct != octetStream && !generator.typee.getXGoSkipValidation(v.body.Value) {
-		calls = append(calls, jen.Id("p").Dot("Validate").Call(jen.Qual(oasPkg, "InBody"), jen.Id("r").Dot("Body").Dot("Validate")))
+	// Bytes have nothing to check; v1 checked no octet-stream body at all.
+	bytes := kind == media.Binary && (!generator.typed() || v.body.Value.Format == "binary")
+	if !bytes && !generator.typee.getXGoSkipValidation(v.body.Value) {
+		calls = append(calls, jen.Id("p").Dot("Validate").Call(jen.Qual(oasPkg, "InBody"), generator.bodyCheck(v.body)))
 	}
 
 	return calls
+}
+
+// bodyCheck is the check of the body. A generated struct has a Validate
+// with all its rules. Other types get the rules of the schema, then the
+// Validate of the type, which ozzo calls when the type has one. A body
+// without rules goes by pointer, so a Validate with a pointer receiver runs
+// as well.
+func (generator *Generator) bodyCheck(schema *openapi3.SchemaRef) jen.Code {
+	body := jen.Id("r").Dot("Body")
+	s := schema.Value
+	if len(s.Properties) > 0 && !(generator.config.PrioritizeXGoType && generator.typee.hasXGoType(s)) {
+		return body.Dot("Validate")
+	}
+
+	rules := generator.valueRules(body, schema, true)
+	value := jen.Op("&").Add(body.Clone())
+	if len(rules) > 0 {
+		value = body.Clone()
+	}
+
+	return jen.Func().Params().Error().Block(jen.Return(jen.Qual(ozzoPkg, "Validate").Call(append([]jen.Code{value}, rules...)...)))
 }
 
 // parseParam is one line of parse: where the parameter is, where it goes,

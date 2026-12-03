@@ -451,7 +451,7 @@ func (generator *Generator) nodes(swagger *openapi3.T, o operation, v variant) [
 		for _, entry := range sortedMapEntries(o.op.Responses.Map()) {
 			for _, ct := range sortedMapKeys(entry.Value.Value.Content) {
 				schema := entry.Value.Value.Content[ct].Schema
-				if schema == nil || ct == octetStream {
+				if schema == nil || generator.asIs(ct, schema) {
 					continue
 				}
 

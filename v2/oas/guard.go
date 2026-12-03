@@ -303,7 +303,7 @@ func (c *call) finished(w http.ResponseWriter, x reply, body []byte) bool {
 		}
 	}
 
-	out := &Outgoing{Status: x.status, Body: body, header: w.Header(), declared: declared, ct: x.ct}
+	out := &Outgoing{Status: x.status, Body: body, header: w.Header(), declared: declared, ct: c.m.wireType(x)}
 	for len(c.finish) > 0 {
 		if err := c.finishLast(out); err != nil {
 			h := w.Header()

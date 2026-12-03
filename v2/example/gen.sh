@@ -23,6 +23,7 @@ gen minimal_array.yaml minimal
 gen simple_array_test.yaml simplearray
 gen params.yaml params
 gen steps.yaml steps
+gen media.yaml media
 gen difftest/difftest.yaml difftest/v2gen -compat
 gen difftest/difftest.yaml difftest/v2new
 {

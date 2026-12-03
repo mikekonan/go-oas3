@@ -1,0 +1,14 @@
+# category: spec-shape
+# A text body goes out as it is, so an object schema cannot describe it.
+# want: POST /parcels request text/plain: a text or binary body is written as it is, so its schema must be a string
+openapi: 3.0.3
+info: {title: t, version: 1.0.0, x-audience: company-internal}
+paths:
+  /parcels:
+    post:
+      requestBody:
+        content:
+          text/plain:
+            schema: {type: integer}
+      responses:
+        "204": {description: kept}

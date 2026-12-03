@@ -354,7 +354,7 @@ func TestRespond(t *testing.T) {
 		}, 418, "42", [2]string{"X-A", "b"}, "WriteCompleted:2"},
 		{"free octet of a named type", func(putRequest) putResponse {
 			return oas.NewResponse[opPut]().ApplicationOctetStream().Body(named("x")).Build()
-		}, 500, "internal server error\n", [2]string{}, "MarshalFailed:body is not []byte"},
+		}, 500, "internal server error\n", [2]string{}, "MarshalFailed:application/octet-stream body is not bytes or a string"},
 	}
 
 	for _, tt := range tests {

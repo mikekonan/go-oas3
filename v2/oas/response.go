@@ -24,7 +24,10 @@ type reply struct {
 	// custom is the free response of x-go-generics: the mux checks it
 	// against the spec when it is sent.
 	custom bool
-	fails  []Failure
+	// asIs: the body is bytes that go out as they are, whatever the
+	// content type says.
+	asIs  bool
+	fails []Failure
 	// allow are the headers a failure status declares: a finisher may set
 	// them, the mux sends none.
 	allow []string
@@ -179,16 +182,17 @@ func (Content[K, B]) from(r reply) Content[K, B] {
 	return Content[K, B]{r: r}
 }
 
-// Binary is the body step of a status with a byte body
-// (application/octet-stream).
-type Binary[K any, B ~[]byte] struct {
+// Binary is the body step of a status whose body goes out as it is: bytes,
+// such as application/octet-stream or image/png, or text, such as
+// text/plain.
+type Binary[K any, B ~[]byte | ~string] struct {
 	r reply
 }
 
 // Body sets the body. It is written as is.
 func (c Binary[K, B]) Body(body B) Response[K] {
 	r := c.r
-	r.body = []byte(body)
+	r.body, r.asIs = []byte(body), true
 
 	return Response[K]{r: r}
 }

@@ -198,8 +198,8 @@ func XML[B any](r io.Reader, dst *B) error {
 	return xml.NewDecoder(r).Decode(dst)
 }
 
-// Bytes reads a binary body as is.
-func Bytes[B ~[]byte](r io.Reader, dst *B) error {
+// Bytes reads a body as it is: bytes, or text such as text/plain.
+func Bytes[B ~[]byte | ~string](r io.Reader, dst *B) error {
 	data, err := io.ReadAll(r)
 	if err != nil {
 		return err

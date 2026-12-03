@@ -467,12 +467,24 @@ func (generator *Generator) validationFuncFromRules(receiverName string, name st
 }
 
 func (generator *Generator) fieldValidationRuleFromSchema(receiverName string, propertyName string, schema *openapi3.SchemaRef, required bool) jen.Code {
-	v := schema.Value
-	if generator.typee.getXGoSkipValidation(v) {
+	if generator.typee.getXGoSkipValidation(schema.Value) {
 		return nil
 	}
 
 	field := jen.Id(receiverName).Dot(propertyName)
+	rules := generator.valueRules(field, schema, required)
+	if len(rules) == 0 {
+		return nil
+	}
+
+	return jen.Qual(ozzoPkg, "Field").Call(append([]jen.Code{jen.Op("&").Add(field)}, rules...)...)
+}
+
+// valueRules are the ozzo rules of the value at field by its schema. A
+// value that holds generated structs gets a rule even when it has no
+// other, so ozzo walks into them.
+func (generator *Generator) valueRules(field *jen.Statement, schema *openapi3.SchemaRef, required bool) []jen.Code {
+	v := schema.Value
 	var rules []jen.Code
 	switch {
 	case isSchemaType(v.Type, "string"):
@@ -499,11 +511,7 @@ func (generator *Generator) fieldValidationRuleFromSchema(receiverName string, p
 		}
 	}
 
-	if len(rules) == 0 {
-		return nil
-	}
-
-	return jen.Qual(ozzoPkg, "Field").Call(append([]jen.Code{jen.Op("&").Add(field)}, rules...)...)
+	return rules
 }
 
 func (generator *Generator) stringRules(field *jen.Statement, v *openapi3.Schema, required bool) []jen.Code {

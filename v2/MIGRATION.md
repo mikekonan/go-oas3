@@ -449,6 +449,13 @@ behaviour.
   for a list item and `Value` for a map value, such as `ParcelSizesItem`.
   v1 named a type that it did not declare, so the code did not compile.
   A generated name that another type already has stops generation.
+- A content without a schema gets the schema of its type: a string for
+  `text/*`, bytes for binary types, any value for JSON and XML. v1 stopped
+  with a panic.
+- A request body that is a list, a string or another type without fields is
+  checked against its schema: `maxLength`, `pattern`, the item rules. v1
+  called a `Validate` method that such a type does not have, so the code
+  did not compile.
 - A regular expression used by a schema and by a parameter is declared in
   each package that uses it, so separate `-path` and `-componentsPath` compile.
 - Parameters of type `array` (in query and header), `boolean`, `number`,
@@ -468,8 +475,23 @@ behaviour.
 
 ## Stricter checks
 
-These change what the server accepts. `-compat` turns them off, unless the
-item says otherwise.
+These change what the server accepts and sends. `-compat` turns them off,
+unless the item says otherwise.
+
+- A body is read and written by the kind of its content type. v1 knew only
+  `application/xml` and `application/octet-stream` by their exact names and
+  used JSON for the rest.
+  - JSON: `application/json`, `text/json`, a `+json` suffix such as
+    `application/problem+json`, and `*/*`.
+  - XML: `application/xml`, `text/xml` and a `+xml` suffix.
+  - Text (`text/plain`, `text/csv`, ...) and binary types (`image/png`,
+    `application/pdf`, ...) go in and out as they are. v1 wrote a
+    `text/plain` string with JSON quotes and a PNG as a base64 JSON string.
+    The schema of such a body must be a string.
+  - Form and multipart bodies stop generation: v1 decoded them as JSON, so
+    every real request failed.
+  - A response declared as `*/*` goes out with the type of its body,
+    `application/json`, not with `*/*`.
 
 - A request body must come with a content type that the operation declares.
   A body of another type, or a body without `Content-Type`, gets 400.

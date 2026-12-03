@@ -15,6 +15,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/mikekonan/go-oas3/v2/internal/media"
 )
 
 // Router is where the mux registers its handlers. chi.Router implements it.
@@ -552,7 +554,7 @@ func (c *call) respond(w http.ResponseWriter, x reply) {
 	}
 
 	if x.ct != "" {
-		h.Set("Content-Type", x.ct)
+		h.Set("Content-Type", c.m.wireType(x))
 	}
 
 	c.status, c.body, c.sent = x.status, x.body, body
@@ -595,7 +597,7 @@ func (c *call) encode(w http.ResponseWriter, x reply) ([]byte, bool) {
 		return x.raw, true
 	}
 
-	body, err := encodeBody(x.ct, x.body)
+	body, err := encodeBody(x, c.m.laxBody)
 	if err != nil {
 		c.fail(w, Event{Kind: EventMarshalFailed, Err: err})
 
@@ -696,7 +698,59 @@ func (c *call) failed(class Class, err error) {
 	}
 }
 
-func encodeBody(ct string, body any) ([]byte, error) {
+// encodeBody writes the body by the kind of its content type. JSON and XML
+// are encoded; other kinds take bytes or a string as they are, and text
+// also takes a value that fmt prints. lax keeps the rules of v1.
+func encodeBody(x reply, lax bool) ([]byte, error) {
+	if lax {
+		return encodeV1(x.ct, x.body)
+	}
+
+	if b, ok := x.body.([]byte); ok && x.asIs {
+		return b, nil
+	}
+
+	kind := media.Of(x.ct)
+	switch kind {
+	case media.JSON:
+		return json.Marshal(x.body)
+	case media.XML:
+		return xml.Marshal(x.body)
+	}
+
+	if b, ok := x.body.([]byte); ok {
+		return b, nil
+	}
+
+	if s, ok := x.body.(string); ok {
+		return []byte(s), nil
+	}
+
+	if kind == media.Text {
+		return fmt.Append(nil, x.body), nil
+	}
+
+	return nil, fmt.Errorf("%s body is not bytes or a string", x.ct)
+}
+
+// wireType is the Content-Type of the response. A range such as */* is not
+// a type a client can read, so it goes out as the type the body has.
+func (m *Mux) wireType(x reply) string {
+	switch {
+	case m.laxBody || !media.Wildcard(x.ct):
+		return x.ct
+	case x.asIs && media.Of(x.ct) == media.Text:
+		return "text/plain"
+	case x.asIs:
+		return "application/octet-stream"
+	default:
+		return "application/json"
+	}
+}
+
+// encodeV1 is how v1 wrote a body: only these exact content types, JSON for
+// the rest.
+func encodeV1(ct string, body any) ([]byte, error) {
 	switch ct {
 	case "application/xml":
 		return xml.Marshal(body)
