@@ -38,15 +38,15 @@ func (body Echo) Validate() error {
 type Flag = bool
 
 type NewItem struct {
-	Attrs map[string]string `json:"attrs" xml:"attrs"`
+	Attrs map[string]string `json:"attrs,omitzero" xml:"attrs,omitempty"`
 	Code  string            `json:"code" xml:"code"`
-	Count int               `json:"count" xml:"count"`
+	Count int               `json:"count,omitzero" xml:"count,omitempty"`
 	ID    uuid.UUID         `json:"id" xml:"id"`
 	Kind  Kind              `json:"kind" xml:"kind"`
 	Note  *string           `json:"note,omitempty" xml:"note,omitempty"`
-	Price float64           `json:"price" xml:"price"`
-	Size  Size              `json:"size" xml:"size"`
-	Tags  []string          `json:"tags" xml:"tags"`
+	Price float64           `json:"price,omitzero" xml:"price,omitempty"`
+	Size  Size              `json:"size,omitzero" xml:"size,omitempty"`
+	Tags  []string          `json:"tags,omitzero" xml:"tags,omitempty"`
 	Title string            `json:"title" xml:"title"`
 	When  time.Time         `json:"when" xml:"when"`
 }

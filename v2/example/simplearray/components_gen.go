@@ -5,7 +5,7 @@ package simplearray
 import validation "github.com/go-ozzo/ozzo-validation/v4"
 
 type SimpleArrayTest struct {
-	OptionalArray []string `json:"optionalArray"`
+	OptionalArray []string `json:"optionalArray,omitzero"`
 }
 
 func (body SimpleArrayTest) Validate() error {

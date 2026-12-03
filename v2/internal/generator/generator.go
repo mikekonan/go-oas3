@@ -774,7 +774,7 @@ func (generator *Generator) componentFromSchema(name string, parentSchema *opena
 			}
 
 			if isRequired {
-				shadows = append(shadows, generator.propertyField(name, property, schema, true))
+				shadows = append(shadows, generator.propertyField(name, property, schema, true, false))
 				required = append(required, jen.Qual(oasPkg, "Take").Call(
 					jen.Id("value").Dot(field), jen.Op("&").Id("value").Dot(plainName(name)).Dot(field), jen.Id(generator.errVar(property+" is required"))))
 			}
@@ -841,15 +841,17 @@ func (generator *Generator) unmarshalFunc(name string, shadows []jen.Code, requi
 
 func (generator *Generator) typeProperties(typeName string, schema *openapi3.Schema) (parameters []jen.Code) {
 	for _, originName := range slices.Sorted(maps.Keys(schema.Properties)) {
-		parameters = append(parameters, generator.propertyField(typeName, originName, schema.Properties[originName], false))
+		optional := !slices.Contains(schema.Required, originName)
+		parameters = append(parameters, generator.propertyField(typeName, originName, schema.Properties[originName], false, optional))
 	}
 
 	return
 }
 
 // propertyField is the field of a property in the type typeName; asPointer
-// makes it a pointer.
-func (generator *Generator) propertyField(typeName string, originName string, schemaRef *openapi3.SchemaRef, asPointer bool) jen.Code {
+// makes it a pointer, and an optional property may leave its zero off the
+// wire, see fillTags.
+func (generator *Generator) propertyField(typeName string, originName string, schemaRef *openapi3.SchemaRef, asPointer bool, optional bool) jen.Code {
 	name := generator.normalizer.normalize(originName)
 	parameter := jen.Id(name)
 	if len(schemaRef.Value.Enum) > 0 {
@@ -861,7 +863,7 @@ func (generator *Generator) propertyField(typeName string, originName string, sc
 	}
 
 	generator.typee.fillGoType(parameter, typeName, name, schemaRef, asPointer, false)
-	generator.typee.fillTags(parameter, schemaRef, originName)
+	generator.typee.fillTags(parameter, schemaRef, originName, optional)
 
 	return parameter
 }
@@ -1060,15 +1062,28 @@ func (generator *Generator) trimPackagePath(from string) string {
 }
 
 // zeroInvalid tells whether v rejects the zero value of its Go type, so a
-// zero is never a value the service means to send.
+// zero is never a value the service means to send. An object rejects its
+// zero when a required property does.
 func zeroInvalid(v *openapi3.Schema) bool {
+	return zeroInvalidAt(v, 0)
+}
+
+// zeroInvalidAt: depth stops a schema that requires itself.
+func zeroInvalidAt(v *openapi3.Schema, depth int) bool {
 	switch {
 	case len(v.Enum) > 0:
 		return !slices.Contains(v.Enum, any(""))
 	case isSchemaType(v.Type, "string"):
-		return v.MinLength > 0
+		// The zero of uuid.UUID goes out as a full UUID of zeros.
+		return v.MinLength > 0 && v.Format != "uuid"
 	case isSchemaType(v.Type, "array"):
 		return v.MinItems > 0
+	case isSchemaType(v.Type, "object"):
+		return depth < 8 && slices.ContainsFunc(v.Required, func(name string) bool {
+			p := v.Properties[name]
+
+			return p != nil && p.Value != nil && p.Value.Extensions[goType] == nil && zeroInvalidAt(p.Value, depth+1)
+		})
 	default:
 		return excludesZero(v)
 	}

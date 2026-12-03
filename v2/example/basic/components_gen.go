@@ -25,7 +25,7 @@ var (
 type Boolean = bool
 
 type CreateTransactionRequest struct {
-	Amount        float64              `json:"Amount"`
+	Amount        float64              `json:"Amount,omitzero"`
 	AmountCents   int                  `json:"AmountCents"`
 	CallbackURL   url.URL              `json:"CallbackURL"`
 	Country       countries.Alpha2Code `json:"Country"`
@@ -34,7 +34,7 @@ type CreateTransactionRequest struct {
 	Details       *string              `json:"Details,omitempty"`
 	Email         email.Email          `json:"Email"`
 	RegexParam    string               `json:"RegexParam"`
-	Title         string               `json:"Title"`
+	Title         string               `json:"Title,omitzero"`
 	TransactionID uuid.UUID            `json:"TransactionID"`
 }
 
@@ -75,7 +75,7 @@ func (body CreateTransactionRequest) Validate() error {
 type Email = email.Email
 
 type GenericResponse struct {
-	Result GenericResponseResultEnum `json:"result"`
+	Result GenericResponseResultEnum `json:"result,omitzero"`
 }
 
 func (body GenericResponse) Validate() error {
@@ -93,7 +93,7 @@ type URLWithDescription = url.URL
 type UpdateTransactionRequest struct {
 	Description string  `json:"Description"`
 	Details     *string `json:"Details,omitempty"`
-	Title       string  `json:"Title"`
+	Title       string  `json:"Title,omitzero"`
 }
 
 func (body *UpdateTransactionRequest) UnmarshalJSON(data []byte) error {

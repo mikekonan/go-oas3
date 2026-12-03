@@ -547,6 +547,14 @@ unless the item says otherwise.
   fails as a bad request. `oas.BodyLimit(n)` sets another limit, and `0`
   turns it off. v1 read a body of any size into memory.
 
+- An optional property leaves a zero value that its schema does not allow off the wire:
+  `null` for a nil list, map, pointer or value of any type, unless the
+  schema is `nullable`; `""` for an enum without `""`; `0` for a number
+  whose bounds reject zero. The field gets `omitzero` in its JSON tag and
+  `omitempty` in its XML tag. v1 sent these values, and a client that
+  checks the spec rejects them. Other zeros, such as `""` for a plain
+  string or `0` for a plain number, are values and still go out.
+
 - A response header is a string, a number, a boolean or a list of them;
   another schema, such as an object, stops generation. v1 sent an empty
   value. A header with `x-go-pointer` is not sent while it is nil, and an

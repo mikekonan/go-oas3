@@ -76,11 +76,11 @@ func TestParams(t *testing.T) {
 		body  string
 	}{
 		{"defaults", base, nil, 200,
-			`{"flag":false,"ids":null,"kind":"","names":["ab","cd"],"note":null,"op":"get","page":1,"ratio":0,"since":"","tags":null}`},
+			`{"flag":false,"kind":"","names":["ab","cd"],"op":"get","page":1,"ratio":0,"since":""}`},
 		{"all set", base + "&ids=1&ids=2&flag=true&ratio=0.75&since=2026-01-02T03:04:05Z&note=hi&kind=audio",
 			[]string{"a, b", "ignored"}, 200,
 			`{"flag":true,"ids":[1,2],"kind":"audio","names":["ab","cd"],"note":"hi","op":"get","page":1,"ratio":0.75,"since":"2026-01-02T03:04:05Z","tags":["a","b"]}`},
-		{"empty note is absent", base + "&note=", nil, 200, `"note":null`},
+		{"empty note is absent", base + "&note=", nil, 200, `{"flag":false,"kind":"","names":["ab","cd"],"op":"get","page":1,"ratio":0,"since":""}`},
 		{"names missing", "page=1", nil, 400, `names`},
 		{"names item too short", "names=ab,c&page=1", nil, 400, `Names: (1: the length must be no less than 2.)`},
 		{"ids item zero", base + "&ids=1&ids=0", nil, 400, `Ids: (1: cannot be blank.)`},
@@ -122,7 +122,7 @@ func TestBody(t *testing.T) {
 		body string
 		want string
 	}{
-		{"json", "application/json", `{"title":"Go","copies":2}`, `"op":"json","page":2,"ratio":0,"since":"","tags":null,"title":"Go"}`},
+		{"json", "application/json", `{"title":"Go","copies":2}`, `"op":"json","page":2,"ratio":0,"since":"","title":"Go"}`},
 		{"json with charset", "application/json; charset=utf-8", `{"copies":1}`, `"op":"json"`},
 		{"xml", "application/xml", `<copy><copies>3</copies></copy>`, `"op":"xml","page":3,`},
 		{"xml without a required element fails", "application/xml", `<copy></copy>`, `"op":"xml error"`},
@@ -134,7 +134,7 @@ func TestBody(t *testing.T) {
 		{"nested item empty", "application/json", `{"copies":1,"shelves":[["a"],[""]]}`, `"op":"json error"`},
 		{"title short", "application/json", `{"copies":1,"title":"G"}`, `"op":"json error"`},
 		{"title against pattern", "application/json", `{"copies":1,"title":"go"}`, `"op":"json error"`},
-		{"title omitted", "application/json", `{"copies":1}`, `"op":"json","page":1,"ratio":0,"since":"","tags":null}`},
+		{"title omitted", "application/json", `{"copies":1}`, `"op":"json","page":1,"ratio":0,"since":""}`},
 		{"author name short", "application/json", `{"copies":1,"author":{"name":"A"}}`, `"op":"json error"`},
 		{"author born early", "application/json", `{"copies":1,"author":{"name":"Al","born":5}}`, `"op":"json error"`},
 		{"author without name", "application/json", `{"copies":1,"author":{}}`, `"op":"json error"`},

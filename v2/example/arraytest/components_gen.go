@@ -17,10 +17,10 @@ var (
 )
 
 type ArrayTestRequest struct {
-	EmptyAllowedArray   []string       `json:"emptyAllowedArray"`
-	ObjectArray         []NestedObject `json:"objectArray"`
-	OptionalMinArray    []string       `json:"optionalMinArray"`
-	OptionalStringArray []string       `json:"optionalStringArray"`
+	EmptyAllowedArray   []string       `json:"emptyAllowedArray,omitzero"`
+	ObjectArray         []NestedObject `json:"objectArray,omitzero"`
+	OptionalMinArray    []string       `json:"optionalMinArray,omitzero"`
+	OptionalStringArray []string       `json:"optionalStringArray,omitzero"`
 	RequiredIntArray    []int          `json:"requiredIntArray"`
 	RequiredStringArray []string       `json:"requiredStringArray"`
 }

@@ -65,6 +65,14 @@ func TestFailByClass(t *testing.T) {
 	})
 }
 
+// TestBookZeros: the fields of the book that the service leaves zero, and
+// whose zero the spec does not allow, stay off the wire: the lists and the
+// map that would go out as null, the title shorter than its minLength and
+// the author without its required name.
+func TestBookZeros(t *testing.T) {
+	failCase{path: "/books/3", status: 200, body: `{"copies":3}`}.run(t)
+}
+
 // TestBadRequestNotServed: a path that does not parse or check gets the
 // declared 400 from Mount; the service and the parsed event never happen.
 func TestBadRequestNotServed(t *testing.T) {

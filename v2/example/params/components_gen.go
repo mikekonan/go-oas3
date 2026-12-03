@@ -29,13 +29,13 @@ var (
 )
 
 type Book struct {
-	Author   BookAuthor         `json:"author" xml:"author"`
-	ByLang   map[string]Edition `json:"byLang" xml:"byLang"`
+	Author   BookAuthor         `json:"author,omitzero" xml:"author,omitempty"`
+	ByLang   map[string]Edition `json:"byLang,omitzero" xml:"byLang,omitempty"`
 	Copies   int                `json:"copies" xml:"copies"`
-	Editions []Edition          `json:"editions" xml:"editions"`
-	Pages    []int              `json:"pages" xml:"pages"`
-	Sets     [][]Edition        `json:"sets" xml:"sets"`
-	Shelves  [][]string         `json:"shelves" xml:"shelves"`
+	Editions []Edition          `json:"editions,omitzero" xml:"editions,omitempty"`
+	Pages    []int              `json:"pages,omitzero" xml:"pages,omitempty"`
+	Sets     [][]Edition        `json:"sets,omitzero" xml:"sets,omitempty"`
+	Shelves  [][]string         `json:"shelves,omitzero" xml:"shelves,omitempty"`
 	Title    Title              `json:"title,omitempty" xml:"title,omitempty"`
 }
 
@@ -201,7 +201,7 @@ func (body Edition) Validate() error {
 type Member struct {
 	Email    string            `json:"email" xml:"email"`
 	Name     string            `json:"name" xml:"name"`
-	Notes    map[string]string `json:"notes" xml:"notes"`
+	Notes    map[string]string `json:"notes,omitzero" xml:"notes,omitempty"`
 	Password string            `json:"password" xml:"password"`
 }
 
@@ -361,15 +361,15 @@ func (body Problem) Validate() error {
 
 type Seen struct {
 	Flag  bool     `json:"flag" xml:"flag"`
-	Ids   []int    `json:"ids" xml:"ids"`
+	Ids   []int    `json:"ids,omitzero" xml:"ids,omitempty"`
 	Kind  string   `json:"kind" xml:"kind"`
-	Names []string `json:"names" xml:"names"`
-	Note  *string  `json:"note" xml:"note"`
+	Names []string `json:"names,omitzero" xml:"names,omitempty"`
+	Note  *string  `json:"note,omitzero" xml:"note,omitempty"`
 	Op    string   `json:"op" xml:"op"`
 	Page  int      `json:"page" xml:"page"`
 	Ratio float64  `json:"ratio" xml:"ratio"`
 	Since string   `json:"since" xml:"since"`
-	Tags  []string `json:"tags" xml:"tags"`
+	Tags  []string `json:"tags,omitzero" xml:"tags,omitempty"`
 	Title string   `json:"title,omitempty" xml:"title,omitempty"`
 }
 
@@ -380,8 +380,8 @@ func (body Seen) Validate() error {
 type Title = string
 
 type PostFormatsRequestBody struct {
-	Layout PostFormatsRequestBodyLayoutEnum  `json:"layout" xml:"layout"`
-	Sizes  []PostFormatsRequestBodySizesItem `json:"sizes" xml:"sizes"`
+	Layout PostFormatsRequestBodyLayoutEnum  `json:"layout,omitzero" xml:"layout,omitempty"`
+	Sizes  []PostFormatsRequestBodySizesItem `json:"sizes,omitzero" xml:"sizes,omitempty"`
 }
 
 func (body PostFormatsRequestBody) Validate() error {
@@ -404,7 +404,7 @@ func (enum *PostFormats200ApplicationJson) UnmarshalJSON(data []byte) error {
 }
 
 type BookAuthor struct {
-	Born int    `json:"born" xml:"born"`
+	Born int    `json:"born,omitzero" xml:"born,omitempty"`
 	Name string `json:"name" xml:"name"`
 }
 

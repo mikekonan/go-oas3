@@ -78,7 +78,7 @@ type Type struct {
 // fillTags: the key on the wire is the name of the spec. v1 lowered its
 // first letter, so -compat does too. When a body of the spec is XML, the
 // field also gets its element or attribute, see xmlTag.
-func (typ *Type) fillTags(into *jen.Statement, schemaRef *openapi3.SchemaRef, name string) {
+func (typ *Type) fillTags(into *jen.Statement, schemaRef *openapi3.SchemaRef, name string, optional bool) {
 	tag := name
 	if typ.config.Compat {
 		tag = formatTagName(name)
@@ -91,13 +91,50 @@ func (typ *Type) fillTags(into *jen.Statement, schemaRef *openapi3.SchemaRef, na
 
 	// Check for x-go-omitempty in SchemaRef.Extensions (for $ref with extensions)
 	// or in Schema.Extensions (for inline schemas)
-	if typ.getXGoOmitemptyFromSchemaRef(schemaRef) {
+	switch {
+	case typ.getXGoOmitemptyFromSchemaRef(schemaRef):
 		for k := range tags {
 			tags[k] += ",omitempty"
+		}
+	case optional && !typ.config.Compat && typ.omitZero(schemaRef.Value):
+		tags["json"] += ",omitzero"
+		if _, ok := tags["xml"]; ok {
+			tags["xml"] += ",omitempty"
 		}
 	}
 
 	into.Tag(tags)
+}
+
+// omitZero: the zero value of an optional property is never a value the
+// service means to send, so it stays off the wire. Its Go type goes out as
+// null, which only a nullable schema allows, or the schema rejects zero,
+// such as an enum. Any other zero, such as "" or 0, is a value and goes out.
+func (typ *Type) omitZero(s *openapi3.Schema) bool {
+	return typ.zeroIsNull(s) && !s.Nullable || !typ.hasXGoType(s) && zeroInvalid(s)
+}
+
+// zeroIsNull: the zero value of the Go type that fillGoType gives s goes
+// out as JSON null: a pointer, a list, a map, bytes or a value of any type.
+// It is false when unsure, so the zero goes out as before.
+func (typ *Type) zeroIsNull(s *openapi3.Schema) bool {
+	open := s.AdditionalProperties.Schema != nil || s.AdditionalProperties.Has != nil && *s.AdditionalProperties.Has
+	switch {
+	case typ.getXGoPointer(s):
+		return true
+	case typ.hasXGoType(s):
+		return open && isSchemaType(s.Type, "object")
+	case typ.nested[s] != "", len(s.AllOf) > 0, len(s.Enum) > 0:
+		return false
+	case s.AnyOf != nil || s.OneOf != nil, isSchemaType(s.Type, "array"):
+		return true
+	case isSchemaType(s.Type, "object"):
+		return open || len(s.Properties) == 0
+	case isSchemaType(s.Type, "string"):
+		return s.Format == "byte" || s.Format == "binary" || s.Format == "json"
+	default:
+		return s.Type == nil || len(*s.Type) == 0
+	}
 }
 
 // xmlTag is the element of a property: the xml name of its schema, else
@@ -155,7 +192,7 @@ func (typ *Type) fillAdditionalProperties(into *jen.Statement, schema *openapi3.
 		field := jen.Id(fieldName)
 
 		typ.fillGoType(field, "", fieldName, propSchema, false, false)
-		typ.fillTags(field, propSchema, propName)
+		typ.fillTags(field, propSchema, propName, !slices.Contains(schema.Required, propName))
 		into.Line().Add(field)
 	}
 }

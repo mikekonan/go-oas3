@@ -82,7 +82,7 @@ var getItemCases = []diffCase{
 }
 
 var postItemCases = []diffCase{
-	{name: "ok-minimal", body: itemJSON},
+	{name: "post-minimal", body: itemJSON},
 	{name: "ok-full", header: trace1, body: `{"title":"abcd","kind":"disc","note":"n","count":2,"price":1.5,"tags":["ab","cd"],` +
 		`"when":"2024-01-02T03:04:05Z","code":"ABC","id":"5f0c6f9e-8a7b-4c2d-9e1f-0a1b2c3d4e5f","attrs":{"a":"b"},"size":{"w":1,"h":2}}`},
 	{name: "empty", body: ""},
@@ -168,6 +168,10 @@ const (
 	skipRuns   = "With `x-go-skip-security-check` the guards still run"
 )
 
+// zeroOff: the echoed item has optional properties whose zero the spec does
+// not allow.
+const zeroOff = "An optional property leaves a zero value that its schema does not allow off the wire"
+
 // changedByDefault are the other cases where v2 without -compat answers
 // differently from v1.0.81, each with the MIGRATION.md text that tells why.
 var changedByDefault = map[string]string{
@@ -190,6 +194,14 @@ var changedByDefault = map[string]string{
 	"no-content-type":      "A request body must come with a content type that the operation declares",
 	"optional-missing":     "An optional request body that the client does not send",
 	"shelves-xml":          "v1 used the Go field names",
+	"post-minimal":         zeroOff,
+	"trailing":             zeroOff,
+	"title-trim":           zeroOff,
+	"count-zero":           zeroOff,
+	"price-zero":           zeroOff,
+	"size-zero":            zeroOff,
+	"note-null":            zeroOff,
+	"unknown-field":        zeroOff,
 }
 
 func TestDiffGetItem(t *testing.T) {
