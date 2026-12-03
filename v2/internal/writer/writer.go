@@ -1,6 +1,7 @@
 package writer
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path"
@@ -19,39 +20,33 @@ func New(config *configurator.Config) *Writer {
 	return &Writer{config: config}
 }
 
+// Write renders every file before it writes any: code that does not render
+// leaves the previous output as it was, not empty or half new.
 func (writer *Writer) Write(result *generator.Result) error {
 	if err := writer.checkDirs(); err != nil {
 		return err
 	}
 
-	if err := writer.write(path.Join(writer.config.Path, "routes_gen.go"), result.RouterCode); err != nil {
-		return err
+	files := []struct {
+		into string
+		code *jen.File
+	}{
+		{path.Join(writer.config.Path, "routes_gen.go"), result.RouterCode},
+		{path.Join(writer.config.Path, "spec_gen.go"), result.SpecCode},
+		{path.Join(writer.config.ComponentsPath, "components_gen.go"), result.ComponentsCode},
 	}
 
-	if err := writer.write(path.Join(writer.config.Path, "spec_gen.go"), result.SpecCode); err != nil {
-		return err
+	rendered := make([]bytes.Buffer, len(files))
+	for i, f := range files {
+		if err := f.code.Render(&rendered[i]); err != nil {
+			return fmt.Errorf("render %s: %w", f.into, err)
+		}
 	}
 
-	if err := writer.write(path.Join(writer.config.ComponentsPath, "components_gen.go"), result.ComponentsCode); err != nil {
-		return err
-	}
-
-	return nil
-}
-
-func (writer *Writer) write(into string, code *jen.File) error {
-	file, err := os.OpenFile(into, os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0755)
-
-	if err != nil {
-		return fmt.Errorf("failed opening file '%s': %v", into, err)
-	}
-
-	if err := code.Render(file); err != nil {
-		return fmt.Errorf("failed rendering into file '%s': %v", into, err)
-	}
-
-	if err := file.Close(); err != nil {
-		return fmt.Errorf("failed closing file '%s': %v", into, err)
+	for i, f := range files {
+		if err := os.WriteFile(f.into, rendered[i].Bytes(), 0o644); err != nil {
+			return fmt.Errorf("write %s: %w", f.into, err)
+		}
 	}
 
 	return nil

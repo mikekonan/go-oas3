@@ -507,6 +507,9 @@ behaviour.
 - `x-go-string-trimmable` on a value that is not a plain string, such as an
   enum, a list, a `uuid` or a currency code, stops generation. v1 wrote
   code that did not compile.
+- When the generated code does not render, the generator writes no file,
+  so the previous output stays as it was. v1 left that file empty and the
+  files before it new. New files get mode 0644, not 0755.
 - A regular expression used by a schema and by a parameter is declared in
   each package that uses it, so separate `-path` and `-componentsPath` compile.
 - Parameters of type `array` (in query and header), `boolean`, `number`,
