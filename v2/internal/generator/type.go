@@ -203,6 +203,11 @@ func (typ *Type) fillGoType(into *jen.Statement, parentTypeName string, typeName
 		into.Op("*")
 	}
 
+	typ.fillValueType(into, parentTypeName, typeName, schemaRef, needAliasing)
+}
+
+// fillValueType is fillGoType without the pointer of x-go-pointer.
+func (typ *Type) fillValueType(into *jen.Statement, parentTypeName string, typeName string, schemaRef *openapi3.SchemaRef, needAliasing bool) {
 	if pkg, typee, ok := typ.getXGoType(schemaRef.Value); ok && schemaRef.Value.AdditionalProperties.Has == nil && schemaRef.Value.AdditionalProperties.Schema == nil {
 		if needAliasing {
 			into.Op("=")

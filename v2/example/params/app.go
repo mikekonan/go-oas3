@@ -210,17 +210,21 @@ func (booksService) GetBooksID(_ context.Context, req GetBooksIDRequest) GetBook
 // type got the request. They read ProcessingResult as v1 did, so newServer
 // passes their bad requests with PassBadRequests.
 func (booksService) PostBooksApplicationJson(_ context.Context, req PostBooksApplicationJsonRequest) PostBooksResponse {
-	return seenBook("json", req.ProcessingResult.Err(), req.Body)
+	b := req.Body
+
+	return seenBook("json", req.ProcessingResult.Err(), Seen{Title: b.Title, Page: b.Copies, Kind: b.Lang})
 }
 
 func (booksService) PostBooksApplicationXml(_ context.Context, req PostBooksApplicationXmlRequest) PostBooksResponse {
-	return seenBook("xml", req.ProcessingResult.Err(), Book{Copies: req.Body.Copies})
+	return seenBook("xml", req.ProcessingResult.Err(), Seen{Page: req.Body.Copies, Tags: req.Body.Marks})
 }
 
-func seenBook(op string, err error, b Book) PostBooksResponse {
+func seenBook(op string, err error, seen Seen) PostBooksResponse {
 	if err != nil {
 		return PostBooks200.Body(Seen{Op: op + " error"})
 	}
 
-	return PostBooks200.Body(Seen{Op: op, Title: b.Title, Page: b.Copies})
+	seen.Op = op
+
+	return PostBooks200.Body(seen)
 }

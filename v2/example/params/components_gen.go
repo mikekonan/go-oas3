@@ -42,6 +42,7 @@ type Book struct {
 	ByLang   map[string]Edition `json:"byLang,omitzero" xml:"byLang,omitempty"`
 	Copies   int                `json:"copies" xml:"copies"`
 	Editions []Edition          `json:"editions,omitzero" xml:"editions,omitempty"`
+	Lang     string             `json:"lang" xml:"lang"`
 	Pages    []int              `json:"pages,omitzero" xml:"pages,omitempty"`
 	Sets     [][]Edition        `json:"sets,omitzero" xml:"sets,omitempty"`
 	Shelves  [][]string         `json:"shelves,omitzero" xml:"shelves,omitempty"`
@@ -56,6 +57,7 @@ func (body *Book) UnmarshalJSON(data []byte) error {
 	}
 
 	var value book
+	value.plain.Lang = "en"
 	if err := json.Unmarshal(data, &value); err != nil {
 		return err
 	}
@@ -77,6 +79,7 @@ func (body *Book) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 	}
 
 	var value book
+	value.plain.Lang = "en"
 	if err := d.DecodeElement(&value, &start); err != nil {
 		return err
 	}
@@ -157,6 +160,7 @@ func (body Card) Validate() error {
 type Copy struct {
 	XMLName xml.Name `json:"-" xml:"copy"`
 	Copies  int      `json:"copies" xml:"copies"`
+	Marks   []string `json:"marks,omitzero" xml:"marks,omitempty"`
 }
 
 func (body *Copy) UnmarshalJSON(data []byte) error {
@@ -168,6 +172,7 @@ func (body *Copy) UnmarshalJSON(data []byte) error {
 	}
 
 	var value copy
+	value.plain.Marks = []string{"new"}
 	if err := json.Unmarshal(data, &value); err != nil {
 		return err
 	}
@@ -196,6 +201,10 @@ func (body *Copy) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 
 	if err := oas.Take(value.Copies, &value.plain.Copies, errCopiesIsRequired); err != nil {
 		return err
+	}
+
+	if value.plain.Marks == nil {
+		value.plain.Marks = []string{"new"}
 	}
 
 	*body = Copy(value.plain)

@@ -113,7 +113,8 @@ func TestParams(t *testing.T) {
 
 // TestBody covers the request body: the content type picks the
 // operation, a body of another type fails, list items are checked and a
-// required value that its minimum excludes fails at zero.
+// required value that its minimum excludes fails at zero. An absent
+// optional property gets its default.
 func TestBody(t *testing.T) {
 	srv := newServer(t)
 
@@ -142,6 +143,10 @@ func TestBody(t *testing.T) {
 		{"edition year early", "application/json", `{"copies":1,"editions":[{"year":1500},{"year":1}]}`, `"op":"json error"`},
 		{"edition by language early", "application/json", `{"copies":1,"byLang":{"en":{"year":1}}}`, `"op":"json error"`},
 		{"edition in a set early", "application/json", `{"copies":1,"sets":[[{"year":1500}],[{"year":1}]]}`, `"op":"json error"`},
+		{"absent lang gets the default", "application/json", `{"copies":1}`, `"kind":"en","op":"json"`},
+		{"sent lang wins", "application/json", `{"copies":1,"lang":""}`, `"kind":"","op":"json"`},
+		{"absent xml marks get the default", "application/xml", `<copy><copies>3</copies></copy>`, `"op":"xml","page":3,"ratio":0,"since":"","tags":["new"]`},
+		{"sent xml marks win", "application/xml", `<copy><copies>3</copies><marks>a</marks><marks>b</marks></copy>`, `"tags":["a","b"]`},
 		{"nested values valid", "application/json",
 			`{"copies":1,"author":{"name":"Al","born":1900},"editions":[{"year":1500}],"byLang":{"en":{"year":1600}},"sets":[[{"year":1700}]]}`,
 			`"op":"json","page":1,`},

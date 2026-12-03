@@ -729,6 +729,12 @@ unless the item says otherwise.
   not fit the schema, such as `many` for an integer or a value off the
   enum, stops generation. v1 left the field at its zero value, so the
   service could not tell an absent `default: true` from `false`.
+- An optional property of a request body that is not sent gets the
+  `default` of its schema. A sent value wins, even `0`, `""`, `[]` or
+  `null`. This works for a string, a number, a boolean, an enum and a list
+  of them. A default of an object, or of a type of its own (`x-go-type`, a
+  `uuid`, a currency or country code), is not set. A default that does not
+  fit the schema stops generation. v1 left the field at its zero value.
 - A parameter is read in its default style: `simple` in a path or a
   header, `form` in a query. Another style stops generation: v1 read
   `matrix`, `label`, `spaceDelimited` and `pipeDelimited` as the default,

@@ -10,6 +10,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/dave/jennifer/jen"
 	"github.com/getkin/kin-openapi/openapi3"
 )
 
@@ -58,6 +59,7 @@ func (generator *Generator) Check(swagger *openapi3.T) error {
 	errs = append(errs, generator.nameRules(swagger, ops)...)
 	errs = append(errs, generator.enumRules(swagger, ops)...)
 	errs = append(errs, generator.formatRules(swagger, ops)...)
+	errs = append(errs, generator.defaultRules(swagger, ops)...)
 	for _, o := range ops {
 		if _, err := generator.audience(swagger, o.op); err != nil {
 			errs = append(errs, fmt.Errorf("%s %s: %w", o.method, o.path, err))
@@ -366,6 +368,29 @@ func (generator *Generator) formatRules(swagger *openapi3.T, ops []operation) []
 
 		if generator.typed() && isSchemaType(s.Type, "string") && s.Format == "byte" && generator.regex(s) != nil {
 			errs = append(errs, fmt.Errorf("%s: a pattern of format byte is not checked, as the value holds the decoded bytes: drop the pattern", v.where))
+		}
+	}
+
+	return errs
+}
+
+// defaultRules: the decoder sets the default of an absent optional
+// property, so the default fits the schema of the property.
+func (generator *Generator) defaultRules(swagger *openapi3.T, ops []operation) []error {
+	var errs []error
+	for _, v := range eachSchema(swagger, ops) {
+		if !v.fresh {
+			continue
+		}
+
+		for _, name := range sortedMapKeys(v.ref.Value.Properties) {
+			if slices.Contains(v.ref.Value.Required, name) {
+				continue
+			}
+
+			if _, err := generator.propertyDefault(v.ref.Value.Properties[name], jen.Null); err != nil {
+				errs = append(errs, fmt.Errorf("%s.properties.%s: %w", v.where, name, err))
+			}
 		}
 	}
 

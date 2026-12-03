@@ -856,6 +856,7 @@ func (generator *Generator) componentFromSchema(name string, parentSchema *opena
 	// Rules of the optional properties first, then of the required ones, each
 	// in name order.
 	var fieldValidationRules, shadows, required, jsonRequired, trims []jen.Code
+	var defaults decodeDefaults
 	fields := generator.typeProperties(name, parentSchema.Value)
 	if x := parentSchema.Value.XML; generator.typee.xml && x != nil && x.Name != "" {
 		// The root element of the type, and the check of its name. The
@@ -897,6 +898,14 @@ func (generator *Generator) componentFromSchema(name string, parentSchema *opena
 				trims = append(trims, jen.Qual(oasPkg, "Trim").Call(at))
 			}
 
+			if !isRequired {
+				// A bad default stops generation in Check.
+				value, _ := generator.propertyDefault(schema, func() *jen.Statement {
+					return generator.propertyValueType(name, property, schema)
+				})
+				defaults.add(name, field, schema, value)
+			}
+
 			if !mustSend {
 				continue
 			}
@@ -934,14 +943,15 @@ func (generator *Generator) componentFromSchema(name string, parentSchema *opena
 	}
 
 	validateFunc := generator.validationFuncFromRules("body", name, fieldValidationRules, parentSchema.Value)
-	if len(required) == 0 && len(trims) == 0 {
-		// Nothing to check or trim while decoding: encoding/json does it all.
+	if len(required) == 0 && len(trims) == 0 && len(defaults) == 0 {
+		// Nothing to check, trim or default while decoding: encoding/json
+		// does it all.
 		return jen.Add(componentStruct).Add(jen.Line().Line()).Add(validateFunc)
 	}
 
-	decoders := jen.Add(generator.unmarshalFunc(name, shadows, jsonRequired, trims, false))
+	decoders := jen.Add(generator.unmarshalFunc(name, shadows, defaults, jsonRequired, trims, false))
 	if generator.typee.xml {
-		decoders.Line().Line().Add(generator.unmarshalFunc(name, shadows, required, trims, true))
+		decoders.Line().Line().Add(generator.unmarshalFunc(name, shadows, defaults, required, trims, true))
 	}
 
 	return jen.Add(componentStruct).Line().Line().
@@ -956,7 +966,7 @@ func (generator *Generator) componentFromSchema(name string, parentSchema *opena
 // first error in the order of required wins, and the body does not change
 // on an error. The decoded type has the name of the v1 helper type, so
 // decoding errors read the same.
-func (generator *Generator) unmarshalFunc(name string, shadows []jen.Code, required []jen.Code, trims []jen.Code, xml bool) jen.Code {
+func (generator *Generator) unmarshalFunc(name string, shadows []jen.Code, defaults decodeDefaults, required []jen.Code, trims []jen.Code, xml bool) jen.Code {
 	plain, twin := plainName(name), generator.normalizer.decapitalize(name)
 	decode := jen.Qual("encoding/json", "Unmarshal").Call(jen.Id("data"), jen.Op("&").Id("value"))
 	method, params := "UnmarshalJSON", []jen.Code{jen.Id("data").Index().Byte()}
@@ -969,8 +979,10 @@ func (generator *Generator) unmarshalFunc(name string, shadows []jen.Code, requi
 		jen.Type().Id(plain).Id(name),
 		jen.Type().Id(twin).Struct(append([]jen.Code{jen.Id(plain)}, shadows...)...).Line(),
 		jen.Var().Id("value").Id(twin),
-		jen.If(jen.Err().Op(":=").Add(decode), jen.Err().Op("!=").Nil()).Block(jen.Return(jen.Err())).Line(),
 	}
+	before, after := defaults.code(xml)
+	body = append(body, before...)
+	body = append(body, jen.If(jen.Err().Op(":=").Add(decode), jen.Err().Op("!=").Nil()).Block(jen.Return(jen.Err())).Line())
 	switch len(required) {
 	case 0:
 	case 1:
@@ -984,6 +996,7 @@ func (generator *Generator) unmarshalFunc(name string, shadows []jen.Code, requi
 		body = append(body, jen.If(jen.Err().Op(":=").Qual("cmp", "Or").Call(append(args, jen.Line())...), jen.Err().Op("!=").Nil()).Block(jen.Return(jen.Err())).Line())
 	}
 
+	body = append(body, after...)
 	body = append(body, jen.Op("*").Id("body").Op("=").Id(name).Call(jen.Id("value").Dot(plain)))
 	body = append(body, trims...)
 
@@ -1004,20 +1017,34 @@ func (generator *Generator) typeProperties(typeName string, schema *openapi3.Sch
 // makes it a pointer, and an optional property may leave its zero off the
 // wire, see fillTags.
 func (generator *Generator) propertyField(typeName string, originName string, schemaRef *openapi3.SchemaRef, asPointer bool, optional bool) jen.Code {
-	name := generator.normalizer.normalize(originName)
-	parameter := jen.Id(name)
-	if len(schemaRef.Value.Enum) > 0 {
-		if schemaRef.Ref != "" {
-			name = generator.normalizer.extractNameFromRef(schemaRef.Ref)
-		} else {
-			name = title(typeName) + title(name) + "Enum"
-		}
-	}
-
-	generator.typee.fillGoType(parameter, typeName, name, schemaRef, asPointer, false)
+	parameter := jen.Id(generator.normalizer.normalize(originName))
+	generator.typee.fillGoType(parameter, typeName, generator.propertyTypeName(typeName, originName, schemaRef), schemaRef, asPointer, false)
 	generator.typee.fillTags(parameter, schemaRef, originName, optional)
 
 	return parameter
+}
+
+// propertyValueType is the Go type of a property field without the pointer
+// of x-go-pointer.
+func (generator *Generator) propertyValueType(typeName string, originName string, schemaRef *openapi3.SchemaRef) *jen.Statement {
+	typ := jen.Null()
+	generator.typee.fillValueType(typ, typeName, generator.propertyTypeName(typeName, originName, schemaRef), schemaRef, false)
+
+	return typ
+}
+
+// propertyTypeName is the name of the type of a property: its enum type
+// has the name of its $ref, or one of its own.
+func (generator *Generator) propertyTypeName(typeName string, originName string, schemaRef *openapi3.SchemaRef) string {
+	name := generator.normalizer.normalize(originName)
+	switch {
+	case len(schemaRef.Value.Enum) == 0:
+		return name
+	case schemaRef.Ref != "":
+		return generator.normalizer.extractNameFromRef(schemaRef.Ref)
+	}
+
+	return title(typeName) + title(name) + "Enum"
 }
 
 // plainName is the local copy of the type name without its methods. It is

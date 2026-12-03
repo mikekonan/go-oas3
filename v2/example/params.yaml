@@ -385,6 +385,9 @@ components:
         copies:
           type: integer
           minimum: 1
+        lang:
+          type: string
+          default: en
         pages:
           type: array
           items:
@@ -420,6 +423,10 @@ components:
       xml: {name: copy}
       properties:
         copies: {type: integer, minimum: 1}
+        marks:
+          type: array
+          items: {type: string}
+          default: [new]
     Edition:
       type: object
       required: [year]
