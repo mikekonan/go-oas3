@@ -1029,6 +1029,16 @@ func TestIntRange(t *testing.T) {
 	}
 }
 
+// TestFloat: a number parameter is a decimal number; strconv also reads
+// hex and digits split by _.
+func TestFloat(t *testing.T) {
+	for raw, ok := range map[string]bool{"0.5": true, "-1e3": true, "0x1p-1": false, "0X1P-1": false, "1_000": false, "NaN": false, "Inf": false} {
+		if _, err := oas.Float[float64](raw); (err == nil) != ok {
+			t.Errorf("%s: got %v", raw, err)
+		}
+	}
+}
+
 // TestFormats: the checks of format email and uri.
 func TestFormats(t *testing.T) {
 	cases := []struct {

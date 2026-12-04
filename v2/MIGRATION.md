@@ -1053,7 +1053,9 @@ unless the item says otherwise.
 - An integer parameter must be a whole number. v1 read `abc` as `0` and
   `1.5` as `1`, so the handler got a value the client did not send; v2
   answers 400. A number parameter does not accept `NaN` or infinity, also
-  with `-compat`: `NaN` passes every bound.
+  with `-compat`: `NaN` passes every bound. Nor does it accept a hex
+  float such as `0x1p-1` or digits split by `_`, which strconv reads and
+  a proxy that checks the value does not.
 
 ## Removed names
 

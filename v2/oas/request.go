@@ -471,8 +471,14 @@ func Int[I ~int | ~int8 | ~int16 | ~int32 | ~int64](raw string) (I, error) {
 }
 
 // Float is the converter of a number parameter. NaN and infinity are not
-// numbers of JSON, and NaN passes every bound.
+// numbers of JSON, and NaN passes every bound. strconv also reads a hex
+// float such as 0x1p-1 and digits split by _, which a proxy or a cache
+// that checks the value as the spec says does not read as a number.
 func Float[F ~float64](raw string) (F, error) {
+	if strings.ContainsAny(raw, "xX_") {
+		return 0, &strconv.NumError{Func: "ParseFloat", Num: raw, Err: strconv.ErrSyntax}
+	}
+
 	f, err := strconv.ParseFloat(raw, 64)
 	if err == nil && (math.IsNaN(f) || math.IsInf(f, 0)) {
 		err = fmt.Errorf("%q is not a finite number", raw)
