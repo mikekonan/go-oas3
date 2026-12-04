@@ -169,7 +169,8 @@ func (r *Route[P]) carries(c *call, branch []SecurityScheme) bool {
 	return true
 }
 
-// secure runs the branches in order on the parsed request. The first branch
+// secure runs the branches in order on the parsed parameters; the body is
+// not decoded yet. The first branch
 // whose every guard passes stores its Who values and keeps its finishers;
 // a branch that fails half way stores nothing. The error is the first one a
 // guard returned. With SkipSecurityCheck every guard runs on its own and a

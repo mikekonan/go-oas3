@@ -42,9 +42,20 @@ type Span interface {
 
 // Field is one field of R and what the spec marks on it.
 type Field[R any] struct {
-	raw  bool
+	at   part
 	take func(r R, s *values)
 }
+
+// part is when a field of the request is read: a parameter once the
+// parameters parse, a field of the body once the body decodes, after the
+// guards, and the raw request when the request is over.
+type part uint8
+
+const (
+	inParams part = iota
+	inBody
+	inRaw
+)
 
 // Mark is one flag of a field of type T: a value under a key in some sinks.
 // The constructors bind each flag to the types it fits, so a flag that does
@@ -83,7 +94,7 @@ type values struct {
 type fieldsKey struct{}
 
 // On binds the marks to the field that get reads. get returns false when
-// the field is absent. The field is read once the request parsed.
+// the field is absent. The field is read once the parameters parse.
 func On[R any, T any](get func(r R) (T, bool), marks ...Mark[T]) Field[R] {
 	return Field[R]{take: func(r R, s *values) {
 		v, ok := get(r)
@@ -95,12 +106,22 @@ func On[R any, T any](get func(r R) (T, bool), marks ...Mark[T]) Field[R] {
 	}}
 }
 
+// OnBody is On for a field of the request body. It is read once the body
+// decodes, which is after the guards: a request they turn away has none.
+func OnBody[R any, T any](get func(r R) (T, bool), marks ...Mark[T]) Field[R] {
+	f := On(get, marks...)
+	f.at = inBody
+
+	return f
+}
+
 // OnRaw is On for a field of the raw request, such as the size of the
-// body. It is read before parsing, so it goes out even for a request that
-// did not parse.
+// body. It is read when the request is over, so it goes out even for a
+// request that did not parse. RawBody is nil then for a body that was
+// never read.
 func OnRaw[R any, T any](get func(r R) (T, bool), marks ...Mark[T]) Field[R] {
 	f := On(get, marks...)
-	f.raw = true
+	f.at = inRaw
 
 	return f
 }
@@ -275,10 +296,10 @@ func (s *values) add(to Sink, a slog.Attr) {
 	}
 }
 
-// take reads the fields of r: the raw ones, or the parsed ones.
-func take[R any](s *values, r R, list []Field[R], raw bool) {
+// take reads the fields of r that belong to one part of the request.
+func take[R any](s *values, r R, list []Field[R], at part) {
 	for _, f := range list {
-		if f.raw == raw {
+		if f.at == at {
 			f.take(r, s)
 		}
 	}
@@ -367,9 +388,14 @@ func (c *call) end() {
 	}
 
 	c.unwind()
+	c.in.seal()
 
 	e := Event{Kind: EventDone, Status: c.status, Duration: time.Since(c.began), Class: c.class, Err: c.err}
 	if c.f != nil {
+		if c.takeRaw != nil {
+			c.takeRaw()
+		}
+
 		for _, b := range c.rt.bodies {
 			b(c.body, c.f)
 		}

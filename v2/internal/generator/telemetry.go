@@ -440,7 +440,9 @@ func (generator *Generator) nodes(swagger *openapi3.T, o operation, v variant) [
 		get: []jen.Code{jen.Return(jen.Id("r").Dot("Raw").Call().Dot("Header"), jen.True())}})
 	if v.body != nil {
 		out = append(out, node{path: "body", name: "body", kind: "body", typ: jen.Index().Byte(), root: "raw", final: true,
-			get: []jen.Code{jen.Return(jen.Id("r").Dot("RawBody").Call(), jen.True())}})
+			// RawBody is nil for a body that was never read: a request
+			// turned away before its body has no size.
+			get: []jen.Code{jen.Id("b").Op(":=").Id("r").Dot("RawBody").Call(), jen.Return(jen.Id("b"), jen.Id("b").Op("!=").Nil())}})
 		out = generator.walk(out, v.body, generator.requestBodyType(o, v), "body", "", "in", nil, "r", []hop{{name: "Body"}}, nil)
 	}
 
@@ -792,8 +794,11 @@ func (generator *Generator) telemetryChain(swagger *openapi3.T, o operation, v v
 		}
 
 		on := "On"
-		if n.root == "raw" {
+		switch {
+		case n.root == "raw":
 			on = "OnRaw"
+		case n.root == "in" && strings.HasPrefix(n.path, "body."):
+			on = "OnBody"
 		}
 
 		args := append([]jen.Code{jen.Func().Params(recv).Params(n.typ.Clone(), jen.Bool()).Block(n.get...)}, generator.markCodes(n)...)

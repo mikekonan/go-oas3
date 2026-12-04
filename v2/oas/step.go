@@ -14,8 +14,9 @@ import (
 type Point uint8
 
 const (
-	// BeforeSecurity: on the parsed request, before the guards. The step
-	// does not know the caller.
+	// BeforeSecurity: on the parsed parameters, before the guards. The
+	// body is not read yet: it is read and decoded after the guards. The
+	// step does not know the caller.
 	BeforeSecurity Point = iota + 1
 	// AfterSecurity: after the guards let the request in. The step reads
 	// what they learned through its input.
@@ -25,8 +26,9 @@ const (
 // Step is code of the service around the handler (Interceptor). The spec
 // binds it to operations with x-go-steps; the service writes it once.
 //
-// Before runs on a parsed request at the point the spec declares, steps in
-// the order of the spec. In is what all the operations under the step
+// Before runs at the point the spec declares, steps in the order of the
+// spec: on the parsed parameters before the guards, on the whole parsed
+// request after them. In is what all the operations under the step
 // share, so a step that needs more does not compile. args are what the
 // operation gives the step in the spec, a copy for each call. Before ends
 // in one of three ways:

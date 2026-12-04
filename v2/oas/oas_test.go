@@ -691,7 +691,7 @@ func TestJSONShape(t *testing.T) {
 // is decoded, and so does one whose bytes, counted once per element around
 // them, weigh more than 8 times the body limit. The check of uniqueItems
 // encodes the rest of the body again at each level, so a deep body would
-// cost seconds of CPU before the guard runs.
+// cost seconds of CPU.
 func TestXMLShape(t *testing.T) {
 	nested := func(depth int) string {
 		return "<a><title>t</title>" + strings.Repeat("<x>", depth-1) + strings.Repeat("</x>", depth-1) + "</a>"

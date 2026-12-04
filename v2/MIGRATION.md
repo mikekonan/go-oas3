@@ -145,12 +145,12 @@ bad requests reach the service, and `x-audience` is optional.
     company and the status text outside it.
   - `<Tag>Handler` sends failures without a body and answers with the first
     failure.
-- A request that does not parse still meets its guards, but the handler
-  never sees it. So `Respond` can let a bad credential win over a bad
-  field, and an outsider learns nothing about the fields. A guard sees the
-  zero value of a parameter group, or of the body, that did not pass its
-  schema, and of everything after it. A group that passed keeps its
-  values. `Raw()` and `RawBody()` still have what was sent.
+- A request whose parameters do not parse still meets its guards, but the
+  handler never sees it. So `Respond` can let a bad credential win over a
+  bad field, and an outsider learns nothing about the fields. A guard sees
+  the zero value of a parameter group that did not pass its schema, and of
+  everything after it. A group that passed keeps its values. `Raw()` and
+  `RawBody()` still have what was sent.
 - The observer always gets the cause in an `EventFailed` event.
 - When the response itself cannot go out, the client gets a plain 500
   `internal server error` and `Failures` is not called. This happens when
@@ -190,8 +190,14 @@ Check(ctx context.Context, in In, cred oas.Credential) (Who, error)
 - An empty requirement `{}` is tried last. A caller with valid credentials
   of another branch is known to the handler; a caller without them, or
   with bad ones, comes in as anonymous, and the field stays nil.
-- Guards check the parsed request, so the security hooks come after the parse hooks.
+- Guards check the parsed parameters, so the security hooks come after the hooks of the parameters.
   The first branch whose guards all pass lets the request in.
+- The body is read and decoded only after the guards let the request in.
+  So a caller without a good credential cannot make the service read,
+  check or decode a large body, and the client of a body with
+  `Expect: 100-continue` does not send it at all. A guard or a step that
+  calls `RawBody()`, for example to check a signature, reads the body
+  itself. v1 checked security before the body too.
 - A guard error rejects its branch. The classifier of `Mount` gives the
   class, and `oas.Unauthorized` when it gives none. `oas.PassBadRequests`
   never lets a request past a guard.
@@ -251,8 +257,9 @@ Before(ctx context.Context, in In, args []string) (R, error)
 - `<Step>StepInput` is what every operation with the step gives it: the
   getters a guard input has. A step at `afterSecurity`, the default, also
   gets `Security<Scheme>() (Who, bool)` for each scheme that all these
-  operations have. A step at `beforeSecurity` runs on the parsed request
-  before the guards, so it has no such getters. A step that needs what one
+  operations have. A step at `beforeSecurity` runs on the parsed parameters
+  before the guards and before the body is read, so it has no such
+  getters. A step that needs what one
   of its operations lacks does not compile.
 - The input of a step also has `Step<Other>() R` for each step with a
   result that runs before it on every operation it is on. The steps at
@@ -745,7 +752,7 @@ unless the item says otherwise.
   tree, reads the rest of a JSON body again at each level, and the check
   of `uniqueItems`, or of the `required` keys of a map, encodes the whole
   list or map again at each level. So without a limit one deep body can
-  hold a CPU for minutes, and the typed guard runs only after that.
+  hold a CPU for minutes.
 - Within that depth a large body nested deep still costs work per level.
   So a JSON or XML body also fails before it is decoded when its bytes,
   each counted once for every object or element around it, come to more
@@ -754,7 +761,8 @@ unless the item says otherwise.
   heaviest body that passes costs about three times that of a flat body of
   the same size. With `uniqueItems` on a list of a type that holds itself,
   the heaviest body that passes costs about a second of CPU at the default
-  limit, also before the guard. Lower `oas.BodyLimit` where that matters.
+  limit. Only a caller that the guards let in can send it. Lower
+  `oas.BodyLimit` where that matters.
   `oas.BodyLimit(0)` turns this check off with the size limit.
 - A JSON request body in which one object has the same key twice fails as
   a bad request: `{"a":1,"a":2}`, also when one of the keys is written

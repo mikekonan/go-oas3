@@ -46,7 +46,24 @@ type RequestMeta struct {
 
 	raw  *http.Request
 	op   *Operation
-	body []byte
+	body *payload
+}
+
+// payload is the request body of an operation that declares one. It is
+// read on first use: the guards come first, so a request that they, or a
+// missing credential, turn away is answered without reading its body.
+type payload struct {
+	// read reads the body; nil once it ran, or once the request is over.
+	read func() ([]byte, error)
+	data []byte
+	err  error
+}
+
+// lazyBody is the body of a copy that Raw gives: it reads the payload on
+// the first Read.
+type lazyBody struct {
+	p *payload
+	r *bytes.Reader
 }
 
 // Request is embedded in the request of the operation K.
@@ -57,16 +74,20 @@ type Request[K any] struct {
 
 // Parser fills a generated request from an *http.Request. It stops at the
 // first failure: every later call does nothing, so the generated parse code
-// is a flat list of calls.
+// is a flat list of calls. The mux runs parse twice: once for the
+// parameters, and once for the body after the guards let the request in.
 type Parser struct {
 	c    *call
 	meta *RequestMeta
 	path PathFunc
 	body io.Reader
+	data []byte
 	// bodyErr fails the body before it is decoded.
 	bodyErr error
 	query   url.Values
 	failed  bool
+	// part is what this pass of parse reads: the parameters, or the body.
+	part part
 }
 
 var (
@@ -662,17 +683,22 @@ func (m RequestMeta) Raw() *http.Request {
 
 	r := m.raw.Clone(m.raw.Context())
 	if m.body != nil {
-		r.Body = io.NopCloser(bytes.NewReader(m.body))
+		r.Body = io.NopCloser(&lazyBody{p: m.body})
 	}
 
 	return r
 }
 
-// RawBody is a copy of the request body as read before parsing, or nil
-// when the operation declares no request body. A guard or a step that
-// changes it changes nothing for the handler.
+// RawBody is a copy of the request body, or nil when the operation
+// declares no request body. The first call reads the body, up to the
+// limit; a guard or a step that calls it reads the body of every request
+// it sees. After the request is over, a body that was never read stays
+// nil. A guard or a step that changes the copy changes nothing for the
+// handler.
 func (m RequestMeta) RawBody() []byte {
-	return bytes.Clone(m.body)
+	data, _ := m.body.load()
+
+	return bytes.Clone(data)
 }
 
 // Fail ends the request with err. The classifier of Mount gives its class,
@@ -684,6 +710,38 @@ func (r Request[K]) Fail(err error) Response[K] {
 
 func (r *Request[K]) meta() *RequestMeta {
 	return &r.RequestMeta
+}
+
+// load reads the body once. A nil payload is no body.
+func (b *payload) load() ([]byte, error) {
+	if b == nil {
+		return nil, nil
+	}
+
+	if b.read != nil {
+		read := b.read
+		b.read = nil
+		b.data, b.err = read()
+	}
+
+	return b.data, b.err
+}
+
+// seal ends reading: a body not read by now stays unread. It writes only
+// then, so a goroutine of the handler may still read a body read before.
+func (b *payload) seal() {
+	if b != nil && b.read != nil {
+		b.read = nil
+	}
+}
+
+func (l *lazyBody) Read(dst []byte) (int, error) {
+	if l.r == nil {
+		data, _ := l.p.load()
+		l.r = bytes.NewReader(data)
+	}
+
+	return l.r.Read(dst)
 }
 
 // Header reads the header name into dst.
@@ -756,7 +814,7 @@ func (p *Parser) List[S ~[]T, T any](in In, name string, dst *S, conv Conv[T], c
 // default) asks. The checks see the values joined with commas. dst may be
 // a list type of its own, such as an x-go-type.
 func (p *Parser) QueryAll[S ~[]T, T any](name string, dst *S, conv Conv[T], checks ...Check) {
-	if p.failed {
+	if p.failed || p.part != inParams {
 		return
 	}
 
@@ -793,6 +851,10 @@ func (p *Parser) Ptr[T any](in In, name string, dst **T, conv Conv[T], checks ..
 // does not parse see no value that broke its rules, and no group that a
 // failure left half read. PassBadRequests keeps dst for the handler.
 func (p *Parser) Validate[T any](in In, dst *T, validate func() error) {
+	if (in == InBody) != (p.part == inBody) {
+		return
+	}
+
 	if !p.failed && !(in == InBody && p.noBody()) {
 		err := validate()
 		switch {
@@ -809,9 +871,10 @@ func (p *Parser) Validate[T any](in In, dst *T, validate func() error) {
 }
 
 // Body decodes the request body into dst. dst keeps its zero value when
-// decoding fails, and when an optional body is not sent.
+// decoding fails, and when an optional body is not sent. It runs in the
+// second pass, after the guards.
 func (p *Parser) Body[B any](dst *B, decode Decoder[B]) {
-	if p.failed || p.noBody() {
+	if p.part != inBody || p.failed || p.noBody() {
 		return
 	}
 
@@ -823,7 +886,7 @@ func (p *Parser) Body[B any](dst *B, decode Decoder[B]) {
 			err = nil
 		}
 
-		if err != nil && len(p.meta.body) == 0 && !p.c.m.laxBody {
+		if err != nil && len(p.data) == 0 && !p.c.m.laxBody {
 			// A required body that is empty and that the decoder cannot
 			// read as empty, such as JSON. Empty bytes are a body.
 			err = errBodyRequired
@@ -872,7 +935,7 @@ func (p *Parser) set[T any](in In, name string, raw string, dst *T, conv Conv[T]
 // value is the decoded text of the parameter. ok is false when parsing
 // has stopped, before or here.
 func (p *Parser) value(in In, name string) (string, bool) {
-	if p.failed {
+	if p.failed || p.part != inParams {
 		return "", false
 	}
 
@@ -961,7 +1024,27 @@ func (p *Parser) queryValues() url.Values {
 
 // noBody: the body is optional and the client sent none.
 func (p *Parser) noBody() bool {
-	return len(p.meta.body) == 0 && p.bodyErr == nil && !p.c.op.BodyRequired && !p.c.m.laxBody
+	return len(p.data) == 0 && p.bodyErr == nil && !p.c.op.BodyRequired && !p.c.m.laxBody
+}
+
+// release starts the pass of the body: it reads the body and checks it
+// before it is decoded. A request that failed before keeps its body unread.
+func (p *Parser) release() {
+	p.part = inBody
+	if !p.failed && p.meta.body != nil {
+		// The content type is a header: a body sent under a wrong one is
+		// not read, unless a guard read it.
+		p.bodyErr = p.c.m.contentType(p.c, p.c.r.ContentLength > 0)
+		if p.bodyErr == nil {
+			p.data, p.bodyErr = p.meta.body.load()
+		}
+
+		if p.bodyErr == nil {
+			p.bodyErr = p.c.m.checkBody(p.c, p.data)
+		}
+
+		p.body = bytes.NewReader(p.data)
+	}
 }
 
 func (p *Parser) fail(e Event, t ResultType, err error) {

@@ -307,23 +307,23 @@ func TestGuardSeesTypedRequest(t *testing.T) {
 
 // TestRejected: a failed guard never reaches the handler; the class
 // comes from the classifier, Unauthorized by default. Without credentials
-// the request is turned away before parsing.
+// the request is turned away before parsing. The body of a rejected
+// request is never decoded, though the guard read it for the signature.
 func TestRejected(t *testing.T) {
 	tests := []struct {
 		name   string
 		opts   []oas.Option
 		r      *http.Request
 		status int
-		parsed bool
 	}{
-		{"forged signature", nil, signedRequest("k1", func(r *http.Request) { r.Header.Set("x-id", "ab") }), 401, true},
-		{"unknown key", nil, signedRequest("k9"), 401, true},
+		{"forged signature", nil, signedRequest("k1", func(r *http.Request) { r.Header.Set("x-id", "ab") }), 401},
+		{"unknown key", nil, signedRequest("k9"), 401},
 		{"no credentials, bad query", nil, signedRequest("k1", func(r *http.Request) {
 			r.Header.Del("Authorization")
 			r.URL.RawQuery = "status=bad"
-		}), 401, false},
-		{"scope by classifier", []oas.Option{byScope}, signedRequest("k1"), 403, true},
-		{"passed bad requests still checked", []oas.Option{oas.PassBadRequests("PostSigned")}, signedRequest("k9"), 401, true},
+		}), 401},
+		{"scope by classifier", []oas.Option{byScope}, signedRequest("k1"), 403},
+		{"passed bad requests still checked", []oas.Option{oas.PassBadRequests("PostSigned")}, signedRequest("k9"), 401},
 	}
 
 	for _, tt := range tests {
@@ -338,11 +338,63 @@ func TestRejected(t *testing.T) {
 				t.Fatalf("status %d, served %v", w.Code, got != nil)
 			}
 
-			if parsed := slices.Contains(kinds(events), oas.EventParsed); parsed != tt.parsed {
-				t.Fatalf("parsed %v, events %v", parsed, kinds(events))
+			body := slices.ContainsFunc(events, func(e oas.Event) bool { return e.Kind == oas.EventPartParsed && e.In == oas.InBody })
+			if body || slices.Contains(kinds(events), oas.EventParsed) {
+				t.Fatalf("body decoded, events %v", kinds(events))
 			}
 		})
 	}
+}
+
+// TestBodyAfterGuards: the body is read only when a guard asks for it or
+// the guards let the request in. A caller without a good credential does
+// not make the service read a body, even one over the limit.
+func TestBodyAfterGuards(t *testing.T) {
+	noCredentials := func(r *http.Request) {
+		r.Header.Del("Authorization")
+		r.Header.Del("X-Key")
+	}
+	overLimit := func(r *http.Request) {
+		noCredentials(r)
+		r.ContentLength = 1 << 20
+	}
+
+	tests := []struct {
+		name   string
+		r      *http.Request
+		status int
+		read   bool
+	}{
+		{"unknown key", signedRequest("k9"), 401, false},
+		{"no credentials", signedRequest("k1", noCredentials), 401, false},
+		{"no credentials, body over the limit", signedRequest("k1", overLimit), 401, false},
+		{"session, body over the limit", signedRequest("k1", overLimit, func(r *http.Request) {
+			r.AddCookie(&http.Cookie{Name: "sid", Value: "s1"})
+		}), 400, false},
+		{"good key", signedRequest("k1"), 200, true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			read := false
+			tt.r.Body = io.NopCloser(readSpy{tt.r.Body, &read})
+			w, _, _ := signCase{opts: []oas.Option{oas.BodyLimit(1 << 10)}}.serve(t, tt.r)
+			if w.Code != tt.status || read != tt.read {
+				t.Fatalf("status %d, body read %v", w.Code, read)
+			}
+		})
+	}
+}
+
+type readSpy struct {
+	r    io.Reader
+	read *bool
+}
+
+func (s readSpy) Read(p []byte) (int, error) {
+	*s.read = true
+
+	return s.r.Read(p)
 }
 
 // TestParseAndGuard: a request that does not parse still meets its

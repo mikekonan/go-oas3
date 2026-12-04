@@ -213,25 +213,26 @@ func mountMembers(m *oas.Mux, s MembersService, e Failures, t Transforms) {
 			},
 				oas.CountKeys[http.Header]("headersCount", oas.LogFinal)),
 			oas.OnRaw(func(r *PostMembersMemberRequest) ([]byte, bool) {
-				return r.RawBody(), true
+				b := r.RawBody()
+				return b, b != nil
 			},
 				oas.Length[[]byte]("bodyLen", oas.LogFinal|oas.TraceAttr)),
-			oas.On(func(r *PostMembersMemberRequest) (string, bool) {
+			oas.OnBody(func(r *PostMembersMemberRequest) (string, bool) {
 				return r.Body.Email, true
 			},
 				oas.Text[string]("email", oas.LogEvery, 0, 2),
 				oas.Length[string]("emailLen", oas.LogEvery),
 				oas.Hash[string]("emailHash", oas.TraceAttr)),
-			oas.On(func(r *PostMembersMemberRequest) (string, bool) {
+			oas.OnBody(func(r *PostMembersMemberRequest) (string, bool) {
 				return r.Body.Name, true
 			},
 				oas.Text[string]("name", oas.LogEvery, 2, 0),
 				oas.Whole[string]("name", oas.TraceAttr)),
-			oas.On(func(r *PostMembersMemberRequest) (map[string]string, bool) {
+			oas.OnBody(func(r *PostMembersMemberRequest) (map[string]string, bool) {
 				return r.Body.Notes, len(r.Body.Notes) > 0
 			},
 				oas.Transform("notesKeys", oas.LogEvery, t.Keys)),
-			oas.On(func(r *PostMembersMemberRequest) (string, bool) {
+			oas.OnBody(func(r *PostMembersMemberRequest) (string, bool) {
 				return r.Body.Password, r.Body.Password != ""
 			},
 				oas.Length[string]("passwordLen", oas.LogEvery))).

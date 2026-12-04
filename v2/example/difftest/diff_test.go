@@ -161,10 +161,11 @@ var responseCases = []diffCase{
 // hook with a failure: without -compat, Mount answers such a request itself.
 const notServed = "A request that fails parsing or security does not reach the service"
 
-// Security without -compat: guards check the parsed request, and
-// x-go-skip-security-check runs them too.
+// Security without -compat: guards check the parsed parameters, and
+// x-go-skip-security-check runs them too. An operation without parameters
+// checks security first, as v1 did.
 const (
-	afterParse = "Guards check the parsed request, so the security hooks come after the parse hooks"
+	afterParse = "Guards check the parsed parameters, so the security hooks come after the hooks of the parameters"
 	skipRuns   = "With `x-go-skip-security-check` the guards still run"
 )
 
@@ -186,8 +187,6 @@ var changedByDefault = map[string]string{
 	"delete-cookie-good":   afterParse,
 	"delete-bad-then-good": afterParse,
 	"delete-bearer-lower":  "The scheme name in the `Authorization` header matches in any case",
-	"keys-good":            afterParse,
-	"basic-good":           afterParse,
 	"skip-none":            afterParse,
 	"skip-good":            skipRuns,
 	"skip-bad":             skipRuns,

@@ -129,6 +129,9 @@ type call struct {
 	sent   []byte
 	class  Class
 	err    error
+	// in is the request body, takeRaw reads the raw fields for EventDone.
+	in      *payload
+	takeRaw func()
 }
 
 var (
@@ -188,8 +191,9 @@ func RouteBy(pick func(op Operation) Router) Option {
 }
 
 // BodyLimit sets the largest request body in bytes; 0 or less means no
-// limit. The default is 10 MiB. The mux reads the body before security,
-// because a guard may sign it, so without a limit anyone can make the
+// limit. The default is 10 MiB. The mux reads the body after the guards,
+// but a guard that calls RawBody, for example to check a signature, reads
+// it for every request it sees, so without a limit anyone can make the
 // service hold any amount of data. A larger body fails as Invalid; its
 // error is *http.MaxBytesError. A JSON or XML body also fails when its
 // bytes, each counted once for every object or element around it, come to
@@ -296,6 +300,11 @@ func (m *Mux) Done() error {
 // A request that fails parsing or security is answered here, with the
 // class Invalid or Unauthorized, unless PassBadRequests names the
 // operation. PassBadRequests never lets a request past a typed guard.
+//
+// The cheap checks come first: the credentials, the parameters, the steps
+// before security, the guards. The body is read and decoded only for a
+// request that passed them, so a caller without a good credential cannot
+// make the service read or decode a large body.
 func Handle[Req any, K any, P interface {
 	*Req
 	meta() *RequestMeta
@@ -311,7 +320,7 @@ func Handle[Req any, K any, P interface {
 		meta := P(&req).meta()
 		p := m.begin(c, rt, meta)
 		if c.f != nil {
-			take(c.f, P(&req), h.in, true)
+			c.takeRaw = func() { take(c.f, P(&req), h.in, inRaw) }
 		}
 
 		if !h.present(c) {
@@ -321,16 +330,16 @@ func Handle[Req any, K any, P interface {
 			return
 		}
 
-		// A request that did not parse still meets its guards, so the
+		// The first pass of parse reads the parameters. A request whose
+		// parameters did not parse still meets its guards, so the
 		// FailureResponder can choose between the two failures. The
 		// handler never sees it.
 		var fs []Failure
 		parse(&req, p)
 		switch {
 		case !p.failed:
-			c.emit(Event{Kind: EventParsed})
 			if c.f != nil {
-				take(c.f, P(&req), h.in, false)
+				take(c.f, P(&req), h.in, inParams)
 			}
 
 			if !h.stepsAt(c, w, &req, BeforeSecurity) {
@@ -351,6 +360,22 @@ func Handle[Req any, K any, P interface {
 			return
 		}
 
+		p.release()
+		parse(&req, p)
+		switch {
+		case !p.failed:
+			c.emit(Event{Kind: EventParsed})
+			if c.f != nil {
+				take(c.f, P(&req), h.in, inBody)
+			}
+		case !rt.pass:
+			// The parameters passed, or the request would be answered
+			// above: the body failed.
+			c.respond(w, failed(badRequest(meta.ProcessingResult)))
+
+			return
+		}
+
 		if results != nil {
 			meta.SecurityCheckResults = results
 		}
@@ -366,15 +391,19 @@ func Handle[Req any, K any, P interface {
 	return h
 }
 
-// begin reads the body of an operation that declares one and runs the
-// security checks. The decoder would read the whole body anyway, so keeping
-// the bytes for RawBody costs one copy at most.
+// begin starts the parser on the parameters; the body waits for the
+// guards. The body of an operation that declares one is read on first use:
+// by release, or by a guard or a step that asks for RawBody. A route
+// without typed guards checks security here, with the CheckFunc of each
+// scheme, before anything else of the request is read. The decoder would
+// read the whole body anyway, so keeping the bytes for RawBody costs one
+// copy at most.
 func (m *Mux) begin(c *call, rt *route, meta *RequestMeta) *Parser {
 	meta.raw, meta.op = c.r, c.op
-	p := &Parser{c: c, meta: meta, path: m.path, body: c.r.Body}
+	p := &Parser{c: c, meta: meta, path: m.path}
 	if rt.op.ContentType != "" {
-		meta.body, p.bodyErr = m.readBody(c, &rt.op)
-		p.body = bytes.NewReader(meta.body)
+		meta.body = &payload{read: func() ([]byte, error) { return m.readBody(c) }}
+		c.in = meta.body
 	}
 
 	if len(rt.op.Security) == 0 || len(rt.guarded) > 0 {
@@ -394,13 +423,13 @@ func (m *Mux) begin(c *call, rt *route, meta *RequestMeta) *Parser {
 	return p
 }
 
-// readBody reads the request body up to the limit. bodyErr is what the
-// parser reports for the body: the read failed, or a body came with a
-// content type that the operation does not declare. A browser sends a
-// form, text/plain or no content type to any site without asking it
-// first, so a JSON body under another content type is how a page forges a
-// request. A range such as */* that is read as JSON takes JSON types only.
-func (m *Mux) readBody(c *call, op *Operation) (body []byte, bodyErr error) {
+// readBody reads the request body up to the limit. A body whose
+// Content-Length is over the limit is not read at all.
+func (m *Mux) readBody(c *call) ([]byte, error) {
+	if m.bodyLimit > 0 && c.r.ContentLength > m.bodyLimit {
+		return nil, &http.MaxBytesError{Limit: m.bodyLimit}
+	}
+
 	r := io.Reader(c.r.Body)
 	if m.bodyLimit > 0 {
 		r = http.MaxBytesReader(c.w, c.r.Body, m.bodyLimit)
@@ -408,35 +437,59 @@ func (m *Mux) readBody(c *call, op *Operation) (body []byte, bodyErr error) {
 
 	data, err := io.ReadAll(r)
 	c.r.Body = io.NopCloser(bytes.NewReader(data))
-	want, got := op.ContentType, c.r.Header.Get("Content-Type")
-	readJSON := media.Of(want) == media.JSON && !op.BodyAsIs
+
+	return data, err
+}
+
+// contentType checks the Content-Type of a body that was sent. A browser
+// sends a form, text/plain or no content type to any site without asking
+// it first, so a JSON body under another content type is how a page forges
+// a request. A range such as */* that is read as JSON takes JSON types
+// only.
+func (m *Mux) contentType(c *call, sent bool) error {
+	want, got := c.op.ContentType, c.r.Header.Get("Content-Type")
+	switch {
+	case !sent || m.laxBody:
+		return nil
+	case !accepts(want, got):
+		return fmt.Errorf("content type %q is not %s", got, want)
+	case media.Of(want) == media.JSON && !c.op.BodyAsIs && media.Of(got) != media.JSON:
+		return fmt.Errorf("content type %q is not a JSON type", got)
+	}
+
+	return nil
+}
+
+// checkBody checks a body that was read before it is decoded: its content
+// type, then how deep it nests and how much data it nests, then the keys
+// of its JSON objects.
+func (m *Mux) checkBody(c *call, data []byte) error {
+	if err := m.contentType(c, len(data) > 0); err != nil {
+		return err
+	}
+
+	readJSON := media.Of(c.op.ContentType) == media.JSON && !c.op.BodyAsIs
 	var deepest int
 	var weight int64
 	switch {
 	case readJSON:
 		deepest, weight = nesting(data)
-	case media.Of(want) == media.XML && !op.BodyAsIs:
+	case media.Of(c.op.ContentType) == media.XML && !c.op.BodyAsIs:
 		deepest, weight = xmlNesting(data)
 	}
 
 	switch {
-	case err != nil:
-		bodyErr = err
-	case len(data) > 0 && !m.laxBody && !accepts(want, got):
-		bodyErr = fmt.Errorf("content type %q is not %s", got, want)
-	case len(data) > 0 && !m.laxBody && readJSON && media.Of(got) != media.JSON:
-		bodyErr = fmt.Errorf("content type %q is not a JSON type", got)
 	case m.bodyDepth > 0 && deepest > m.bodyDepth:
-		bodyErr = fmt.Errorf("the body is nested more than %d levels deep", m.bodyDepth)
+		return fmt.Errorf("the body is nested more than %d levels deep", m.bodyDepth)
 	case m.bodyLimit > 0 && weight > bodyWeight*m.bodyLimit:
-		bodyErr = fmt.Errorf("the body nests too much data: %d bytes counted once per object or element around them, more than %d", weight, bodyWeight*m.bodyLimit)
+		return fmt.Errorf("the body nests too much data: %d bytes counted once per object or element around them, more than %d", weight, bodyWeight*m.bodyLimit)
 	case !m.laxBody && readJSON:
 		if key, ok := repeatedKey(data); ok {
-			bodyErr = fmt.Errorf("an object in the body has the key %s twice", strconv.Quote(key))
+			return fmt.Errorf("an object in the body has the key %s twice", strconv.Quote(key))
 		}
 	}
 
-	return data, bodyErr
+	return nil
 }
 
 // nesting gives how deep objects and arrays nest in the JSON text data,

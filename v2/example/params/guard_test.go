@@ -55,13 +55,14 @@ func (sc shelfCase) serve(t *testing.T) (*http.Response, string, *observed) {
 // the scopes of the operation through the credential, and gives the handler
 // a Reader. A guard error gets its class from the classifier of the
 // service; a request without credentials is turned away before parsing.
-// body is the error body, or the op that the handler saw.
+// body is the error body, or the op that the handler saw. parsed: the
+// whole request parsed, which a request that a guard turns away never is.
 func TestGuardOfScheme(t *testing.T) {
 	for _, sc := range []shelfCase{
 		{"own shelf", http.MethodGet, "/shelves/ab", "t-alice", "", 200, "get alice", true},
-		{"unknown token", http.MethodGet, "/shelves/ab", "t-eve", "", 401, `{"error":"unknown token"}`, true},
-		{"other shelf", http.MethodGet, "/shelves/ab", "t-bob", "", 403, `{"error":"not your shelf"}`, true},
-		{"write scope", http.MethodPut, "/shelves/aa", "t-bob", "", 403, `{"error":"read-only token"}`, true},
+		{"unknown token", http.MethodGet, "/shelves/ab", "t-eve", "", 401, `{"error":"unknown token"}`, false},
+		{"other shelf", http.MethodGet, "/shelves/ab", "t-bob", "", 403, `{"error":"not your shelf"}`, false},
+		{"write scope", http.MethodPut, "/shelves/aa", "t-bob", "", 403, `{"error":"read-only token"}`, false},
 		{"write", http.MethodPut, "/shelves/aa", "t-alice", "", 200, "put alice", true},
 		{"session branch", http.MethodPut, "/shelves/aa", "t-bob", "s1", 200, "put session", true},
 		{"no credentials, bad shelf", http.MethodGet, "/shelves/a", "", "", 401, `{"error":"no credentials"}`, false},
