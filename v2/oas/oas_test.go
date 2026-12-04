@@ -398,7 +398,9 @@ func TestRespond(t *testing.T) {
 }
 
 // TestCustomIsChecked: the free response of x-go-generics may send only
-// what the operation declares; with Free it goes out as in v1.
+// what the operation declares; with Free it goes out as in v1. A content
+// type matches a declared one without its parameters, in any case and
+// within a range; a response without a body sends no Content-Type.
 func TestCustomIsChecked(t *testing.T) {
 	ok := oas.NewResponse[opPut]().Status(200).ApplicationJson().Body(thingBody{"a"}).Header("X-Limit", "1")
 	tests := []struct {
@@ -407,15 +409,22 @@ func TestCustomIsChecked(t *testing.T) {
 		reply putResponse
 		code  int
 		event string
+		ct    string
 	}{
-		{"declared", false, ok.Build(), 200, ""},
-		{"content type as a header", false, ok.ContentType("").Header("Content-Type", "application/json").Build(), 200, ""},
-		{"status", false, ok.Status(418).Build(), 500, "status 418: the status is not declared"},
-		{"header", false, ok.Header("X-Other", "b").Build(), 500, "header X-Other is not declared for status 200"},
-		{"content type", false, ok.TextHtml().Build(), 500, `content type "text/html" is not declared for status 200`},
-		{"cookie", false, ok.Cookie(http.Cookie{Name: "s", Value: "1"}).Build(), 500, "header Set-Cookie is not declared for status 200"},
-		{"declared cookie", false, ok.Status(201).Cookie(http.Cookie{Name: "s", Value: "1"}).Build(), 201, ""},
-		{"free", true, ok.Status(418).Build(), 418, "status 418: the status is not declared"},
+		{"declared", false, ok.Build(), 200, "", "application/json"},
+		{"content type as a header", false, ok.ContentType("").Header("Content-Type", "application/json").Build(), 200, "", "application/json"},
+		{"status", false, ok.Status(418).Build(), 500, "status 418: the status is not declared", ""},
+		{"header", false, ok.Header("X-Other", "b").Build(), 500, "header X-Other is not declared for status 200", ""},
+		{"content type", false, ok.TextHtml().Build(), 500, `content type "text/html" is not declared for status 200`, ""},
+		{"cookie", false, ok.Cookie(http.Cookie{Name: "s", Value: "1"}).Build(), 500, "header Set-Cookie is not declared for status 200", ""},
+		{"declared cookie", false, ok.Status(201).Cookie(http.Cookie{Name: "s", Value: "1"}).Build(), 201, "", "application/json"},
+		{"cookie as a header", false, ok.Header("Set-Cookie", "s=1").Build(), 500, "header Set-Cookie is not declared for status 200", ""},
+		{"declared cookie as a header", false, ok.Status(201).Header("Set-Cookie", "s=1").Build(), 201, "", "application/json"},
+		{"content type with a parameter", false, ok.Status(202).ContentType("application/json; charset=utf-8").Build(), 202, "", "application/json; charset=utf-8"},
+		{"content type in a range", false, ok.Status(202).ContentType("text/plain").Body("hi").Build(), 202, "", "text/plain"},
+		{"content type out of the range", false, ok.Status(202).ContentType("image/png").Build(), 500, `content type "image/png" is not declared for status 202`, ""},
+		{"no body", false, oas.NewResponse[opPut]().Status(204).Build(), 204, "", ""},
+		{"free", true, ok.Status(418).Build(), 418, "status 418: the status is not declared", "application/json"},
 	}
 
 	for _, tt := range tests {
@@ -428,7 +437,8 @@ func TestCustomIsChecked(t *testing.T) {
 			m.Scheme("Bearer", oas.HTTPAuth("Authorization", "Bearer "), checkScheme("good"))
 			m.Scheme("Key", oas.APIKeyHeader("X-Key"), checkScheme("k1"))
 			route := oas.Handle(m, putOp, (*putRequest).parse, func(context.Context, putRequest) putResponse { return tt.reply })
-			route.Answers(oas.Status(200, "application/json").Headers("X-Limit"), oas.Status(201, "application/json").Headers("X-Limit").Cookies())
+			route.Answers(oas.Status(200, "application/json").Headers("X-Limit"), oas.Status(201, "application/json").Headers("X-Limit").Cookies(),
+				oas.Status(202, "Application/JSON; charset=utf-8", "text/*").Headers("X-Limit"), oas.Status(204))
 			if tt.free {
 				route.Free()
 			}
@@ -441,6 +451,10 @@ func TestCustomIsChecked(t *testing.T) {
 			mux.ServeHTTP(w, goodRequest())
 			if w.Code != tt.code {
 				t.Fatalf("status %d %q", w.Code, w.Body.String())
+			}
+
+			if ct := w.Header().Get("Content-Type"); tt.code < 500 && ct != tt.ct {
+				t.Fatalf("Content-Type %q", ct)
 			}
 
 			e, found := lastEvent(events, oas.EventUndeclared)

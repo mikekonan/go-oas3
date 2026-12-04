@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"mime"
 	"net/http"
 	"slices"
+	"strings"
 )
 
 // Point is where the Before of a step runs. The spec sets it in
@@ -227,9 +227,13 @@ func (c *call) answered(name string, a answer) reply {
 }
 
 // admit checks a response against what the route declares for its status:
-// the status, every header, and the content type of a body. A response
-// without a Content-Type gets the only one the status declares. allow
-// becomes the declared headers, so a finisher may set them.
+// the status, every header, and the content type of a body. The content
+// type matches a declared one as a request body does: without its
+// parameters, in any case, and within a range such as text/*. A response
+// with a body and without a Content-Type gets the only one the status
+// declares, unless that is a range. A response without a body sends no
+// Content-Type. allow becomes the declared headers, so a finisher may set
+// them.
 func (rt *route) admit(x *reply, body bool) error {
 	st, ok := rt.declared(x.status)
 	if !ok {
@@ -237,6 +241,10 @@ func (rt *route) admit(x *reply, body bool) error {
 	}
 
 	for key := range x.headers {
+		if key == "Set-Cookie" && st.cookies {
+			continue
+		}
+
 		if !slices.ContainsFunc(st.headers, func(h string) bool { return http.CanonicalHeaderKey(h) == key }) {
 			return fmt.Errorf("header %s is not declared for status %d", key, x.status)
 		}
@@ -246,11 +254,12 @@ func (rt *route) admit(x *reply, body bool) error {
 		return fmt.Errorf("header Set-Cookie is not declared for status %d", x.status)
 	}
 
-	mt, _, _ := mime.ParseMediaType(x.ct)
 	switch {
-	case x.ct == "" && len(st.cts) == 1:
+	case !body:
+		x.ct = ""
+	case x.ct == "" && len(st.cts) == 1 && !strings.HasSuffix(declared(st.cts[0]), "/*"):
 		x.ct = st.cts[0]
-	case !body, slices.Contains(st.cts, mt):
+	case slices.ContainsFunc(st.cts, func(ct string) bool { return accepts(ct, x.ct) }):
 	default:
 		return fmt.Errorf("content type %q is not declared for status %d", x.ct, x.status)
 	}
