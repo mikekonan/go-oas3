@@ -719,6 +719,12 @@ unless the item says otherwise.
   variable comes wrapped in `oas.NotNull`, so `Body(nil)` sends `[]` or
   `{}`. The free response of `x-go-generics` sends what it gets.
 
+- A `1xx`, `204` or `304` response has no body in HTTP: net/http drops it.
+  The content such a status declares is left out, so its reply variable is
+  a plain response with no `Body` step and no `Content-Type`. v1 gave it a
+  body that never went out and a `Content-Type` on `204`. The served spec
+  keeps the content. With `-compat` the reply is as in v1.
+
 - A response header is a string, a number, a boolean or a list of them;
   another schema, such as an object, stops generation. v1 sent an empty
   value. A header with `x-go-pointer` is not sent while it is nil, and an

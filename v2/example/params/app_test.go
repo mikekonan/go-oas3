@@ -74,6 +74,21 @@ func TestEmptyBody(t *testing.T) {
 	}
 }
 
+// TestNoBody: a 304 that declares content goes out without a body and
+// without a Content-Type.
+func TestNoBody(t *testing.T) {
+	req, _ := http.NewRequest(http.MethodGet, newServer(t).URL+"/racks?kind=same", nil)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusNotModified || resp.Header.Get("Content-Type") != "" {
+		t.Errorf("got %d %q, want 304 without Content-Type", resp.StatusCode, resp.Header.Get("Content-Type"))
+	}
+}
+
 // TestParams covers parameter parsing: lists in query and header, the
 // check of every list item, boolean, number, date-time, x-go-pointer, an
 // optional enum $ref, a minimum that excludes zero and defaults.

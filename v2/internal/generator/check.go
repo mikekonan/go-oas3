@@ -52,6 +52,10 @@ func (generator *Generator) Check(swagger *openapi3.T) error {
 		return errors.Join(errs...)
 	}
 
+	if generator.typed() {
+		generator.noBody(ops)
+	}
+
 	errs = generator.flattenAllOf(swagger, ops)
 	errs = append(errs, generator.pathRules(ops)...)
 	errs = append(errs, generator.contentRules(ops)...)
@@ -510,6 +514,31 @@ func jsonKey(name string) bool {
 
 // statusRules: a response is "default" or one status from 100 to 599, as
 // the generated code names a variable after it.
+// noBody leaves out the content of a status that HTTP sends without a
+// body: 1xx, 204 and 304. net/http drops such a body, so the service gets
+// no Body step that writes nothing, and the response no Content-Type. The
+// served spec keeps the content.
+func (generator *Generator) noBody(ops []operation) {
+	for _, o := range ops {
+		if o.op.Responses == nil {
+			continue
+		}
+
+		for code, ref := range o.op.Responses.Map() {
+			n, err := strconv.Atoi(code)
+			if err != nil || ref == nil || ref.Value == nil || len(ref.Value.Content) == 0 || n >= 200 && n != 204 && n != 304 {
+				continue
+			}
+
+			// The response may be a $ref that other statuses share.
+			keep(generator, &ref.Value)
+			resp := *ref.Value
+			resp.Content = nil
+			ref.Value = &resp
+		}
+	}
+}
+
 func statusRules(o operation) []error {
 	if o.op.Responses == nil {
 		return nil

@@ -226,6 +226,9 @@ func (booksService) GetRacks(_ context.Context, req GetRacksRequest) GetRacksRes
 		return GetRacks201.Body(nil)
 	case GetRacksQueryKindEnumMaybe:
 		return GetRacks203.Body(nil)
+	case GetRacksQueryKindEnumSame:
+		// 304 has no body in HTTP, so its reply has no Body step.
+		return GetRacks304
 	default:
 		return GetRacks200.Body(nil)
 	}

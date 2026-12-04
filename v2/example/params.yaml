@@ -266,7 +266,7 @@ paths:
   /racks:
     get:
       tags: [books]
-      description: a nil list or map body goes out empty, a nullable one as null
+      description: a nil list or map body goes out empty, a nullable one as null; 304 has no body
       security: []
       parameters:
         - in: query
@@ -274,7 +274,7 @@ paths:
           required: true
           schema:
             type: string
-            enum: [list, map, maybe]
+            enum: [list, map, maybe, same]
       responses:
         "200":
           description: a list
@@ -301,6 +301,12 @@ paths:
                 nullable: true
                 items:
                   type: string
+        "304":
+          description: the content of a status without a body is left out
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Rack"
   /shelves/{shelf}:
     # A parameter of the path: both operations get it.
     parameters:

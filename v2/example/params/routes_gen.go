@@ -646,6 +646,7 @@ var (
 	GetRacks200 = oas.NotNull(oas.Reply[oas.Content[opGetRacks, GetRacks200ApplicationJson]](200, "application/json"), "[]")
 	GetRacks201 = oas.NotNull(oas.Reply[oas.Content[opGetRacks, GetRacks201ApplicationJson]](201, "application/json"), "{}")
 	GetRacks203 = oas.Reply[oas.Content[opGetRacks, GetRacks203ApplicationJson]](203, "application/json")
+	GetRacks304 = oas.Reply[oas.Response[opGetRacks]](304, "")
 )
 
 type GetRacksRequestQuery struct {

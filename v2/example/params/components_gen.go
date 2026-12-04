@@ -1167,10 +1167,11 @@ var (
 	GetRacksQueryKindEnumList  GetRacksQueryKindEnum = "list"
 	GetRacksQueryKindEnumMap   GetRacksQueryKindEnum = "map"
 	GetRacksQueryKindEnumMaybe GetRacksQueryKindEnum = "maybe"
+	GetRacksQueryKindEnumSame  GetRacksQueryKindEnum = "same"
 )
 
 func (enum GetRacksQueryKindEnum) Check() error {
-	return oas.OneOf(enum, errInvalidGetRacksQueryKindEnumEnumValue, GetRacksQueryKindEnumList, GetRacksQueryKindEnumMap, GetRacksQueryKindEnumMaybe)
+	return oas.OneOf(enum, errInvalidGetRacksQueryKindEnumEnumValue, GetRacksQueryKindEnumList, GetRacksQueryKindEnumMap, GetRacksQueryKindEnumMaybe, GetRacksQueryKindEnumSame)
 }
 
 func (enum *GetRacksQueryKindEnum) UnmarshalJSON(data []byte) error {
