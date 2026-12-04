@@ -148,7 +148,7 @@ func TestFields(t *testing.T) {
 
 // TestDone: the final event has the status on the wire, for a failure
 // of the service and for a request that did not parse. The operation
-// declares no 400, so a bad body gets an undeclared 500 of class invalid.
+// declares no 400, so a bad body gets 400 of class invalid without a body.
 // The raw fields go out even then, to the log and to the span; the parsed
 // ones do not.
 func TestDone(t *testing.T) {
@@ -161,7 +161,7 @@ func TestDone(t *testing.T) {
 		absent []string
 	}{
 		{"service failure", "/members/gone", memberBody, http.StatusNotFound, oas.NotFound, []string{"responseOp"}},
-		{"bad body", "/members/m1", `{"email":`, http.StatusInternalServerError, oas.Invalid, []string{"email", "emailLen", "responseOp"}},
+		{"bad body", "/members/m1", `{"email":`, http.StatusBadRequest, oas.Invalid, []string{"email", "emailLen", "responseOp"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m := postMember(t, tc.path, tc.body)

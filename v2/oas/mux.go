@@ -831,10 +831,12 @@ func (c *call) write(w http.ResponseWriter, body []byte) {
 	c.emit(Event{Kind: EventCompleted})
 }
 
-// failure answers the failures of a request with one declared status. The
-// FailureResponder picks the failure and fills what its body shows; the
-// observer gets the cause of the one picked. When the operation declares
-// no status for it, the response is undeclared: 500.
+// failure answers the failures of a request. The FailureResponder picks the
+// failure, its status and what its body shows; the observer gets the cause
+// of the one picked. A status that the operation does not declare, also
+// through "default", goes out without a body, and the observer gets
+// EventUndeclared. Only a status outside 400-599 is not a failure: that is
+// a bug of the FailureResponder, and the client gets 500.
 func (c *call) failure(fs []Failure) reply {
 	for i := range fs {
 		fs[i] = c.settle(fs[i])
@@ -848,13 +850,19 @@ func (c *call) failure(fs []Failure) reply {
 	c.failed(f.Class, f.Err)
 
 	st, ok := declaredFail(c.rt.fails, f.Status)
-	if !ok {
+	if !ok && (f.Status < 400 || f.Status > 599) {
 		c.emit(Event{Kind: EventFailed, Status: http.StatusInternalServerError, Class: f.Class, Err: f.Err})
 
 		return reply{status: f.Status, set: true, undeclared: true}
 	}
 
 	c.emit(Event{Kind: EventFailed, Status: f.Status, Class: f.Class, Err: f.Err})
+	if !ok {
+		c.emit(Event{Kind: EventUndeclared, Status: f.Status, Err: fmt.Errorf("status %d is not declared", f.Status)})
+
+		return reply{status: f.Status, set: true}
+	}
+
 	x := reply{status: f.Status, ct: st.ct, set: true, allow: st.headers}
 	if st.body != nil {
 		x.body = st.body(c.ctx, *c.op.clone(), f)

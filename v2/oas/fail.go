@@ -75,10 +75,13 @@ type ClassifierFunc func(err error) Class
 //
 // fs are the failures of the request in the order they happened, such as a
 // field that did not parse and then a credential that did not pass. Each
-// one has the declared status of its class. Respond returns the failure the
+// one has the declared status of its class, or the first status of the
+// class when the operation declares none. Respond returns the failure the
 // client gets and fills what its body shows. A returned Status of 0 is the
-// declared status of the Class; a Status the operation does not declare
-// gives 500 and EventUndeclared.
+// status of the Class. Respond may choose any status from 400 to 599, such
+// as 404 for a caller who must not learn that a resource exists. A status
+// the operation does not declare goes out without a body, and the observer
+// gets EventUndeclared. A status outside 400-599 gives 500.
 type FailureResponder interface {
 	Respond(ctx context.Context, op Operation, fs []Failure) Failure
 }

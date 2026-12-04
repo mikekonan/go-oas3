@@ -43,7 +43,8 @@ const (
 	EventCompleted
 	// EventUndeclared: the service chose a status, a header or a content
 	// type the spec does not declare for the operation. The client gets 500.
-	// With Free (-compat) the response goes out as it is: the event has no
+	// A failure status from 400 to 599 goes out without a body, and with
+	// Free (-compat) the response goes out as it is: the event has no
 	// Writer then, and the v1 Hooks do not get it, as v1 did not.
 	EventUndeclared
 	// EventFailed: the request failed: it did not parse, did not pass

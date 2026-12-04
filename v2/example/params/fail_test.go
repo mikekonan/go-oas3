@@ -48,7 +48,8 @@ func (fc failCase) run(t *testing.T) *observed {
 
 // TestFailByClass: the service returns its error, the classifier gives
 // the class and the operation the status. A class without a declared
-// status gives 500 and an undeclared event.
+// status gives the status of the class without a body, and an undeclared
+// event.
 func TestFailByClass(t *testing.T) {
 	t.Run("declared status", func(t *testing.T) {
 		obs := failCase{path: "/books/404", status: 404, body: `{"error":"Not Found"}`}.run(t)
@@ -58,7 +59,7 @@ func TestFailByClass(t *testing.T) {
 	})
 
 	t.Run("no status for the class", func(t *testing.T) {
-		obs := failCase{path: "/books/500", status: 500, body: "internal server error"}.run(t)
+		obs := failCase{path: "/books/500", status: 500, body: ""}.run(t)
 		if e, ok := obs.kind(oas.EventUndeclared); !ok || e.Status != 500 {
 			t.Fatalf("event %+v", e)
 		}

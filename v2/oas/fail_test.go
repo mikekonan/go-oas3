@@ -158,7 +158,8 @@ func lastEvent(events []oas.Event, kind oas.EventKind) (oas.Event, bool) {
 }
 
 // TestClassToStatus: the classifier gives the class, the class the first
-// declared status, then "default", then an undeclared 500.
+// declared status, then "default", then the status of the class without a
+// body.
 func TestClassToStatus(t *testing.T) {
 	internal := oas.Operation{Name: "PutThing", Method: http.MethodPut, Pattern: "/things/{name}", Audience: oas.ComponentInternal}
 	tests := []struct {
@@ -199,13 +200,13 @@ func TestClassToStatus(t *testing.T) {
 	t.Run("no status for the class", func(t *testing.T) {
 		fc := failCase{opts: []oas.Option{byErr}, fails: failsOf(400), op: internal, reply: failWith(errTaken)}
 		w, _, events := fc.serve(t, goodRequest())
-		if w.Code != 500 || w.Body.String() != "internal server error\n" {
-			t.Fatalf("response %d %q", w.Code, w.Body.String())
+		if w.Code != 409 || w.Body.Len() != 0 || w.Header().Get("Content-Type") != "" {
+			t.Fatalf("response %d %q %q", w.Code, w.Body.String(), w.Header().Get("Content-Type"))
 		}
 
 		failed, _ := lastEvent(events, oas.EventFailed)
 		undeclared, ok := lastEvent(events, oas.EventUndeclared)
-		if failed.Status != 500 || !ok || undeclared.Status != 409 {
+		if failed.Status != 409 || !ok || undeclared.Status != 409 || undeclared.Writer != nil {
 			t.Fatalf("events %+v %+v", failed, undeclared)
 		}
 	})
@@ -328,12 +329,30 @@ func TestResponder(t *testing.T) {
 		})
 	}
 
-	t.Run("undeclared status", func(t *testing.T) {
-		fc := failCase{responder: with(func(f *oas.Failure) { f.Status = 418 }), fails: failsOf(400), reply: echo}
-		w, _, events := fc.serve(t, badStatus())
-		undeclared, ok := lastEvent(events, oas.EventUndeclared)
-		if w.Code != 500 || !ok || undeclared.Status != 418 {
-			t.Fatalf("response %d, event %+v", w.Code, undeclared)
-		}
-	})
+	// The responder chooses the status, also one the spec does not
+	// declare, such as 404 to hide a resource. Only a status that is not a
+	// failure is a bug: 500.
+	for _, tt := range []struct {
+		name   string
+		status int
+		want   int
+	}{
+		{"undeclared status", 404, 404},
+		{"undeclared 500", 500, 500},
+		{"not a failure status", 200, 500},
+		{"redirect", 302, 500},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			fc := failCase{responder: with(func(f *oas.Failure) { f.Status = tt.status }), fails: failsOf(400), reply: echo}
+			w, _, events := fc.serve(t, badStatus())
+			undeclared, ok := lastEvent(events, oas.EventUndeclared)
+			if w.Code != tt.want || !ok || undeclared.Status != tt.status {
+				t.Fatalf("response %d, event %+v", w.Code, undeclared)
+			}
+
+			if tt.want == tt.status && (w.Body.Len() != 0 || undeclared.Writer != nil) {
+				t.Fatalf("body %q, writer %v", w.Body.String(), undeclared.Writer)
+			}
+		})
+	}
 }

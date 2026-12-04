@@ -113,8 +113,9 @@ bad requests reach the service, and `x-audience` is optional.
 - A request that fails parsing or security does not reach the service.
   `Mount` answers it with the first declared status of its class: 400 or
   422 for a parse failure, 401 for a security failure, then `default`. When
-  the operation declares none of them, the client gets 500 and the observer
-  an `EventUndeclared` event. `oas.PassBadRequests("GetItems")` passes the
+  the operation declares none of them, the client gets the first status of
+  the class, 400 or 401, without a body, and the observer an
+  `EventUndeclared` event. `oas.PassBadRequests("GetItems")` passes the
   bad requests of one operation to the service, as v1 did; without names it
   passes all of them. `Mount` fails when it would pass the bad requests of
   an operation with steps, as the steps do not run on them, see below.
@@ -132,8 +133,11 @@ bad requests reach the service, and `x-audience` is optional.
 
   - `Respond` gets every failure of the request in order and returns the
     one the client gets. It fills `Message` and may clear `Field`; the mux
-    fills neither. It may also change the status: a status the operation
-    does not declare gives 500 and `EventUndeclared`.
+    fills neither. It may also change the status to any one from 400 to
+    599, such as 404 for a caller who must not learn that the resource
+    exists. A status the operation does not declare goes out without a
+    body, and the observer gets `EventUndeclared`. A status outside 400-599
+    is not a failure and gives 500.
   - There is one more method per error body type of the spec, not per
     operation. A body type without a method does not compile.
   - `x-audience` is plain data in `op.Audience`. The mux has no rule about
