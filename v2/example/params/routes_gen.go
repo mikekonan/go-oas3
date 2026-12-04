@@ -229,6 +229,10 @@ func mountMembers(m *oas.Mux, s MembersService, e Failures, t Transforms) {
 				return b, b != nil
 			},
 				oas.Length[[]byte]("bodyLen", oas.LogFinal|oas.TraceAttr)),
+			oas.OnBody(func(r *PostMembersMemberRequest) (string, bool) {
+				return r.Body.Address.City, r.Body.Address.City != ""
+			},
+				oas.Whole[string]("addressCity", oas.LogEvery)),
 			oas.OnBody(func(r *PostMembersMemberRequest) (uuid.UUID, bool) {
 				return r.Body.Card, oas.NotZero(r.Body.Card)
 			},
@@ -239,6 +243,11 @@ func mountMembers(m *oas.Mux, s MembersService, e Failures, t Transforms) {
 				oas.Text[string]("email", oas.LogEvery, 0, 2),
 				oas.Length[string]("emailLen", oas.LogEvery),
 				oas.Hash[string]("emailHash", oas.TraceAttr)),
+			oas.OnBody(func(r *PostMembersMemberRequest) (Isbn, bool) {
+				return r.Body.Isbn, oas.NotZero(r.Body.Isbn)
+			},
+				oas.Text[Isbn]("isbn", oas.LogEvery, 0, 2),
+				oas.Length[Isbn]("isbnLen", oas.LogEvery)),
 			oas.OnBody(func(r *PostMembersMemberRequest) (string, bool) {
 				return r.Body.Name, true
 			},
@@ -251,7 +260,11 @@ func mountMembers(m *oas.Mux, s MembersService, e Failures, t Transforms) {
 			oas.OnBody(func(r *PostMembersMemberRequest) (string, bool) {
 				return r.Body.Password, r.Body.Password != ""
 			},
-				oas.Length[string]("passwordLen", oas.LogEvery))).
+				oas.Length[string]("passwordLen", oas.LogEvery)),
+			oas.OnBody(func(r *PostMembersMemberRequest) (string, bool) {
+				return r.Body.Reader.Name, r.Body.Reader.Name != ""
+			},
+				oas.Whole[string]("readerName", oas.LogEvery))).
 		Body(
 			oas.On(func(b Seen) (string, bool) {
 				return b.Op, b.Op != ""

@@ -127,7 +127,7 @@ func TestFields(t *testing.T) {
 
 	request := map[string]any{"member": "m1", "xRequestID": "r-7", "name": "An", "email": "an***om", "emailLen": 15.0, "passwordLen": 7.0, "notesKeys": "a,b"}
 	// card is optional and not sent: its zero uuid is not a value.
-	hidden := []string{"note", "password", "emailHash", "notes", "card"}
+	hidden := []string{"note", "password", "emailHash", "notes", "card", "isbn", "isbnLen", "readerName", "addressCity"}
 	has(t, "handler line", m.lines[0], request, append(hidden, "bodyLen", "headersCount", "responseOp", "status")...)
 
 	final := map[string]any{"msg": "request done", "op": "PostMembersMember", "status": 200.0, "bodyLen": float64(len(memberBody)),
@@ -149,6 +149,11 @@ func TestFields(t *testing.T) {
 	card := "6f1c2b8e-1d2a-4c3b-9e8f-0a1b2c3d4e5f"
 	m = postMember(t, "/members/m1", strings.Replace(memberBody, "{", `{"card":"`+card+`",`, 1))
 	has(t, "handler line with a card", m.lines[0], map[string]any{"card": card})
+
+	// A string of an x-go-type takes mask and length; the fields of an
+	// object of an x-go-type and of an inline object are fields too.
+	m = postMember(t, "/members/m1", strings.Replace(memberBody, "{", `{"isbn":"9780000000001","reader":{"name":"Bo"},"address":{"city":"Oslo"},`, 1))
+	has(t, "handler line with nested fields", m.lines[0], map[string]any{"isbn": "97***01", "isbnLen": 13.0, "readerName": "Bo", "addressCity": "Oslo"})
 }
 
 // TestDone: the final event has the status on the wire, for a failure

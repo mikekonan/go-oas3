@@ -32,7 +32,7 @@ var flagNames = []string{"value", "length", "count", "hash", "present", "transfo
 // fits are the kinds of field each flag can take a value from.
 var fits = map[string][]string{
 	"value":     {"string", "integer", "number", "boolean", "custom"},
-	"length":    {"string", "bytes", "body"},
+	"length":    {"string", "bytes", "body", "custom"},
 	"count":     {"array", "map", "headers"},
 	"hash":      {"string", "integer", "number", "boolean", "custom"},
 	"present":   {"string", "integer", "number", "boolean", "custom", "bytes", "array", "map", "object", "any"},
@@ -214,7 +214,7 @@ func (n node) check() []error {
 			switch {
 			case !slices.Contains(fits[name], n.kind):
 				errs = append(errs, fmt.Errorf("%s flag %s does not fit %s: it is %s", extensions[i], name, n.path, n.kind))
-			case name == "value" && (f.Max > 0 || f.Mask > 0) && n.kind != "string":
+			case name == "value" && (f.Max > 0 || f.Mask > 0) && n.kind != "string" && n.kind != "custom":
 				errs = append(errs, fmt.Errorf("%s flag value of %s: max and mask are for strings, it is %s", extensions[i], n.path, n.kind))
 			case name == "value" && n.secret != "":
 				errs = append(errs, fmt.Errorf("%s flag value of %s would send %s whole: use length, present or a transform", extensions[i], n.path, n.secret))
@@ -494,6 +494,10 @@ func (generator *Generator) walk(out []node, ref *openapi3.SchemaRef, structName
 		structName = generator.normalizer.extractNameFromRef(ref.Ref)
 	}
 
+	if name := generator.typee.nested[s]; name != "" {
+		structName = name
+	}
+
 	for _, prop := range sortedMapKeys(s.Properties) {
 		pref := s.Properties[prop]
 		field := generator.normalizer.normalize(prop)
@@ -520,7 +524,8 @@ func (generator *Generator) walk(out []node, ref *openapi3.SchemaRef, structName
 		n.body, n.final = body, body != nil
 		n.marks = fieldSinks(pref.Value.Extensions, nil)
 		out = append(out, n)
-		if n.kind == "object" {
+		// The fields of an x-go-type are read by the names its schema gives.
+		if n.kind == "object" || n.kind == "custom" {
 			out = generator.walk(out, pref, "", n.path, n.name, root, body, recv, next, seen)
 		}
 	}
@@ -588,8 +593,8 @@ func (generator *Generator) kindOf(ref *openapi3.SchemaRef) string {
 		return "object"
 	case isSchemaType(s.Type, "object") && (openMap || generator.typee.anyObject(s)):
 		return "map"
-	case isSchemaType(s.Type, "object") && len(s.Properties) > 0 && ref.Ref == "":
-		// An inline object has no Go type of its own: no flag fits it.
+	case isSchemaType(s.Type, "object") && len(s.Properties) > 0 && ref.Ref == "" && generator.typee.nested[s] == "":
+		// An inline object without a type of its own: no flag fits it.
 		return "inline object"
 	case isSchemaType(s.Type, "object") && len(s.Properties) > 0:
 		return "object"

@@ -440,10 +440,13 @@ x-log:                        # the whole spec
   such as a uuid of zeros. A request that left the field out sent nothing.
   An optional `x-go-type` field must be of a comparable Go type to be
   logged; any other type does not compile, so log it in the handler.
-- Inside an object of an `x-go-type`, a field is read by the name and type
-  its schema gives. When the Go type names it otherwise, or has a method in
-  its place, the generated code does not compile: log that value in the
-  handler.
+- Inside an object of an `x-go-type`, at any depth, a field is read by the
+  name and type its schema gives. When the Go type names it otherwise, or
+  has a method in its place, the generated code does not compile: log that
+  value in the handler. A field of an inline object is a field as well.
+- On a field of an `x-go-type`, `length` and `{max, mask}` compile when the
+  Go type is a string or a byte slice, such as `type Email string` or
+  `json.RawMessage`.
 - Flags: `value` (`{max, mask}` cut and mask a string), `length`, `count`
   (items of a list, keys of a map), `hash` (the first 8 bytes of SHA-256),
   `present`, and `transform: <name>`. Each flag takes `{key: ...}`. The

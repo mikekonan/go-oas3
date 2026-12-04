@@ -622,11 +622,14 @@ func (body MarkedTag) Validate() error {
 }
 
 type Member struct {
+	Address  MemberAddress     `json:"address" xml:"address"`
 	Card     uuid.UUID         `json:"card" xml:"card"`
 	Email    string            `json:"email" xml:"email"`
+	Isbn     Isbn              `json:"isbn" xml:"isbn"`
 	Name     string            `json:"name" xml:"name"`
 	Notes    map[string]string `json:"notes,omitzero" xml:"notes,omitempty"`
 	Password string            `json:"password" xml:"password"`
+	Reader   Reader            `json:"reader" xml:"reader"`
 }
 
 func (body *Member) UnmarshalJSON(data []byte) error {
@@ -643,7 +646,7 @@ func (body *Member) UnmarshalJSON(data []byte) error {
 	}
 
 	if err := cmp.Or(
-		oas.Keys(data, 0, -1, false, "card", "email", "name", "notes", "password"),
+		oas.Keys(data, 0, -1, false, "address", "card", "email", "isbn", "name", "notes", "password", "reader"),
 		oas.Take(value.Email, &value.plain.Email, errEmailIsRequired),
 		oas.Take(value.Name, &value.plain.Name, errNameIsRequired),
 	); err != nil {
@@ -659,9 +662,12 @@ func (body *Member) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 	type plain Member
 	type member struct {
 		plain
+		Address  []MemberAddress     `xml:"address"`
 		Card     []uuid.UUID         `xml:"card"`
+		Isbn     []Isbn              `xml:"isbn"`
 		Notes    []map[string]string `xml:"notes"`
 		Password []string            `xml:"password"`
+		Reader   []Reader            `xml:"reader"`
 		Email    []string            `xml:"email"`
 		Name     []string            `xml:"name"`
 	}
@@ -672,9 +678,12 @@ func (body *Member) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 	}
 
 	if err := cmp.Or(
+		oas.Once(value.Address, &value.plain.Address, "address", nil),
 		oas.Once(value.Card, &value.plain.Card, "card", nil),
+		oas.Once(value.Isbn, &value.plain.Isbn, "isbn", nil),
 		oas.Once(value.Notes, &value.plain.Notes, "notes", nil),
 		oas.Once(value.Password, &value.plain.Password, "password", nil),
+		oas.Once(value.Reader, &value.plain.Reader, "reader", nil),
 		oas.Once(value.Email, &value.plain.Email, "email", errEmailIsRequired),
 		oas.Once(value.Name, &value.plain.Name, "name", errNameIsRequired),
 	); err != nil {
@@ -688,6 +697,9 @@ func (body *Member) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 
 func (body Member) Validate() error {
 	return validation.ValidateStruct(&body,
+		validation.Field(&body.Address, validation.Skip.When(reflect.ValueOf(body.Address).IsZero())),
+		validation.Field(&body.Isbn, validation.Skip.When(reflect.ValueOf(body.Isbn).IsZero())),
+		validation.Field(&body.Reader, validation.Skip.When(reflect.ValueOf(body.Reader).IsZero())),
 		validation.Field(&body.Email, validation.Required, validation.NewStringRule(oas.IsEmail, "must be a valid email address")))
 }
 
@@ -1748,6 +1760,55 @@ func (body *BookSize) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error
 func (body BookSize) Validate() error {
 	return validation.ValidateStruct(&body,
 		validation.Field(&body.Width, validation.Required, validation.Min(1)))
+}
+
+type MemberAddress struct {
+	City string `json:"city" xml:"city"`
+}
+
+func (body *MemberAddress) UnmarshalJSON(data []byte) error {
+	type plain MemberAddress
+	type memberAddress struct {
+		plain
+	}
+
+	var value memberAddress
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if err := oas.Keys(data, 0, -1, false, "city"); err != nil {
+		return err
+	}
+
+	*body = MemberAddress(value.plain)
+
+	return nil
+}
+
+func (body *MemberAddress) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	type plain MemberAddress
+	type memberAddress struct {
+		plain
+		City []string `xml:"city"`
+	}
+
+	var value memberAddress
+	if err := d.DecodeElement(&value, &start); err != nil {
+		return err
+	}
+
+	if err := oas.Once(value.City, &value.plain.City, "city", nil); err != nil {
+		return err
+	}
+
+	*body = MemberAddress(value.plain)
+
+	return nil
+}
+
+func (body MemberAddress) Validate() error {
+	return nil
 }
 
 type PostFormatsRequestBodyCurrenciesItem = currency.Code

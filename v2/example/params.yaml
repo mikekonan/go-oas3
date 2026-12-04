@@ -650,6 +650,19 @@ components:
           type: string
           format: uuid
           x-log: {value: true}
+        isbn:
+          type: string
+          x-go-type: Isbn
+          x-log: {value: {mask: 2}, length: true}
+        reader:
+          type: object
+          x-go-type: Reader
+          properties:
+            name: {type: string, x-log: {value: true}}
+        address:
+          type: object
+          properties:
+            city: {type: string, x-log: {value: true}}
     Seen:
       type: object
       properties:
