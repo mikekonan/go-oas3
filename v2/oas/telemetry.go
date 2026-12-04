@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"reflect"
 	"slices"
 	"time"
 )
@@ -194,8 +193,10 @@ func LogFields(ctx context.Context) []slog.Attr {
 // NotZero is false for the zero value of a type: an optional field of a
 // type the generator does not know, such as a uuid, that the request left
 // out.
-func NotZero[T any](v T) bool {
-	return !reflect.ValueOf(&v).Elem().IsZero()
+func NotZero[T comparable](v T) bool {
+	var zero T
+
+	return v != zero
 }
 
 // LogHandler adds the values marked LogEvery to every record logged with

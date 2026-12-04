@@ -8,12 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"math/big"
 	"net/http"
 	"net/mail"
 	"net/url"
-	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -1055,19 +1055,34 @@ func (p *Parser) fail(e Event, t ResultType, err error) {
 	p.c.emit(e)
 }
 
-// errField is the path of the first field in an error that maps field
-// names to errors, as the Validate methods of the generated code return:
+// fieldErrors is the shape of validation.Errors of ozzo-validation, the
+// error of the Validate methods of the generated code: field names to
+// errors, as a JSON object.
+type fieldErrors interface {
+	error
+	Filter() error
+	MarshalJSON() ([]byte, error)
+}
+
+// errField is the path of the first field in fieldErrors, by sorted keys:
 // "size.width". It is "" for any other error.
 func errField(err error) string {
+	fe, ok := errors.AsType[fieldErrors](err)
+	if !ok {
+		return ""
+	}
+
+	raw, mErr := fe.MarshalJSON()
 	var path []string
-	for v := reflect.ValueOf(err); v.Kind() == reflect.Map && v.Type().Key().Kind() == reflect.String && v.Len() > 0; {
-		keys := v.MapKeys()
-		k := slices.MinFunc(keys, func(a, b reflect.Value) int { return strings.Compare(a.String(), b.String()) })
-		path = append(path, k.String())
-		v = v.MapIndex(k)
-		if v.Kind() == reflect.Interface {
-			v = v.Elem()
+	for mErr == nil {
+		var m map[string]json.RawMessage
+		if json.Unmarshal(raw, &m) != nil || len(m) == 0 {
+			break
 		}
+
+		k := slices.Min(slices.Collect(maps.Keys(m)))
+		path = append(path, k)
+		raw = m[k]
 	}
 
 	return strings.Join(path, ".")

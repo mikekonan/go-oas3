@@ -438,6 +438,8 @@ x-log:                        # the whole spec
 - A field that is not required and has its zero value goes out as absent:
   an empty string, 0, an empty list, or the zero value of an `x-go-type`,
   such as a uuid of zeros. A request that left the field out sent nothing.
+  An optional `x-go-type` field must be of a comparable Go type to be
+  logged; any other type does not compile, so log it in the handler.
 - Inside an object of an `x-go-type`, a field is read by the name and type
   its schema gives. When the Go type names it otherwise, or has a method in
   its place, the generated code does not compile: log that value in the
