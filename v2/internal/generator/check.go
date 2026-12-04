@@ -64,9 +64,11 @@ func (generator *Generator) Check(swagger *openapi3.T) error {
 	// The other checks read the extensions as their types, and the schema
 	// of each parameter.
 	errs := append(extRules(swagger, ops), generator.paramRules(ops)...)
+	var parts map[*openapi3.Schema]bool
 	if generator.typed() {
 		errs = append(errs, siblingRules(swagger, ops)...)
 		errs = append(errs, generator.typeRules(swagger, ops)...)
+		parts = allOfParts(eachSchema(swagger, ops))
 	}
 
 	if len(errs) > 0 {
@@ -78,6 +80,10 @@ func (generator *Generator) Check(swagger *openapi3.T) error {
 	}
 
 	errs = generator.flattenAllOf(swagger, ops)
+	if generator.typed() {
+		errs = append(errs, generator.requiredRules(swagger, ops, parts)...)
+	}
+
 	errs = append(errs, generator.pathRules(ops)...)
 	errs = append(errs, generator.contentRules(ops)...)
 	errs = append(errs, generator.xmlRules(ops)...)

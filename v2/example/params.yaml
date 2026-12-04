@@ -533,6 +533,22 @@ components:
         slots:
           items: {type: integer, minimum: 1}
           maxItems: 2
+        rooms:
+          type: object
+          required: [main]
+          additionalProperties: {type: integer}
+        rows:
+          type: array
+          items:
+            type: object
+            minProperties: 1
+            additionalProperties: {type: integer, minimum: 1}
+        levels:
+          type: object
+          additionalProperties:
+            type: object
+            maxProperties: 1
+            additionalProperties: {type: string}
         stock: {type: integer, multipleOf: 5}
         half: {$ref: '#/components/schemas/Half'}
         halves:
@@ -728,6 +744,14 @@ components:
           required: [id]
           properties:
             id: {readOnly: true}
+    NamedTag:
+      description: a part may require a property of another part
+      allOf:
+        - $ref: '#/components/schemas/Tag'
+        - type: object
+          required: [name]
+          properties:
+            note: {type: string}
     Pack:
       description: an allOf of a $ref and an object in place
       allOf:

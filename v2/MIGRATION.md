@@ -931,8 +931,14 @@ unless the item says otherwise.
   they are written as, so `0.3` is a multiple of `0.1`. A `multipleOf` of
   0 or below stops generation. v1 did not read `multipleOf`.
 - A map, an object with `additionalProperties` and no `properties`,
-  checks `minProperties`, `maxProperties` and the rules of its values,
-  such as a `maxLength`. v1 checked none of them.
+  checks `minProperties`, `maxProperties`, the keys of `required` and the
+  rules of its values, such as a `maxLength`, also when the map is an item
+  of a list or a value of another map. v1 checked none of them.
+- A name in `required` that is not a property of an object with
+  `properties` stops generation: the struct has no field for it, so a
+  request without it passed and no response could have it. v1 dropped the
+  name without a word. A part of an `allOf` may name a property of
+  another part.
 - An object without `properties` and without `additionalProperties`,
   such as `{type: object}`, is a `map[string]interface{}`, as
   `additionalProperties: true` is. v1 made it an `interface{}`, which took

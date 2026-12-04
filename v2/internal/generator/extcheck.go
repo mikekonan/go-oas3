@@ -201,15 +201,7 @@ func siblingRules(swagger *openapi3.T, ops []operation) []error {
 // there, and a part of an allOf adds its rules to the type of the allOf.
 func (generator *Generator) typeRules(swagger *openapi3.T, ops []operation) []error {
 	visits := eachSchema(swagger, ops)
-	parts := map[*openapi3.Schema]bool{}
-	for _, v := range visits {
-		if v.fresh {
-			for _, part := range v.ref.Value.AllOf {
-				parts[part.Value] = true
-			}
-		}
-	}
-
+	parts := allOfParts(visits)
 	var errs []error
 	for _, v := range visits {
 		s := v.ref.Value
@@ -232,6 +224,52 @@ func (generator *Generator) typeRules(swagger *openapi3.T, ops []operation) []er
 			s.Type = &openapi3.Types{openapi3.TypeArray}
 		case object || list || scalar:
 			errs = append(errs, fmt.Errorf("%s: a schema without a type checks none of its rules: set the type", v.where))
+		}
+	}
+
+	return errs
+}
+
+// allOfParts are the schemas that are parts of an allOf. A part adds its
+// rules to the type of the allOf, so it may lean on another part.
+func allOfParts(visits []schemaVisit) map[*openapi3.Schema]bool {
+	parts := map[*openapi3.Schema]bool{}
+	for _, v := range visits {
+		if v.fresh {
+			for _, part := range v.ref.Value.AllOf {
+				parts[part.Value] = true
+			}
+		}
+	}
+
+	return parts
+}
+
+// requiredRules: a struct has a field for each property only, so a name in
+// required that is not a property was never checked, and no response could
+// have it. Without -compat it stops generation. It runs after the allOf
+// are merged, so a part may name a property of another part; parts are
+// read before the merge. A map checks its required keys itself, see
+// mapRules.
+func (generator *Generator) requiredRules(swagger *openapi3.T, ops []operation, parts map[*openapi3.Schema]bool) []error {
+	var errs []error
+	for _, v := range eachSchema(swagger, ops) {
+		s := v.ref.Value
+		if !v.fresh || s == nil || parts[s] || len(s.Properties) == 0 || generator.typee.hasXGoType(s) ||
+			len(s.AllOf)+len(s.OneOf)+len(s.AnyOf) > 0 || s.Not != nil {
+			continue
+		}
+
+		var lost []string
+		for _, name := range s.Required {
+			if s.Properties[name] == nil {
+				lost = append(lost, name)
+			}
+		}
+
+		if len(lost) > 0 {
+			errs = append(errs, fmt.Errorf("%s: required names that are not properties: %s; the type has no field for them, so they are never checked: "+
+				"add the properties or drop the names", v.where, strings.Join(lost, ", ")))
 		}
 	}
 

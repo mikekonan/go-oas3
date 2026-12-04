@@ -46,30 +46,33 @@ var (
 )
 
 type Book struct {
-	Attrs    BookAttrs          `json:"attrs,omitzero" xml:"attrs,omitempty"`
-	Author   BookAuthor         `json:"author,omitzero" xml:"author,omitempty"`
-	ByLang   map[string]Edition `json:"byLang,omitzero" xml:"byLang,omitempty"`
-	Codes    []string           `json:"codes,omitzero" xml:"codes,omitempty"`
-	Copies   int                `json:"copies" xml:"copies"`
-	Editions []Edition          `json:"editions,omitzero" xml:"editions,omitempty"`
-	Half     Half               `json:"half" xml:"half"`
-	Halves   []Half             `json:"halves,omitzero" xml:"halves,omitempty"`
-	Isbn     Isbn               `json:"isbn" xml:"isbn"`
-	Labels   map[string]string  `json:"labels,omitzero" xml:"labels,omitempty"`
-	Lang     string             `json:"lang" xml:"lang"`
-	Mark     string             `json:"mark,omitzero" xml:"mark,omitempty"`
-	None     []string           `json:"none,omitzero" xml:"none,omitempty"`
-	Pages    []int              `json:"pages,omitzero" xml:"pages,omitempty"`
-	Related  []Isbn             `json:"related,omitzero" xml:"related,omitempty"`
-	Secret   string             `json:"secret,omitzero" xml:"secret,omitempty"`
-	Series   Series             `json:"series,omitzero" xml:"series,omitempty"`
-	Sets     [][]Edition        `json:"sets,omitzero" xml:"sets,omitempty"`
-	Shelves  [][]string         `json:"shelves,omitzero" xml:"shelves,omitempty"`
-	Size     BookSize           `json:"size,omitzero" xml:"size,omitempty"`
-	Slots    []int              `json:"slots,omitzero" xml:"slots,omitempty"`
-	Stock    int                `json:"stock" xml:"stock"`
-	Title    Title              `json:"title,omitempty" xml:"title,omitempty"`
-	Weight   float64            `json:"weight" xml:"weight"`
+	Attrs    BookAttrs                    `json:"attrs,omitzero" xml:"attrs,omitempty"`
+	Author   BookAuthor                   `json:"author,omitzero" xml:"author,omitempty"`
+	ByLang   map[string]Edition           `json:"byLang,omitzero" xml:"byLang,omitempty"`
+	Codes    []string                     `json:"codes,omitzero" xml:"codes,omitempty"`
+	Copies   int                          `json:"copies" xml:"copies"`
+	Editions []Edition                    `json:"editions,omitzero" xml:"editions,omitempty"`
+	Half     Half                         `json:"half" xml:"half"`
+	Halves   []Half                       `json:"halves,omitzero" xml:"halves,omitempty"`
+	Isbn     Isbn                         `json:"isbn" xml:"isbn"`
+	Labels   map[string]string            `json:"labels,omitzero" xml:"labels,omitempty"`
+	Lang     string                       `json:"lang" xml:"lang"`
+	Levels   map[string]map[string]string `json:"levels,omitzero" xml:"levels,omitempty"`
+	Mark     string                       `json:"mark,omitzero" xml:"mark,omitempty"`
+	None     []string                     `json:"none,omitzero" xml:"none,omitempty"`
+	Pages    []int                        `json:"pages,omitzero" xml:"pages,omitempty"`
+	Related  []Isbn                       `json:"related,omitzero" xml:"related,omitempty"`
+	Rooms    map[string]int               `json:"rooms,omitzero" xml:"rooms,omitempty"`
+	Rows     []map[string]int             `json:"rows,omitzero" xml:"rows,omitempty"`
+	Secret   string                       `json:"secret,omitzero" xml:"secret,omitempty"`
+	Series   Series                       `json:"series,omitzero" xml:"series,omitempty"`
+	Sets     [][]Edition                  `json:"sets,omitzero" xml:"sets,omitempty"`
+	Shelves  [][]string                   `json:"shelves,omitzero" xml:"shelves,omitempty"`
+	Size     BookSize                     `json:"size,omitzero" xml:"size,omitempty"`
+	Slots    []int                        `json:"slots,omitzero" xml:"slots,omitempty"`
+	Stock    int                          `json:"stock" xml:"stock"`
+	Title    Title                        `json:"title,omitempty" xml:"title,omitempty"`
+	Weight   float64                      `json:"weight" xml:"weight"`
 }
 
 func (body *Book) UnmarshalJSON(data []byte) error {
@@ -86,7 +89,7 @@ func (body *Book) UnmarshalJSON(data []byte) error {
 	}
 
 	if err := cmp.Or(
-		oas.Keys(data, 0, -1, false, "attrs", "author", "byLang", "codes", "copies", "editions", "half", "halves", "isbn", "labels", "lang", "mark", "none", "pages", "related", "secret", "series", "sets", "shelves", "size", "slots", "stock", "title", "weight"),
+		oas.Keys(data, 0, -1, false, "attrs", "author", "byLang", "codes", "copies", "editions", "half", "halves", "isbn", "labels", "lang", "levels", "mark", "none", "pages", "related", "rooms", "rows", "secret", "series", "sets", "shelves", "size", "slots", "stock", "title", "weight"),
 		oas.Take(value.Copies, &value.plain.Copies, errCopiesIsRequired),
 	); err != nil {
 		return err
@@ -105,21 +108,23 @@ func (body *Book) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 	type plain Book
 	type book struct {
 		plain
-		Attrs  []BookAttrs          `xml:"attrs"`
-		Author []BookAuthor         `xml:"author"`
-		ByLang []map[string]Edition `xml:"byLang"`
-		Half   []Half               `xml:"half"`
-		Isbn   []Isbn               `xml:"isbn"`
-		Labels []map[string]string  `xml:"labels"`
-		Lang   []string             `xml:"lang"`
-		Mark   []string             `xml:"mark"`
-		Secret []string             `xml:"secret"`
-		Series []Series             `xml:"series"`
-		Size   []BookSize           `xml:"size"`
-		Stock  []int                `xml:"stock"`
-		Title  []Title              `xml:"title"`
-		Weight []float64            `xml:"weight"`
-		Copies []int                `xml:"copies"`
+		Attrs  []BookAttrs                    `xml:"attrs"`
+		Author []BookAuthor                   `xml:"author"`
+		ByLang []map[string]Edition           `xml:"byLang"`
+		Half   []Half                         `xml:"half"`
+		Isbn   []Isbn                         `xml:"isbn"`
+		Labels []map[string]string            `xml:"labels"`
+		Lang   []string                       `xml:"lang"`
+		Levels []map[string]map[string]string `xml:"levels"`
+		Mark   []string                       `xml:"mark"`
+		Rooms  []map[string]int               `xml:"rooms"`
+		Secret []string                       `xml:"secret"`
+		Series []Series                       `xml:"series"`
+		Size   []BookSize                     `xml:"size"`
+		Stock  []int                          `xml:"stock"`
+		Title  []Title                        `xml:"title"`
+		Weight []float64                      `xml:"weight"`
+		Copies []int                          `xml:"copies"`
 	}
 
 	var value book
@@ -136,7 +141,9 @@ func (body *Book) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 		oas.Once(value.Isbn, &value.plain.Isbn, "isbn", nil),
 		oas.Once(value.Labels, &value.plain.Labels, "labels", nil),
 		oas.Once(value.Lang, &value.plain.Lang, "lang", nil),
+		oas.Once(value.Levels, &value.plain.Levels, "levels", nil),
 		oas.Once(value.Mark, &value.plain.Mark, "mark", nil),
+		oas.Once(value.Rooms, &value.plain.Rooms, "rooms", nil),
 		oas.Once(value.Secret, &value.plain.Secret, "secret", nil),
 		oas.Once(value.Series, &value.plain.Series, "series", nil),
 		oas.Once(value.Size, &value.plain.Size, "size", nil),
@@ -203,10 +210,13 @@ func (body Book) Validate() error {
 		validation.Field(&body.Halves, validation.Each(validation.By(oas.MultipleOf("0.5")))),
 		validation.Field(&body.Isbn, validation.Skip.When(reflect.ValueOf(body.Isbn).IsZero())),
 		validation.Field(&body.Labels, validation.Skip.When(body.Labels == nil), validation.Required, validation.Length(1, 2), validation.Each(validation.RuneLength(0, 3))),
+		validation.Field(&body.Levels, validation.Each(validation.Length(0, 1))),
 		validation.Field(&body.Mark, validation.Skip.When(body.Mark == ""), validation.Match(oas.Regexp("^[A-Z]{2}$"))),
 		validation.Field(&body.None, validation.Empty),
 		validation.Field(&body.Pages, validation.Each(validation.Required, validation.Min(1))),
 		validation.Field(&body.Related),
+		validation.Field(&body.Rooms, validation.By(oas.Has("main"))),
+		validation.Field(&body.Rows, validation.Each(validation.Required, validation.Length(1, 0), validation.Each(validation.Required, validation.Min(1)))),
 		validation.Field(&body.Series, validation.Skip.When(reflect.ValueOf(body.Series).IsZero())),
 		validation.Field(&body.Sets, validation.Each()),
 		validation.Field(&body.Shelves, validation.Each(validation.Required, validation.Length(1, 0), validation.By(oas.Unique), validation.Each(validation.Required, validation.RuneLength(1, 0)))),
@@ -606,6 +616,67 @@ func (body *Member) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 func (body Member) Validate() error {
 	return validation.ValidateStruct(&body,
 		validation.Field(&body.Email, validation.Required, validation.NewStringRule(oas.IsEmail, "must be a valid email address")))
+}
+
+type NamedTag struct {
+	ID   string `json:"id" xml:"id"`
+	Name string `json:"name" xml:"name"`
+	Note string `json:"note" xml:"note"`
+}
+
+func (body *NamedTag) UnmarshalJSON(data []byte) error {
+	type plain NamedTag
+	type namedTag struct {
+		plain
+		Name *string `json:"name" xml:"name"`
+	}
+
+	var value namedTag
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if err := cmp.Or(
+		oas.Keys(data, 0, -1, false, "id", "name", "note"),
+		oas.Take(value.Name, &value.plain.Name, errNameIsRequired),
+	); err != nil {
+		return err
+	}
+
+	*body = NamedTag(value.plain)
+
+	return nil
+}
+
+func (body *NamedTag) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	type plain NamedTag
+	type namedTag struct {
+		plain
+		ID   []string `xml:"id"`
+		Note []string `xml:"note"`
+		Name []string `xml:"name"`
+	}
+
+	var value namedTag
+	if err := d.DecodeElement(&value, &start); err != nil {
+		return err
+	}
+
+	if err := cmp.Or(
+		oas.Once(value.ID, &value.plain.ID, "id", nil),
+		oas.Once(value.Note, &value.plain.Note, "note", nil),
+		oas.Once(value.Name, &value.plain.Name, "name", errNameIsRequired),
+	); err != nil {
+		return err
+	}
+
+	*body = NamedTag(value.plain)
+
+	return nil
+}
+
+func (body NamedTag) Validate() error {
+	return nil
 }
 
 type Note struct {

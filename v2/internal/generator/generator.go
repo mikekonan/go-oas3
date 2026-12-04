@@ -871,9 +871,9 @@ func (generator *Generator) countRules(field *jen.Statement, low uint64, high *u
 	return rules
 }
 
-// mapRules are the rules of minProperties and maxProperties of a map, and
-// the rules of its values. v1 did not check them, so -compat leaves them
-// out. Only a schema without
+// mapRules are the rules of minProperties, maxProperties and required of
+// a map, and the rules of its values. v1 did not check them, so -compat
+// leaves them out. Only a schema without
 // properties is a map in every place; a type from x-go-type keeps its own
 // rules. An object without properties and with additionalProperties false
 // is the empty map only.
@@ -888,6 +888,15 @@ func (generator *Generator) mapRules(field *jen.Statement, v *openapi3.Schema, r
 	}
 
 	rules := generator.countRules(field, v.MinProps, most, required)
+	if len(v.Required) > 0 {
+		keys := make([]jen.Code, 0, len(v.Required))
+		for _, key := range v.Required {
+			keys = append(keys, jen.Lit(key))
+		}
+
+		rules = append(rules, jen.Qual(ozzoPkg, "By").Call(jen.Qual(oasPkg, "Has").Call(keys...)))
+	}
+
 	if each := generator.eachRule(v.AdditionalProperties.Schema); each != nil {
 		rules = append(rules, each)
 	}
@@ -947,6 +956,8 @@ func (generator *Generator) itemRules(v *openapi3.Schema) []jen.Code {
 		if each := generator.eachRule(v.Items); each != nil {
 			rules = append(rules, each)
 		}
+	case isSchemaType(v.Type, "object"):
+		rules = generator.mapRules(nil, v, true)
 	}
 
 	return rules

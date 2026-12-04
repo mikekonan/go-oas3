@@ -166,6 +166,32 @@ func Unique(list any) error {
 	return nil
 }
 
+// Has is the check of required on a map: the map has each of the keys. It
+// reads the map in its JSON form, as Unique does, so it takes a map of any
+// value type. A nil map is absent and passes: Required checks that it is
+// there.
+func Has(keys ...string) func(value any) error {
+	return func(value any) error {
+		data, err := json.Marshal(value)
+		if err != nil {
+			return err
+		}
+
+		var m map[string]json.RawMessage
+		if err := json.Unmarshal(data, &m); err != nil {
+			return err
+		}
+
+		for _, key := range keys {
+			if _, ok := m[key]; m != nil && !ok {
+				return fmt.Errorf("the key %q is required", key)
+			}
+		}
+
+		return nil
+	}
+}
+
 // MultipleOf is the check of multipleOf: the value divided by base is a
 // whole number. Both are compared as the decimals they are written as, so
 // 0.3 is a multiple of 0.1, which float64 division gets wrong. The value is

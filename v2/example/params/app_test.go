@@ -231,9 +231,13 @@ func TestBody(t *testing.T) {
 		{"width below one in a size without a type", "application/json", `{"copies":1,"size":{"width":-1}}`, `"op":"json error"`},
 		{"slot zero in a list without a type", "application/json", `{"copies":1,"slots":[0]}`, `"op":"json error"`},
 		{"too many slots in a list without a type", "application/json", `{"copies":1,"slots":[1,1,1]}`, `"op":"json error"`},
+		{"rooms without the required key", "application/json", `{"copies":1,"rooms":{"side":1}}`, `"op":"json error"`},
+		{"row without keys", "application/json", `{"copies":1,"rows":[{"a":1},{}]}`, `"op":"json error"`},
+		{"row value zero", "application/json", `{"copies":1,"rows":[{"a":0}]}`, `"op":"json error"`},
+		{"level with two keys", "application/json", `{"copies":1,"levels":{"top":{"a":"x","b":"y"}}}`, `"op":"json error"`},
 		{"nested values valid", "application/json",
 			`{"copies":1,"author":{"name":"Al","born":1900},"editions":[{"year":1500}],"byLang":{"en":{"year":1600}},"sets":[[{"year":1700}]],` +
-				`"size":{"width":2},"slots":[1,2]}`,
+				`"size":{"width":2},"slots":[1,2],"rooms":{"main":0},"rows":[{"a":1}],"levels":{"top":{"a":"x"}}}`,
 			`"op":"json","page":1,`},
 	}
 

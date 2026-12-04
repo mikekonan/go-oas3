@@ -187,6 +187,19 @@ func TestAllOfReadOnly(t *testing.T) {
 	}
 }
 
+// TestAllOfRequired: a part may require a property of another part.
+func TestAllOfRequired(t *testing.T) {
+	var v NamedTag
+	err := v.UnmarshalJSON([]byte(`{"id":"x"}`))
+	if err == nil {
+		err = v.Validate()
+	}
+
+	if err == nil {
+		t.Error("a NamedTag without name passed")
+	}
+}
+
 // TestCardReadOnly: a request may leave a required readOnly property off,
 // its rules still hold when it is sent, and a response always has it.
 func TestCardReadOnly(t *testing.T) {
