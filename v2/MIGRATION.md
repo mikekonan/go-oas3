@@ -208,8 +208,12 @@ Check(ctx context.Context, in In, cred oas.Credential) (Who, error)
   calls `RawBody()`, for example to check a signature, reads the body
   itself. v1 checked security before the body too.
 - A guard error rejects its branch. The classifier of `Mount` gives the
-  class, and `oas.Unauthorized` when it gives none. `oas.PassBadRequests`
-  never lets a request past a guard.
+  class, and `oas.Unauthorized` when it gives none, so a guard that cannot
+  reach its store should return an error the classifier knows, or the
+  client is told to log in again. A request without all the credentials
+  of any branch fails with `oas.ErrNoCredentials`, which `Respond` can tell
+  from a refused credential. `oas.PassBadRequests` never lets a request
+  past a guard.
 - `req.SecurityCheckResults` keeps the credentials of the branch that
   passed, as in v1.
 - With `x-go-skip-security-check` the guards still run, but a failure

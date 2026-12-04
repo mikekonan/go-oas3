@@ -397,6 +397,28 @@ func (s readSpy) Read(p []byte) (int, error) {
 	return s.r.Read(p)
 }
 
+// TestNoCredentialsIsKnown: Respond tells a request without credentials
+// from one whose credential a guard refused.
+func TestNoCredentialsIsKnown(t *testing.T) {
+	var none []bool
+	r := respondFunc(func(_ context.Context, _ oas.Operation, fs []oas.Failure) oas.Failure {
+		none = append(none, errors.Is(fs[0].Err, oas.ErrNoCredentials))
+
+		return fs[0]
+	})
+	noCredentials := func(r *http.Request) {
+		r.Header.Del("Authorization")
+		r.Header.Del("X-Key")
+	}
+	for _, req := range []*http.Request{signedRequest("k1", noCredentials), signedRequest("k9")} {
+		signCase{responder: r}.serve(t, req)
+	}
+
+	if !slices.Equal(none, []bool{true, false}) {
+		t.Fatalf("no credentials seen as %v, want [true false]", none)
+	}
+}
+
 // TestBranchWithoutCredentials: a branch whose credentials are not all
 // sent runs none of its guards; the next branch lets the request in.
 func TestBranchWithoutCredentials(t *testing.T) {

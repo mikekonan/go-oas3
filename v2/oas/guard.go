@@ -89,7 +89,10 @@ type pass struct {
 	step   string
 }
 
-var errNoCredentials = errors.New("no credentials")
+// ErrNoCredentials is the Err of the failure of a request that carries all
+// the credentials of no security branch, so that no guard ran. A
+// FailureResponder tells it from a credential that a guard refused.
+var ErrNoCredentials = errors.New("no credentials")
 
 // Check calls f.
 func (f GuardFunc[In, Who]) Check(ctx context.Context, in In, cred Credential) (Who, error) {
@@ -199,7 +202,7 @@ func (r *Route[P]) secure(c *call, req P) (map[SecurityScheme]string, error) {
 
 	// A branch without all its credentials fails anyway, so none of its
 	// guards runs: a guard may ask a database.
-	failure := errNoCredentials
+	failure := ErrNoCredentials
 	for _, branch := range c.op.Security {
 		if !r.carries(c, branch) {
 			continue
@@ -218,7 +221,7 @@ func (r *Route[P]) secure(c *call, req P) (map[SecurityScheme]string, error) {
 			return results, nil
 		}
 
-		if errors.Is(failure, errNoCredentials) {
+		if errors.Is(failure, ErrNoCredentials) {
 			failure = err
 		}
 	}
@@ -245,7 +248,7 @@ func (r *Route[P]) branch(c *call, req P, branch []SecurityScheme) ([]pass, erro
 func (r *Route[P]) check(c *call, req P, name SecurityScheme) (pass, error) {
 	cred, ok := c.m.credential(c, name)
 	if !ok {
-		return pass{}, errNoCredentials
+		return pass{}, ErrNoCredentials
 	}
 
 	for _, g := range r.guards {

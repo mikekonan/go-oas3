@@ -360,8 +360,8 @@ func Handle[Req any, K any, P interface {
 		}
 
 		if !h.present(c) {
-			c.emit(Event{Kind: EventSecurityFailed, Err: errNoCredentials})
-			c.respond(w, failed(c.deny(errNoCredentials)))
+			c.emit(Event{Kind: EventSecurityFailed, Err: ErrNoCredentials})
+			c.respond(w, failed(c.deny(ErrNoCredentials)))
 
 			return
 		}
