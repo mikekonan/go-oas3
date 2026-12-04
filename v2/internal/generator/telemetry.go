@@ -772,10 +772,10 @@ func (generator *Generator) transformsOf(swagger *openapi3.T, ops []operation) (
 
 // transformsInterface is what the service implements for the transforms of
 // the spec: a method per name. A missing method does not compile.
-func transformsInterface(types map[string]*jen.Statement) jen.Code {
+func (generator *Generator) transformsInterface(types map[string]*jen.Statement) jen.Code {
 	methods := make([]jen.Code, 0, len(types))
 	for _, name := range sortedMapKeys(types) {
-		methods = append(methods, jen.Id(title(name)).Params(jen.Id("v").Add(types[name].Clone())).Qual("log/slog", "Value"))
+		methods = append(methods, jen.Id(generator.normalizer.goName(title(name))).Params(jen.Id("v").Add(types[name].Clone())).Qual("log/slog", "Value"))
 	}
 
 	return jen.Comment("Transforms are the transforms that x-log and x-trace name. Each one turns").Line().
@@ -884,7 +884,7 @@ func (generator *Generator) markCode(n node, name string, f *flagSpec, to jen.Co
 
 		return jen.Line().Qual(oasPkg, "CountKeys").Types(n.typ.Clone()).Call(key, to)
 	case "transform":
-		return jen.Line().Qual(oasPkg, "Transform").Call(key, to, jen.Id("t").Dot(title(f.Name)))
+		return jen.Line().Qual(oasPkg, "Transform").Call(key, to, jen.Id("t").Dot(generator.normalizer.goName(title(f.Name))))
 	default:
 		return jen.Line().Qual(oasPkg, title(name)).Types(n.typ.Clone()).Call(key, to)
 	}

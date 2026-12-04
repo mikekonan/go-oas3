@@ -40,6 +40,7 @@ var codeParsers = map[string]struct{ fn, pkg, name, by string }{
 // gives it.
 type operation struct {
 	name     string
+	wire     string // the name Operation.Name holds: the v1 spelling
 	response string
 	tag      string
 	method   string
@@ -54,6 +55,7 @@ type operation struct {
 // type, or a single one without a body.
 type variant struct {
 	name string
+	wire string
 	ct   string
 	body *openapi3.SchemaRef
 }
@@ -114,7 +116,7 @@ func (generator *Generator) routes(swagger *openapi3.T) jen.Code {
 
 	if len(transforms) > 0 {
 		generator.declare("Transforms", "x-log and x-trace transforms")
-		code = append(code, transformsInterface(transforms))
+		code = append(code, generator.transformsInterface(transforms))
 	}
 
 	switch {
@@ -152,7 +154,7 @@ func (generator *Generator) operations(swagger *openapi3.T) []operation {
 				tag = opEntry.Value.Tags[0]
 			}
 
-			name := generator.normalizer.normalizeOperationName(pathEntry.Key, opEntry.Key)
+			name, wire := generator.normalizer.operationName(pathEntry.Key, opEntry.Key)
 			audience, _ := generator.audience(swagger, pathEntry.Value, opEntry.Value)
 			// stepRules reports a broken list; here it binds nothing.
 			steps, _ := stepsOf(swagger, opEntry.Value)
@@ -160,6 +162,7 @@ func (generator *Generator) operations(swagger *openapi3.T) []operation {
 				steps:    steps,
 				security: generator.securityOf(swagger, opEntry.Value),
 				name:     name,
+				wire:     wire,
 				response: generator.responseName(name),
 				tag:      title(generator.normalizer.normalize(tag)),
 				method:   strings.ToUpper(opEntry.Key),
@@ -269,19 +272,24 @@ func (generator *Generator) flattenWrapper(where string, ref **openapi3.SchemaRe
 
 func (generator *Generator) variants(o operation) []variant {
 	if o.op.RequestBody == nil || len(o.op.RequestBody.Value.Content) == 0 {
-		return []variant{{name: o.name}}
+		return []variant{{name: o.name, wire: o.wire}}
 	}
 
 	content := o.op.RequestBody.Value.Content
 	if len(content) == 1 {
 		ct := sortedMapKeys(content)[0]
 
-		return []variant{{name: o.name, ct: ct, body: content[ct].Schema}}
+		return []variant{{name: o.name, wire: o.wire, ct: ct, body: content[ct].Schema}}
 	}
 
 	result := make([]variant, 0, len(content))
 	for _, entry := range sortedMapEntries(content) {
-		result = append(result, variant{name: o.name + generator.normalizer.contentType(entry.Key), ct: entry.Key, body: entry.Value.Schema})
+		result = append(result, variant{
+			name: o.name + generator.normalizer.contentType(entry.Key),
+			wire: o.wire + contentTypeName(entry.Key),
+			ct:   entry.Key,
+			body: entry.Value.Schema,
+		})
 	}
 
 	return result
@@ -372,7 +380,7 @@ func (generator *Generator) service(swagger *openapi3.T, tag string, ops []opera
 		stepped = stepped || len(o.steps) > 0
 		for _, v := range generator.variants(o) {
 			if len(o.steps) == 0 {
-				passed = append(passed, jen.Lit(v.name))
+				passed = append(passed, jen.Lit(v.wire))
 			}
 
 			methods = append(methods, jen.Id(v.name).
@@ -476,7 +484,7 @@ func (generator *Generator) requireUsed(ops []operation) []jen.Code {
 	used := map[string]jen.Code{}
 	for _, o := range ops {
 		for _, key := range o.schemes() {
-			field := schemeName(key)
+			field := generator.normalizer.schemeName(key)
 			used["SecuritySchemas."+field] = jen.Id("g").Dot(field)
 		}
 
@@ -511,7 +519,7 @@ func (generator *Generator) operationNames(ops []operation) jen.Code {
 	for _, o := range ops {
 		for _, v := range generator.variants(o) {
 			generator.declare("Operation"+v.name, "the name of operation "+v.name)
-			defs = append(defs, jen.Id("Operation"+v.name).Op("=").Lit(v.name))
+			defs = append(defs, jen.Id("Operation"+v.name).Op("=").Lit(v.wire))
 		}
 	}
 
@@ -519,7 +527,7 @@ func (generator *Generator) operationNames(ops []operation) jen.Code {
 }
 
 func (generator *Generator) operationLiteral(o operation, v variant) jen.Code {
-	name := jen.Lit(v.name)
+	name := jen.Lit(v.wire)
 	if generator.typed() {
 		name = jen.Id("Operation" + v.name)
 	}
@@ -558,7 +566,7 @@ func (generator *Generator) operationLiteral(o operation, v variant) jen.Code {
 	}
 
 	if o.secured() {
-		if scopes := scopesOf(o); scopes != nil {
+		if scopes := generator.scopesOf(o); scopes != nil {
 			fields[jen.Id("Scopes")] = scopes
 		}
 
@@ -576,7 +584,7 @@ func (generator *Generator) operationLiteral(o operation, v variant) jen.Code {
 		for _, requirement := range requirements {
 			schemes := make([]jen.Code, 0, len(requirement))
 			for _, key := range sortedMapKeys(requirement) {
-				schemes = append(schemes, jen.Id(schemeConst(key)))
+				schemes = append(schemes, jen.Id(generator.normalizer.schemeConst(key)))
 			}
 
 			branches = append(branches, jen.Values(schemes...))
@@ -603,7 +611,7 @@ func (generator *Generator) security(schemes openapi3.SecuritySchemes) jen.Code 
 		jen.Line(),
 	}
 	for _, entry := range sortedMapEntries(schemes) {
-		name := schemeConst(entry.Key)
+		name := generator.normalizer.schemeConst(entry.Key)
 		generator.declare(name, "security scheme "+entry.Key)
 		consts = append(consts, jen.Id(name).Qual(oasPkg, "SecurityScheme").Op("=").Lit(title(entry.Key)))
 		methods = append(methods, jen.Id(name).Params(
@@ -1226,7 +1234,7 @@ func (generator *Generator) useGenerics(op *openapi3.Operation) bool {
 // Check has made sure it has the same scopes in every branch; with -compat,
 // whose guards get no scopes, as in v1, a scheme with other scopes in
 // another branch gets none.
-func scopesOf(o operation) jen.Code {
+func (generator *Generator) scopesOf(o operation) jen.Code {
 	lists := map[string][]string{}
 	mixed := map[string]bool{}
 	for _, requirement := range *o.security {
@@ -1250,7 +1258,7 @@ func scopesOf(o operation) jen.Code {
 			scopes = append(scopes, jen.Lit(s))
 		}
 
-		dict[jen.Id(schemeConst(key))] = jen.Values(scopes...)
+		dict[jen.Id(generator.normalizer.schemeConst(key))] = jen.Values(scopes...)
 	}
 
 	if len(dict) == 0 {

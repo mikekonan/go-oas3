@@ -265,8 +265,8 @@ type opGetWidgetsMulti struct{}
 type GetWidgetsMultiResponse = oas.Response[opGetWidgetsMulti]
 
 var (
-	GetWidgetsMulti200Json = oas.Reply[oas.Content[opGetWidgetsMulti, Widget]](200, "application/json")
-	GetWidgetsMulti200Xml  = oas.Reply[oas.Content[opGetWidgetsMulti, Widget]](200, "application/xml")
+	GetWidgetsMulti200JSON = oas.Reply[oas.Content[opGetWidgetsMulti, Widget]](200, "application/json")
+	GetWidgetsMulti200XML  = oas.Reply[oas.Content[opGetWidgetsMulti, Widget]](200, "application/xml")
 	GetWidgetsMultiCustom  = oas.NewResponse[opGetWidgetsMulti]()
 )
 

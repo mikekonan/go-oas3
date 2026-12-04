@@ -34,7 +34,7 @@ func TestBounds(t *testing.T) {
 		{name: "compat beyond int64", compat: true, schema: openapi3.Schema{Max: &big}, want: ""},
 	} {
 		cfg := &configurator.Config{Package: "p", ComponentsPackage: "p", Compat: tc.compat}
-		n := NewNormalizer()
+		n := NewNormalizer(false)
 		g := New(n, NewType(n, cfg), cfg)
 		if tc.schema.Type == nil {
 			tc.schema.Type = &openapi3.Types{"integer"}

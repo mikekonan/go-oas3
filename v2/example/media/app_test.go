@@ -39,7 +39,7 @@ func (parcels) PostManifests(_ context.Context, req PostManifestsRequest) PostMa
 }
 
 func (parcels) PostLines(_ context.Context, req PostLinesRequest) PostLinesResponse {
-	return PostLines200.Body(PostLines200TextXml{Qty: req.Body.Qty, Unit: PostLines200TextXmlUnitEnum(req.Body.Unit)})
+	return PostLines200.Body(PostLines200TextXML{Qty: req.Body.Qty, Unit: PostLines200TextXMLUnitEnum(req.Body.Unit)})
 }
 
 func (parcels) PostNotes(_ context.Context, req PostNotesRequest) PostNotesResponse {

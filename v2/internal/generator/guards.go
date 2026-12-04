@@ -109,19 +109,24 @@ func (generator *Generator) params(o operation) []sharedParam {
 }
 
 // schemeConst is the name of the oas.SecurityScheme constant of a scheme.
-func schemeConst(key string) string {
-	return "SecurityScheme" + schemeName(key)
+func (normalizer *Normalizer) schemeConst(key string) string {
+	return "SecurityScheme" + normalizer.schemeName(key)
 }
 
-// schemeName is the Go name of a security scheme: the key with its first
+// schemeName is the Go name of a security scheme.
+func (normalizer *Normalizer) schemeName(key string) string {
+	return normalizer.goName(legacyScheme(key))
+}
+
+// legacyScheme is the v1 name of a security scheme: the key with its first
 // letter up, or the key normalized when that is not a Go name. The key
 // never goes into the code as it is.
-func schemeName(key string) string {
+func legacyScheme(key string) string {
 	if name := title(key); token.IsIdentifier(name) {
 		return name
 	}
 
-	if name := new(Normalizer).normalize(key); token.IsIdentifier(name) {
+	if name := legacyName(key); token.IsIdentifier(name) {
 		return name
 	}
 
@@ -135,7 +140,7 @@ func (generator *Generator) guards(schemes openapi3.SecuritySchemes) jen.Code {
 	var consts, fields, types []jen.Code
 	registers := []jen.Code{}
 	for _, entry := range sortedMapEntries(schemes) {
-		name := schemeConst(entry.Key)
+		name := generator.normalizer.schemeConst(entry.Key)
 		generator.declare(name, "security scheme "+entry.Key)
 		consts = append(consts, jen.Id(name).Qual(oasPkg, "SecurityScheme").Op("=").Lit(title(entry.Key)))
 
@@ -144,7 +149,7 @@ func (generator *Generator) guards(schemes openapi3.SecuritySchemes) jen.Code {
 			continue
 		}
 
-		field, input := schemeName(entry.Key), schemeName(entry.Key)+"Input"
+		field, input := generator.normalizer.schemeName(entry.Key), generator.normalizer.schemeName(entry.Key)+"Input"
 		generator.declare(input, "input of security scheme "+entry.Key)
 		fields = append(fields, jen.Id(field).Qual(oasPkg, "Guard").Types(jen.Id(input), jen.Null().Add(in.who)))
 		types = append(types, generator.inputInterface(input, in))
@@ -178,7 +183,7 @@ func (generator *Generator) inputInterface(name string, in *schemeInput) jen.Cod
 		methods = append(methods, jen.Id(p.getter).Params().Add(p.typ))
 	}
 
-	return jen.Comment(name + " is what every operation under " + schemeName(in.key) + " gives its guard: the").Line().
+	return jen.Comment(name + " is what every operation under " + generator.normalizer.schemeName(in.key) + " gives its guard: the").Line().
 		Comment("parameters they all have. A guard that needs more does not compile.").Line().
 		Type().Id(name).Interface(methods...)
 }
@@ -194,7 +199,7 @@ func (generator *Generator) securityField(o operation) jen.Code {
 			typ.Op("*")
 		}
 
-		fields = append(fields, jen.Id(schemeName(key)).Add(typ.Add(generator.inputs[key].who)))
+		fields = append(fields, jen.Id(generator.normalizer.schemeName(key)).Add(typ.Add(generator.inputs[key].who)))
 	}
 
 	return jen.Id("Security").Struct(fields...)
@@ -239,7 +244,7 @@ func (generator *Generator) getters(o operation, request string) []jen.Code {
 func (generator *Generator) secure(o operation, request string) *jen.Statement {
 	chain := jen.Null()
 	for _, key := range o.schemes() {
-		field := schemeName(key)
+		field := generator.normalizer.schemeName(key)
 		method, who := "Secure", jen.Op("*").Add(generator.inputs[key].who)
 		if !generator.requires(o, key) {
 			method, who = "SecureOptional", jen.Op("**").Add(generator.inputs[key].who)

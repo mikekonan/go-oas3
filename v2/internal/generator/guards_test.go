@@ -24,7 +24,7 @@ func TestEmptyBranchLast(t *testing.T) {
 	}
 
 	cfg := &configurator.Config{Package: "p", ComponentsPackage: "p"}
-	n := NewNormalizer()
+	n := NewNormalizer(false)
 	g := New(n, NewType(n, cfg), cfg)
 	o := g.operations(swagger)[0]
 	got := fmt.Sprintf("%#v", jen.Add(g.operationLiteral(o, g.variants(o)[0])))
@@ -36,7 +36,7 @@ func TestEmptyBranchLast(t *testing.T) {
 // TestSchemeName: a security scheme key becomes a Go name, whatever it is.
 func TestSchemeName(t *testing.T) {
 	for _, key := range []string{"Token", "api-key", "2fa", "tok }\nfunc init() {}"} {
-		if name := schemeName(key); !token.IsIdentifier(name) {
+		if name := NewNormalizer(true).schemeName(key); !token.IsIdentifier(name) {
 			t.Errorf("%q: %q is not a Go name", key, name)
 		}
 	}
@@ -65,7 +65,7 @@ func TestScopesOnce(t *testing.T) {
 		}
 
 		cfg := &configurator.Config{Package: "p", ComponentsPackage: "p", Compat: tt.compat}
-		n := NewNormalizer()
+		n := NewNormalizer(false)
 		g := New(n, NewType(n, cfg), cfg)
 		o := g.operations(swagger)[0]
 		got := fmt.Sprintf("%#v", jen.Add(g.operationLiteral(o, g.variants(o)[0])))
@@ -79,7 +79,7 @@ func TestScopesOnce(t *testing.T) {
 // v1 read "Bearer" and "digest" as basic.
 func TestHTTPSchemeName(t *testing.T) {
 	cfg := &configurator.Config{Package: "p", ComponentsPackage: "p", Compat: true}
-	n := NewNormalizer()
+	n := NewNormalizer(false)
 	g := New(n, NewType(n, cfg), cfg)
 	for scheme, want := range map[string]string{"bearer": `"Bearer "`, "Bearer": `"Bearer "`, "digest": `"Digest "`, "basic": `"Basic "`} {
 		got := fmt.Sprintf("%#v", g.extractor(&openapi3.SecurityScheme{Type: "http", Scheme: scheme}))

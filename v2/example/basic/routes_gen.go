@@ -56,7 +56,7 @@ const (
 )
 
 const (
-	SecuritySchemeApiKeyAuth oas.SecurityScheme = "ApiKeyAuth"
+	SecuritySchemeAPIKeyAuth oas.SecurityScheme = "ApiKeyAuth"
 	SecuritySchemeBasic      oas.SecurityScheme = "Basic"
 	SecuritySchemeBearer     oas.SecurityScheme = "Bearer"
 	SecuritySchemeCookie     oas.SecurityScheme = "Cookie"
@@ -65,14 +65,14 @@ const (
 // SecuritySchemas has the guard of each security scheme. A guard is written
 // once and checks every operation under its scheme.
 type SecuritySchemas struct {
-	ApiKeyAuth oas.Guard[ApiKeyAuthInput, string]
+	APIKeyAuth oas.Guard[APIKeyAuthInput, string]
 	Bearer     oas.Guard[BearerInput, string]
 	Cookie     oas.Guard[CookieInput, string]
 }
 
-// ApiKeyAuthInput is what every operation under ApiKeyAuth gives its guard: the
+// APIKeyAuthInput is what every operation under APIKeyAuth gives its guard: the
 // parameters they all have. A guard that needs more does not compile.
-type ApiKeyAuthInput interface {
+type APIKeyAuthInput interface {
 	oas.Input
 }
 
@@ -89,7 +89,7 @@ type CookieInput interface {
 }
 
 func mountSecurity(m *oas.Mux, s SecuritySchemas) {
-	m.Scheme(SecuritySchemeApiKeyAuth, oas.APIKeyHeader("X-API-Key"), nil)
+	m.Scheme(SecuritySchemeAPIKeyAuth, oas.APIKeyHeader("X-API-Key"), nil)
 	m.Scheme(SecuritySchemeBearer, oas.APIKeyHeader("Authorization"), nil)
 	m.Scheme(SecuritySchemeCookie, oas.APIKeyCookie("JSESSIONID"), nil)
 }
@@ -120,7 +120,7 @@ func mountAuth(m *oas.Mux, s AuthService, e Failures, g SecuritySchemas) {
 		return
 	}
 
-	m.Require("SecuritySchemas.ApiKeyAuth", g.ApiKeyAuth != nil)
+	m.Require("SecuritySchemas.APIKeyAuth", g.APIKeyAuth != nil)
 	m.Require("SecuritySchemas.Bearer", g.Bearer != nil)
 
 	oas.Handle(m, oas.Operation{
@@ -139,23 +139,23 @@ func mountAuth(m *oas.Mux, s AuthService, e Failures, g SecuritySchemas) {
 		Method:   "GET",
 		Name:     OperationGetSecureEndpoint,
 		Pattern:  "/secure-endpoint",
-		Security: [][]oas.SecurityScheme{{SecuritySchemeApiKeyAuth}},
+		Security: [][]oas.SecurityScheme{{SecuritySchemeAPIKeyAuth}},
 		Tags:     []string{"auth"},
 	}, (*GetSecureEndpointRequest).parse, s.GetSecureEndpoint, oas.Fails(401)).
-		Secure(SecuritySchemeApiKeyAuth, g.ApiKeyAuth, func(r *GetSecureEndpointRequest) (ApiKeyAuthInput, *string) {
-			return r, &r.Security.ApiKeyAuth
+		Secure(SecuritySchemeAPIKeyAuth, g.APIKeyAuth, func(r *GetSecureEndpointRequest) (APIKeyAuthInput, *string) {
+			return r, &r.Security.APIKeyAuth
 		})
 	oas.Handle(m, oas.Operation{
 		Audience:          oas.CompanyInternal,
 		Method:            "GET",
 		Name:              OperationGetSemiSecureEndpoint,
 		Pattern:           "/semi-secure-endpoint",
-		Security:          [][]oas.SecurityScheme{{SecuritySchemeApiKeyAuth}},
+		Security:          [][]oas.SecurityScheme{{SecuritySchemeAPIKeyAuth}},
 		SkipSecurityCheck: true,
 		Tags:              []string{"auth"},
 	}, (*GetSemiSecureEndpointRequest).parse, s.GetSemiSecureEndpoint, oas.Fails(400)).
-		SecureOptional(SecuritySchemeApiKeyAuth, g.ApiKeyAuth, func(r *GetSemiSecureEndpointRequest) (ApiKeyAuthInput, **string) {
-			return r, &r.Security.ApiKeyAuth
+		SecureOptional(SecuritySchemeAPIKeyAuth, g.APIKeyAuth, func(r *GetSemiSecureEndpointRequest) (APIKeyAuthInput, **string) {
+			return r, &r.Security.APIKeyAuth
 		})
 }
 
@@ -267,7 +267,7 @@ type opPostBearerEndpoint struct{}
 type PostBearerEndpointResponse = oas.Response[opPostBearerEndpoint]
 
 var (
-	PostBearerEndpoint200 = oas.Reply[oas.Content[opPostBearerEndpoint, PostBearerEndpoint200ApplicationJson]](200, "application/json")
+	PostBearerEndpoint200 = oas.Reply[oas.Content[opPostBearerEndpoint, PostBearerEndpoint200ApplicationJSON]](200, "application/json")
 	PostBearerEndpoint401 = oas.Reply[oas.Response[opPostBearerEndpoint]](401, "")
 )
 
@@ -354,14 +354,14 @@ type opGetSecureEndpoint struct{}
 type GetSecureEndpointResponse = oas.Response[opGetSecureEndpoint]
 
 var (
-	GetSecureEndpoint200 = oas.Reply[oas.Content[opGetSecureEndpoint, GetSecureEndpoint200ApplicationJson]](200, "application/json")
+	GetSecureEndpoint200 = oas.Reply[oas.Content[opGetSecureEndpoint, GetSecureEndpoint200ApplicationJSON]](200, "application/json")
 	GetSecureEndpoint401 = oas.Reply[oas.Response[opGetSecureEndpoint]](401, "")
 )
 
 type GetSecureEndpointRequest struct {
 	oas.Request[opGetSecureEndpoint]
 	Security struct {
-		ApiKeyAuth string
+		APIKeyAuth string
 	}
 }
 
@@ -372,14 +372,14 @@ type opGetSemiSecureEndpoint struct{}
 type GetSemiSecureEndpointResponse = oas.Response[opGetSemiSecureEndpoint]
 
 var (
-	GetSemiSecureEndpoint200 = oas.Reply[oas.Content[opGetSemiSecureEndpoint, GetSemiSecureEndpoint200ApplicationJson]](200, "application/json")
+	GetSemiSecureEndpoint200 = oas.Reply[oas.Content[opGetSemiSecureEndpoint, GetSemiSecureEndpoint200ApplicationJSON]](200, "application/json")
 	GetSemiSecureEndpoint400 = oas.Reply[oas.Response[opGetSemiSecureEndpoint]](400, "")
 )
 
 type GetSemiSecureEndpointRequest struct {
 	oas.Request[opGetSemiSecureEndpoint]
 	Security struct {
-		ApiKeyAuth *string
+		APIKeyAuth *string
 	}
 }
 

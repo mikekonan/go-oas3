@@ -26,7 +26,7 @@ func TestCompatOctetStreamBytes(t *testing.T) {
 	}
 
 	cfg := &configurator.Config{Package: "p", ComponentsPackage: "p", Compat: true}
-	n := NewNormalizer()
+	n := NewNormalizer(false)
 	g := New(n, NewType(n, cfg), cfg)
 	g.declared = map[string]string{}
 	o := g.operations(swagger)[0]

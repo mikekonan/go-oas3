@@ -53,8 +53,8 @@ type Failures interface {
 // The names of the operations, as Operation.Name holds them.
 const (
 	OperationGetBooks                 = "GetBooks"
-	OperationPostBooksApplicationJson = "PostBooksApplicationJson"
-	OperationPostBooksApplicationXml  = "PostBooksApplicationXml"
+	OperationPostBooksApplicationJSON = "PostBooksApplicationJson"
+	OperationPostBooksApplicationXML  = "PostBooksApplicationXml"
 	OperationGetBooksID               = "GetBooksID"
 	OperationPostFormats              = "PostFormats"
 	OperationPostMembersMember        = "PostMembersMember"
@@ -102,8 +102,8 @@ func mountSecurity(m *oas.Mux, s SecuritySchemas) {
 
 type BooksService interface {
 	GetBooks(ctx context.Context, req GetBooksRequest) GetBooksResponse
-	PostBooksApplicationJson(ctx context.Context, req PostBooksApplicationJsonRequest) PostBooksResponse
-	PostBooksApplicationXml(ctx context.Context, req PostBooksApplicationXmlRequest) PostBooksResponse
+	PostBooksApplicationJSON(ctx context.Context, req PostBooksApplicationJSONRequest) PostBooksResponse
+	PostBooksApplicationXML(ctx context.Context, req PostBooksApplicationXMLRequest) PostBooksResponse
 	GetBooksID(ctx context.Context, req GetBooksIDRequest) GetBooksIDResponse
 	PostFormats(ctx context.Context, req PostFormatsRequest) PostFormatsResponse
 	GetRacks(ctx context.Context, req GetRacksRequest) GetRacksResponse
@@ -141,19 +141,19 @@ func mountBooks(m *oas.Mux, s BooksService, e Failures) {
 		BodyRequired: true,
 		ContentType:  "application/json",
 		Method:       "POST",
-		Name:         OperationPostBooksApplicationJson,
+		Name:         OperationPostBooksApplicationJSON,
 		Pattern:      "/books",
 		Tags:         []string{"books"},
-	}, (*PostBooksApplicationJsonRequest).parse, s.PostBooksApplicationJson)
+	}, (*PostBooksApplicationJSONRequest).parse, s.PostBooksApplicationJSON)
 	oas.Handle(m, oas.Operation{
 		Audience:     oas.CompanyInternal,
 		BodyRequired: true,
 		ContentType:  "application/xml",
 		Method:       "POST",
-		Name:         OperationPostBooksApplicationXml,
+		Name:         OperationPostBooksApplicationXML,
 		Pattern:      "/books",
 		Tags:         []string{"books"},
-	}, (*PostBooksApplicationXmlRequest).parse, s.PostBooksApplicationXml)
+	}, (*PostBooksApplicationXMLRequest).parse, s.PostBooksApplicationXML)
 	oas.Handle(m, oas.Operation{
 		Audience: oas.ExternalPublic,
 		Method:   "GET",
@@ -472,22 +472,22 @@ var (
 	PostBooks200 = oas.Reply[oas.Content[opPostBooks, Seen]](200, "application/json")
 )
 
-type PostBooksApplicationJsonRequest struct {
+type PostBooksApplicationJSONRequest struct {
 	oas.Request[opPostBooks]
 	Body Book
 }
 
-func (r *PostBooksApplicationJsonRequest) parse(p *oas.Parser) {
+func (r *PostBooksApplicationJSONRequest) parse(p *oas.Parser) {
 	p.Body(&r.Body, oas.JSON)
 	p.Validate(oas.InBody, &r.Body, r.Body.Validate)
 }
 
-type PostBooksApplicationXmlRequest struct {
+type PostBooksApplicationXMLRequest struct {
 	oas.Request[opPostBooks]
 	Body Copy
 }
 
-func (r *PostBooksApplicationXmlRequest) parse(p *oas.Parser) {
+func (r *PostBooksApplicationXMLRequest) parse(p *oas.Parser) {
 	p.Body(&r.Body, oas.XML)
 	p.Validate(oas.InBody, &r.Body, r.Body.Validate)
 }
@@ -530,7 +530,7 @@ type opPostFormats struct{}
 type PostFormatsResponse = oas.Response[opPostFormats]
 
 var (
-	PostFormats200 = oas.Reply[oas.Headers[PostFormats200Headers, oas.Content[opPostFormats, PostFormats200ApplicationJson]]](200, "application/json")
+	PostFormats200 = oas.Reply[oas.Headers[PostFormats200Headers, oas.Content[opPostFormats, PostFormats200ApplicationJSON]]](200, "application/json")
 	PostFormats400 = oas.Reply[oas.Response[opPostFormats]](400, "")
 )
 
@@ -678,9 +678,9 @@ type opGetRacks struct{}
 type GetRacksResponse = oas.Response[opGetRacks]
 
 var (
-	GetRacks200     = oas.NotNull(oas.Reply[oas.Content[opGetRacks, GetRacks200ApplicationJson]](200, "application/json"), "[]")
-	GetRacks201     = oas.NotNull(oas.Reply[oas.Content[opGetRacks, GetRacks201ApplicationJson]](201, "application/json"), "{}")
-	GetRacks203     = oas.Reply[oas.Content[opGetRacks, GetRacks203ApplicationJson]](203, "application/json")
+	GetRacks200     = oas.NotNull(oas.Reply[oas.Content[opGetRacks, GetRacks200ApplicationJSON]](200, "application/json"), "[]")
+	GetRacks201     = oas.NotNull(oas.Reply[oas.Content[opGetRacks, GetRacks201ApplicationJSON]](201, "application/json"), "{}")
+	GetRacks203     = oas.Reply[oas.Content[opGetRacks, GetRacks203ApplicationJSON]](203, "application/json")
 	GetRacks304     = oas.Reply[oas.Response[opGetRacks]](304, "")
 	GetRacksDefault = oas.Default[oas.AnyStatus[oas.Content[opGetRacks, Problem]]]("application/json", 200, 201, 203, 304)
 )

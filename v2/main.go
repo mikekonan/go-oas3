@@ -72,7 +72,7 @@ func main() {
 		log.Fatal(err.Error())
 	}
 
-	normalizer := generator.NewNormalizer()
+	normalizer := generator.NewNormalizer(!cfg.Compat)
 	typeFiller := generator.NewType(normalizer, cfg)
 	app := application.New(
 		loader.New(cfg),

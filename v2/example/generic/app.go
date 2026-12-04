@@ -40,7 +40,7 @@ func (widgetsService) GetWidgetsEcho(_ context.Context, _ GetWidgetsEchoRequest)
 
 // GetWidgetsMulti picks the XML variant of the 200 response.
 func (widgetsService) GetWidgetsMulti(_ context.Context, _ GetWidgetsMultiRequest) GetWidgetsMultiResponse {
-	return GetWidgetsMulti200Xml.Body(Widget{ID: "multi-1", Name: "xml-body"})
+	return GetWidgetsMulti200XML.Body(Widget{ID: "multi-1", Name: "xml-body"})
 }
 
 // GetWidgetsList returns the body schema that shares the v1 response name.

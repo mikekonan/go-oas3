@@ -43,18 +43,18 @@ func (transactionsService) DeleteTransactionsUUID(_ context.Context, req DeleteT
 type authService struct{}
 
 func (authService) GetSecureEndpoint(_ context.Context, _ GetSecureEndpointRequest) GetSecureEndpointResponse {
-	return GetSecureEndpoint200.Body(GetSecureEndpoint200ApplicationJson{Message: "Hello from secure endpoint"})
+	return GetSecureEndpoint200.Body(GetSecureEndpoint200ApplicationJSON{Message: "Hello from secure endpoint"})
 }
 
 func (authService) GetSemiSecureEndpoint(_ context.Context, _ GetSemiSecureEndpointRequest) GetSemiSecureEndpointResponse {
-	return GetSemiSecureEndpoint200.Body(GetSemiSecureEndpoint200ApplicationJson{
+	return GetSemiSecureEndpoint200.Body(GetSemiSecureEndpoint200ApplicationJSON{
 		Message: "Hello from semi-secure endpoint",
-		ApiKey:  "received",
+		APIKey:  "received",
 	})
 }
 
 func (authService) PostBearerEndpoint(_ context.Context, _ PostBearerEndpointRequest) PostBearerEndpointResponse {
-	return PostBearerEndpoint200.Body(PostBearerEndpoint200ApplicationJson{Message: "Hello from bearer endpoint"})
+	return PostBearerEndpoint200.Body(PostBearerEndpoint200ApplicationJSON{Message: "Hello from bearer endpoint"})
 }
 
 type callbacksService struct{}
@@ -107,7 +107,7 @@ func NewApp() (*http.Server, error) {
 		Callbacks:    callbacksService{},
 		Transactions: transactionsService{},
 		SecuritySchemas: SecuritySchemas{
-			ApiKeyAuth: present[ApiKeyAuthInput]{},
+			APIKeyAuth: present[APIKeyAuthInput]{},
 			Bearer:     present[BearerInput]{},
 			Cookie:     present[CookieInput]{},
 		},

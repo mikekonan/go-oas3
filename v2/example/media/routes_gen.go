@@ -235,7 +235,7 @@ type opPostFeeds struct{}
 type PostFeedsResponse = oas.Response[opPostFeeds]
 
 var (
-	PostFeeds200 = oas.Reply[oas.Binary[opPostFeeds, PostFeeds200ApplicationAtomXml]](200, "application/atom+xml")
+	PostFeeds200 = oas.Reply[oas.Binary[opPostFeeds, PostFeeds200ApplicationAtomXML]](200, "application/atom+xml")
 	PostFeeds400 = oas.Reply[oas.Response[opPostFeeds]](400, "")
 )
 
@@ -293,7 +293,7 @@ type opPostLines struct{}
 type PostLinesResponse = oas.Response[opPostLines]
 
 var (
-	PostLines200 = oas.Reply[oas.Content[opPostLines, PostLines200TextXml]](200, "text/xml")
+	PostLines200 = oas.Reply[oas.Content[opPostLines, PostLines200TextXML]](200, "text/xml")
 	PostLines400 = oas.Reply[oas.Response[opPostLines]](400, "")
 )
 

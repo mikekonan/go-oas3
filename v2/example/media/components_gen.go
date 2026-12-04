@@ -16,7 +16,7 @@ var (
 	errInvalidLineUnitEnumEnumValue                 = errors.New("invalid LineUnitEnum enum value")
 	errInvalidManifestModeEnumEnumValue             = errors.New("invalid ManifestModeEnum enum value")
 	errInvalidPostGradesRequestBodyEnumValue        = errors.New("invalid PostGradesRequestBody enum value")
-	errInvalidPostLines200TextXmlUnitEnumEnumValue  = errors.New("invalid PostLines200TextXmlUnitEnum enum value")
+	errInvalidPostLines200TextXMLUnitEnumEnumValue  = errors.New("invalid PostLines200TextXMLUnitEnum enum value")
 	errInvalidPostLinesRequestBodyUnitEnumEnumValue = errors.New("invalid PostLinesRequestBodyUnitEnum enum value")
 	errNameIsRequired                               = errors.New("name is required")
 	errQtyIsRequired                                = errors.New("qty is required")
@@ -334,25 +334,25 @@ type PutRoutesRequestBody = []byte
 
 type GetReports200TextCsv = string
 
-type PostFeeds200ApplicationAtomXml = string
+type PostFeeds200ApplicationAtomXML = string
 
-type PostLines200TextXml struct {
+type PostLines200TextXML struct {
 	XMLName xml.Name                    `json:"-" xml:"line"`
 	Note    string                      `json:"note,omitzero" xml:"note,attr,omitempty"`
 	Qty     int                         `json:"qty" xml:"qty"`
-	Unit    PostLines200TextXmlUnitEnum `json:"unit" xml:"unit"`
+	Unit    PostLines200TextXMLUnitEnum `json:"unit" xml:"unit"`
 }
 
-func (body *PostLines200TextXml) UnmarshalJSON(data []byte) error {
-	type plain PostLines200TextXml
-	type postLines200TextXml struct {
+func (body *PostLines200TextXML) UnmarshalJSON(data []byte) error {
+	type plain PostLines200TextXML
+	type postLines200TextXML struct {
 		plain
 		XMLName xml.Name                     `json:"-" xml:"line"`
 		Qty     *int                         `json:"qty" xml:"qty"`
-		Unit    *PostLines200TextXmlUnitEnum `json:"unit" xml:"unit"`
+		Unit    *PostLines200TextXMLUnitEnum `json:"unit" xml:"unit"`
 	}
 
-	var value postLines200TextXml
+	var value postLines200TextXML
 	if err := json.Unmarshal(data, &value); err != nil {
 		return err
 	}
@@ -365,21 +365,21 @@ func (body *PostLines200TextXml) UnmarshalJSON(data []byte) error {
 		return err
 	}
 
-	*body = PostLines200TextXml(value.plain)
+	*body = PostLines200TextXML(value.plain)
 
 	return nil
 }
 
-func (body *PostLines200TextXml) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
-	type plain PostLines200TextXml
-	type postLines200TextXml struct {
+func (body *PostLines200TextXML) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	type plain PostLines200TextXML
+	type postLines200TextXML struct {
 		plain
 		XMLName xml.Name                      `json:"-" xml:"line"`
 		Qty     []int                         `xml:"qty"`
-		Unit    []PostLines200TextXmlUnitEnum `xml:"unit"`
+		Unit    []PostLines200TextXMLUnitEnum `xml:"unit"`
 	}
 
-	var value postLines200TextXml
+	var value postLines200TextXML
 	if err := d.DecodeElement(&value, &start); err != nil {
 		return err
 	}
@@ -392,29 +392,29 @@ func (body *PostLines200TextXml) UnmarshalXML(d *xml.Decoder, start xml.StartEle
 		return err
 	}
 
-	*body = PostLines200TextXml(value.plain)
+	*body = PostLines200TextXML(value.plain)
 
 	return nil
 }
 
-func (body PostLines200TextXml) MarshalJSON() ([]byte, error) {
-	type plain PostLines200TextXml
-	var zero PostLines200TextXml
+func (body PostLines200TextXML) MarshalJSON() ([]byte, error) {
+	type plain PostLines200TextXML
+	var zero PostLines200TextXML
 	body.Note = zero.Note
 
 	return json.Marshal(plain(body))
 }
 
-func (body PostLines200TextXml) MarshalXML(e *xml.Encoder, start xml.StartElement) error {
-	type plain PostLines200TextXml
-	var zero PostLines200TextXml
+func (body PostLines200TextXML) MarshalXML(e *xml.Encoder, start xml.StartElement) error {
+	type plain PostLines200TextXML
+	var zero PostLines200TextXML
 	body.Note = zero.Note
 	start.Name = xml.Name{Local: "line"}
 
 	return e.EncodeElement(plain(body), start)
 }
 
-func (body PostLines200TextXml) Validate() error {
+func (body PostLines200TextXML) Validate() error {
 	return validation.ValidateStruct(&body,
 		validation.Field(&body.Qty, validation.Required, validation.Min(1)))
 }
@@ -498,22 +498,22 @@ func (enum *PostLinesRequestBodyUnitEnum) UnmarshalText(text []byte) error {
 	return oas.TextEnum(text, enum)
 }
 
-type PostLines200TextXmlUnitEnum string
+type PostLines200TextXMLUnitEnum string
 
 var (
-	PostLines200TextXmlUnitEnumBox PostLines200TextXmlUnitEnum = "box"
-	PostLines200TextXmlUnitEnumBag PostLines200TextXmlUnitEnum = "bag"
+	PostLines200TextXMLUnitEnumBox PostLines200TextXMLUnitEnum = "box"
+	PostLines200TextXMLUnitEnumBag PostLines200TextXMLUnitEnum = "bag"
 )
 
-func (enum PostLines200TextXmlUnitEnum) Check() error {
-	return oas.OneOf(enum, errInvalidPostLines200TextXmlUnitEnumEnumValue, PostLines200TextXmlUnitEnumBox, PostLines200TextXmlUnitEnumBag)
+func (enum PostLines200TextXMLUnitEnum) Check() error {
+	return oas.OneOf(enum, errInvalidPostLines200TextXMLUnitEnumEnumValue, PostLines200TextXMLUnitEnumBox, PostLines200TextXMLUnitEnumBag)
 }
 
-func (enum *PostLines200TextXmlUnitEnum) UnmarshalJSON(data []byte) error {
+func (enum *PostLines200TextXMLUnitEnum) UnmarshalJSON(data []byte) error {
 	return oas.DecodeEnum(data, enum)
 }
 
-func (enum *PostLines200TextXmlUnitEnum) UnmarshalText(text []byte) error {
+func (enum *PostLines200TextXMLUnitEnum) UnmarshalText(text []byte) error {
 	return oas.TextEnum(text, enum)
 }
 

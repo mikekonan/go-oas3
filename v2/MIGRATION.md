@@ -19,6 +19,14 @@ bad requests itself and checks more input; the lists are in "Failures" and
 the flag: v1.0.81 and v2 `-compat` answer the same requests with the same
 status, headers, body and hook calls.
 
+Without `-compat`, a Go name writes ID, JSON, URL and the other
+initialisms of stylecheck in upper case anywhere in the name, so a service
+that implements the generated interfaces passes the linter without
+`//nolint`: `GetItemsIdRev` becomes `GetItemsIDRev`, and
+`PostBooksApplicationJson` becomes `PostBooksApplicationJSON`. `op.Name`
+keeps the v1 spelling, `"GetItemsIdRev"`, so logs and metrics that key on
+it do not change. `-compat` keeps the v1 names.
+
 ## go-oas3 migrate
 
 `go-oas3 migrate` rewrites the code that uses the v1 generated package.
@@ -1135,7 +1143,8 @@ The `names` block lists the v1 exported names that v2 does not have, as
 regular expressions. The builder types are replaced by the status variables
 above; `GetHeader` by the `Header` field. A schema type without required and
 `x-go-string-trimmable` properties has no `UnmarshalJSON`: `encoding/json`
-decodes it the same way.
+decodes it the same way. A name that only changed the case of an
+initialism is not listed.
 
 ```names
 ^[A-Za-z0-9]+ResponseBuilder(\.Build)?$

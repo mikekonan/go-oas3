@@ -172,7 +172,9 @@ func New(normalizer *Normalizer, typee *Type, config *configurator.Config) *Gene
 	}
 }
 
-func NewNormalizer() *Normalizer { return &Normalizer{} }
+// NewNormalizer with initialisms writes ID, JSON, URL and the like in upper
+// case anywhere in a name; without, it keeps the v1 names.
+func NewNormalizer(initialisms bool) *Normalizer { return &Normalizer{initialisms: initialisms} }
 
 func NewType(normalizer *Normalizer, config *configurator.Config) *Type {
 	return &Type{normalizer: normalizer, config: config}

@@ -89,7 +89,7 @@ Box: {allOf: [{properties: {id: {type: string}}}, {properties: {id: {type: integ
 			}
 
 			cfg := &configurator.Config{Package: "p", ComponentsPackage: "p"}
-			n := NewNormalizer()
+			n := NewNormalizer(false)
 			err = errors.Join(New(n, NewType(n, cfg), cfg).flattenAllOf(swagger, nil)...)
 			switch {
 			case c.err == "" && err != nil:

@@ -54,7 +54,7 @@ const (
 	OperationPostItems     = "PostItems"
 	OperationDeleteItemsID = "DeleteItemsID"
 	OperationPutItemsID    = "PutItemsID"
-	OperationGetItemsIdRev = "GetItemsIdRev"
+	OperationGetItemsIDRev = "GetItemsIdRev"
 	OperationGetKeys       = "GetKeys"
 	OperationGetKeysSkip   = "GetKeysSkip"
 	OperationGetShelves    = "GetShelves"
@@ -214,7 +214,7 @@ type ItemsService interface {
 	PostItems(ctx context.Context, req PostItemsRequest) PostItemsResponse
 	DeleteItemsID(ctx context.Context, req DeleteItemsIDRequest) DeleteItemsIDResponse
 	PutItemsID(ctx context.Context, req PutItemsIDRequest) PutItemsIDResponse
-	GetItemsIdRev(ctx context.Context, req GetItemsIdRevRequest) GetItemsIdRevResponse
+	GetItemsIDRev(ctx context.Context, req GetItemsIDRevRequest) GetItemsIDRevResponse
 }
 
 // ItemsHandler mounts the operations of Items on r and returns r. It serves as v1
@@ -274,10 +274,10 @@ func mountItems(m *oas.Mux, s ItemsService, e Failures, g SecuritySchemas) {
 	oas.Handle(m, oas.Operation{
 		Audience: oas.CompanyInternal,
 		Method:   "GET",
-		Name:     OperationGetItemsIdRev,
+		Name:     OperationGetItemsIDRev,
 		Pattern:  "/items/{id}/{rev}",
 		Tags:     []string{"items"},
-	}, (*GetItemsIdRevRequest).parse, s.GetItemsIdRev, oas.Fails(400).Body("application/json", e, Failures.Echo))
+	}, (*GetItemsIDRevRequest).parse, s.GetItemsIDRev, oas.Fails(400).Body("application/json", e, Failures.Echo))
 }
 
 type ShelvesService interface {
@@ -495,52 +495,52 @@ func (r *PutItemsIDRequest) parse(p *oas.Parser) {
 	p.Body(&r.Body, oas.JSON)
 }
 
-type opGetItemsIdRev struct{}
+type opGetItemsIDRev struct{}
 
-type GetItemsIdRevResponse = oas.Response[opGetItemsIdRev]
+type GetItemsIDRevResponse = oas.Response[opGetItemsIDRev]
 
 var (
-	GetItemsIdRev200 = oas.Reply[oas.Content[opGetItemsIdRev, Echo]](200, "application/json")
-	GetItemsIdRev400 = oas.Reply[oas.Content[opGetItemsIdRev, Echo]](400, "application/json")
+	GetItemsIDRev200 = oas.Reply[oas.Content[opGetItemsIDRev, Echo]](200, "application/json")
+	GetItemsIDRev400 = oas.Reply[oas.Content[opGetItemsIDRev, Echo]](400, "application/json")
 )
 
-type GetItemsIdRevRequestHeader struct {
+type GetItemsIDRevRequestHeader struct {
 	XCount int    `json:"x-count" xml:"x-count"`
 	XTrace string `json:"x-trace" xml:"x-trace"`
 }
 
-func (header GetItemsIdRevRequestHeader) GetXCount() int {
+func (header GetItemsIDRevRequestHeader) GetXCount() int {
 	return header.XCount
 }
 
-func (header GetItemsIdRevRequestHeader) GetXTrace() string {
+func (header GetItemsIDRevRequestHeader) GetXTrace() string {
 	return header.XTrace
 }
 
-func (header GetItemsIdRevRequestHeader) Validate() error {
+func (header GetItemsIDRevRequestHeader) Validate() error {
 	return validation.ValidateStruct(&header,
 		validation.Field(&header.XTrace, validation.RuneLength(0, 6)))
 }
 
-type GetItemsIdRevRequestPath struct {
+type GetItemsIDRevRequestPath struct {
 	ID  string `json:"id" xml:"id"`
 	Rev int    `json:"rev" xml:"rev"`
 }
 
-func (path GetItemsIdRevRequestPath) GetID() string {
+func (path GetItemsIDRevRequestPath) GetID() string {
 	return path.ID
 }
 
-func (path GetItemsIdRevRequestPath) GetRev() int {
+func (path GetItemsIDRevRequestPath) GetRev() int {
 	return path.Rev
 }
 
-func (path GetItemsIdRevRequestPath) Validate() error {
+func (path GetItemsIDRevRequestPath) Validate() error {
 	return validation.ValidateStruct(&path,
 		validation.Field(&path.ID, validation.Required, validation.RuneLength(3, 0), validation.Match(oas.Regexp("^[a-z0-9-]+$"))))
 }
 
-type GetItemsIdRevRequestQuery struct {
+type GetItemsIDRevRequestQuery struct {
 	Active bool      `json:"active" xml:"active"`
 	Kind   Kind      `json:"kind" xml:"kind"`
 	Limit  int       `json:"limit" xml:"limit"`
@@ -549,45 +549,45 @@ type GetItemsIdRevRequestQuery struct {
 	Since  time.Time `json:"since" xml:"since"`
 }
 
-func (query GetItemsIdRevRequestQuery) GetActive() bool {
+func (query GetItemsIDRevRequestQuery) GetActive() bool {
 	return query.Active
 }
 
-func (query GetItemsIdRevRequestQuery) GetKind() Kind {
+func (query GetItemsIDRevRequestQuery) GetKind() Kind {
 	return query.Kind
 }
 
-func (query GetItemsIdRevRequestQuery) GetLimit() int {
+func (query GetItemsIDRevRequestQuery) GetLimit() int {
 	return query.Limit
 }
 
-func (query GetItemsIdRevRequestQuery) GetName() string {
+func (query GetItemsIDRevRequestQuery) GetName() string {
 	return query.Name
 }
 
-func (query GetItemsIdRevRequestQuery) GetRef() uuid.UUID {
+func (query GetItemsIDRevRequestQuery) GetRef() uuid.UUID {
 	return query.Ref
 }
 
-func (query GetItemsIdRevRequestQuery) GetSince() time.Time {
+func (query GetItemsIDRevRequestQuery) GetSince() time.Time {
 	return query.Since
 }
 
-func (query GetItemsIdRevRequestQuery) Validate() error {
+func (query GetItemsIDRevRequestQuery) Validate() error {
 	return validation.ValidateStruct(&query,
 		validation.Field(&query.Limit, validation.Required, validation.Min(1), validation.Max(50)),
 		validation.Field(&query.Name, validation.Skip.When(query.Name == ""), validation.RuneLength(0, 8)),
 		validation.Field(&query.Since, validation.Skip.When(reflect.ValueOf(query.Since).IsZero())))
 }
 
-type GetItemsIdRevRequest struct {
-	oas.Request[opGetItemsIdRev]
-	Header GetItemsIdRevRequestHeader
-	Path   GetItemsIdRevRequestPath
-	Query  GetItemsIdRevRequestQuery
+type GetItemsIDRevRequest struct {
+	oas.Request[opGetItemsIDRev]
+	Header GetItemsIDRevRequestHeader
+	Path   GetItemsIDRevRequestPath
+	Query  GetItemsIDRevRequestQuery
 }
 
-func (r *GetItemsIdRevRequest) parse(p *oas.Parser) {
+func (r *GetItemsIDRevRequest) parse(p *oas.Parser) {
 	p.Header("x-trace", &r.Header.XTrace, oas.Str, oas.Required)
 	p.Header("x-count", &r.Header.XCount, oas.Int, oas.Optional)
 	p.Validate(oas.InHeader, &r.Header, r.Header.Validate)
@@ -647,8 +647,8 @@ type opGetShelves struct{}
 type GetShelvesResponse = oas.Response[opGetShelves]
 
 var (
-	GetShelves200Json = oas.Reply[oas.Content[opGetShelves, Shelf]](200, "application/json")
-	GetShelves200Xml  = oas.Reply[oas.Content[opGetShelves, Shelf]](200, "application/xml")
+	GetShelves200JSON = oas.Reply[oas.Content[opGetShelves, Shelf]](200, "application/json")
+	GetShelves200XML  = oas.Reply[oas.Content[opGetShelves, Shelf]](200, "application/xml")
 	GetShelves500     = oas.Reply[oas.Content[opGetShelves, Echo]](500, "application/json")
 )
 

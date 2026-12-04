@@ -388,7 +388,7 @@ func TestMount(t *testing.T) {
 // undeclaredService answers with a status that the spec does not declare.
 type undeclaredService struct{ booksService }
 
-func (undeclaredService) PostBooksApplicationJson(context.Context, PostBooksApplicationJsonRequest) PostBooksResponse {
+func (undeclaredService) PostBooksApplicationJSON(context.Context, PostBooksApplicationJSONRequest) PostBooksResponse {
 	return oas.Pick(http.StatusNotFound, PostBooks200).Body(Seen{})
 }
 
@@ -415,7 +415,7 @@ func TestUndeclaredStatus(t *testing.T) {
 	req.Header.Set("Content-Type", "application/json")
 	router.ServeHTTP(w, req)
 
-	if w.Code != http.StatusInternalServerError || got.Status != http.StatusNotFound || got.Op == nil || got.Op.Name != OperationPostBooksApplicationJson {
+	if w.Code != http.StatusInternalServerError || got.Status != http.StatusNotFound || got.Op == nil || got.Op.Name != "PostBooksApplicationJson" {
 		t.Fatalf("status %d, event %+v", w.Code, got)
 	}
 }

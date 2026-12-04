@@ -55,13 +55,13 @@ func (v2newService) Echo(_ context.Context, _ oas.Operation, f oas.Failure) v2ne
 	return v2new.Echo{Error: f.Message}
 }
 
-func (v2newService) GetItemsIdRev(_ context.Context, req v2new.GetItemsIdRevRequest) v2new.GetItemsIdRevResponse {
+func (v2newService) GetItemsIDRev(_ context.Context, req v2new.GetItemsIDRevRequest) v2new.GetItemsIDRevResponse {
 	body := v2newEcho(req.ProcessingResult, req.Header, req.Path, req.Query)
 	if req.ProcessingResult.Err() != nil {
-		return v2new.GetItemsIdRev400.Body(body)
+		return v2new.GetItemsIDRev400.Body(body)
 	}
 
-	return v2new.GetItemsIdRev200.Body(body)
+	return v2new.GetItemsIDRev200.Body(body)
 }
 
 func (v2newService) PostItems(_ context.Context, req v2new.PostItemsRequest) v2new.PostItemsResponse {
@@ -139,10 +139,10 @@ func (v2newService) GetShelves(_ context.Context, req v2new.GetShelvesRequest) v
 	shelf := v2new.Shelf{ID: 1, Name: req.Query.Format}
 	switch req.Query.Format {
 	case "xml":
-		return v2new.GetShelves200Xml.Body(shelf)
+		return v2new.GetShelves200XML.Body(shelf)
 	case "none":
 		return v2new.GetShelves500.Body(v2newEcho(req.ProcessingResult, req.Query))
 	default:
-		return v2new.GetShelves200Json.Body(shelf)
+		return v2new.GetShelves200JSON.Body(shelf)
 	}
 }

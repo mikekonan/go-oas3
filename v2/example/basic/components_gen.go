@@ -148,17 +148,17 @@ func (body *UpdateTransactionRequest) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-type GetSecureEndpoint200ApplicationJson struct {
+type GetSecureEndpoint200ApplicationJSON struct {
 	Message string `json:"message"`
 }
 
-func (body *GetSecureEndpoint200ApplicationJson) UnmarshalJSON(data []byte) error {
-	type plain GetSecureEndpoint200ApplicationJson
-	type getSecureEndpoint200ApplicationJson struct {
+func (body *GetSecureEndpoint200ApplicationJSON) UnmarshalJSON(data []byte) error {
+	type plain GetSecureEndpoint200ApplicationJSON
+	type getSecureEndpoint200ApplicationJSON struct {
 		plain
 	}
 
-	var value getSecureEndpoint200ApplicationJson
+	var value getSecureEndpoint200ApplicationJSON
 	if err := json.Unmarshal(data, &value); err != nil {
 		return err
 	}
@@ -167,27 +167,27 @@ func (body *GetSecureEndpoint200ApplicationJson) UnmarshalJSON(data []byte) erro
 		return err
 	}
 
-	*body = GetSecureEndpoint200ApplicationJson(value.plain)
+	*body = GetSecureEndpoint200ApplicationJSON(value.plain)
 
 	return nil
 }
 
-func (body GetSecureEndpoint200ApplicationJson) Validate() error {
+func (body GetSecureEndpoint200ApplicationJSON) Validate() error {
 	return nil
 }
 
-type GetSemiSecureEndpoint200ApplicationJson struct {
-	ApiKey  string `json:"apiKey"`
+type GetSemiSecureEndpoint200ApplicationJSON struct {
+	APIKey  string `json:"apiKey"`
 	Message string `json:"message"`
 }
 
-func (body *GetSemiSecureEndpoint200ApplicationJson) UnmarshalJSON(data []byte) error {
-	type plain GetSemiSecureEndpoint200ApplicationJson
-	type getSemiSecureEndpoint200ApplicationJson struct {
+func (body *GetSemiSecureEndpoint200ApplicationJSON) UnmarshalJSON(data []byte) error {
+	type plain GetSemiSecureEndpoint200ApplicationJSON
+	type getSemiSecureEndpoint200ApplicationJSON struct {
 		plain
 	}
 
-	var value getSemiSecureEndpoint200ApplicationJson
+	var value getSemiSecureEndpoint200ApplicationJSON
 	if err := json.Unmarshal(data, &value); err != nil {
 		return err
 	}
@@ -196,26 +196,26 @@ func (body *GetSemiSecureEndpoint200ApplicationJson) UnmarshalJSON(data []byte) 
 		return err
 	}
 
-	*body = GetSemiSecureEndpoint200ApplicationJson(value.plain)
+	*body = GetSemiSecureEndpoint200ApplicationJSON(value.plain)
 
 	return nil
 }
 
-func (body GetSemiSecureEndpoint200ApplicationJson) Validate() error {
+func (body GetSemiSecureEndpoint200ApplicationJSON) Validate() error {
 	return nil
 }
 
-type PostBearerEndpoint200ApplicationJson struct {
+type PostBearerEndpoint200ApplicationJSON struct {
 	Message string `json:"message"`
 }
 
-func (body *PostBearerEndpoint200ApplicationJson) UnmarshalJSON(data []byte) error {
-	type plain PostBearerEndpoint200ApplicationJson
-	type postBearerEndpoint200ApplicationJson struct {
+func (body *PostBearerEndpoint200ApplicationJSON) UnmarshalJSON(data []byte) error {
+	type plain PostBearerEndpoint200ApplicationJSON
+	type postBearerEndpoint200ApplicationJSON struct {
 		plain
 	}
 
-	var value postBearerEndpoint200ApplicationJson
+	var value postBearerEndpoint200ApplicationJSON
 	if err := json.Unmarshal(data, &value); err != nil {
 		return err
 	}
@@ -224,12 +224,12 @@ func (body *PostBearerEndpoint200ApplicationJson) UnmarshalJSON(data []byte) err
 		return err
 	}
 
-	*body = PostBearerEndpoint200ApplicationJson(value.plain)
+	*body = PostBearerEndpoint200ApplicationJSON(value.plain)
 
 	return nil
 }
 
-func (body PostBearerEndpoint200ApplicationJson) Validate() error {
+func (body PostBearerEndpoint200ApplicationJSON) Validate() error {
 	return nil
 }
 

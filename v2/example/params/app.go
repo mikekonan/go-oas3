@@ -209,7 +209,7 @@ func (booksService) PostFormats(_ context.Context, req PostFormatsRequest) PostF
 		headers.XLayout = new(string(req.Body.Layout))
 	}
 
-	return PostFormats200.Headers(headers).Body(PostFormats200ApplicationJson(format))
+	return PostFormats200.Headers(headers).Body(PostFormats200ApplicationJSON(format))
 }
 
 // GetBooksID fails with errNoBook for 404 and with an unknown error for
@@ -240,16 +240,16 @@ func (booksService) GetRacks(_ context.Context, req GetRacksRequest) GetRacksRes
 	}
 }
 
-// PostBooksApplicationJson and PostBooksApplicationXml tell which content
+// PostBooksApplicationJSON and PostBooksApplicationXML tell which content
 // type got the request. They read ProcessingResult as v1 did, so newServer
 // passes their bad requests with PassBadRequests.
-func (booksService) PostBooksApplicationJson(_ context.Context, req PostBooksApplicationJsonRequest) PostBooksResponse {
+func (booksService) PostBooksApplicationJSON(_ context.Context, req PostBooksApplicationJSONRequest) PostBooksResponse {
 	b := req.Body
 
 	return seenBook("json", req.ProcessingResult.Err(), Seen{Title: b.Title, Page: b.Copies, Kind: b.Lang})
 }
 
-func (booksService) PostBooksApplicationXml(_ context.Context, req PostBooksApplicationXmlRequest) PostBooksResponse {
+func (booksService) PostBooksApplicationXML(_ context.Context, req PostBooksApplicationXMLRequest) PostBooksResponse {
 	return seenBook("xml", req.ProcessingResult.Err(), Seen{Page: req.Body.Copies, Tags: req.Body.Marks})
 }
 

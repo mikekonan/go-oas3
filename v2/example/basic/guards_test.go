@@ -32,7 +32,7 @@ func TestHandlerTakesItsGuards(t *testing.T) {
 // operation runs.
 func TestMountNeedsGuards(t *testing.T) {
 	err := Mount(chi.NewRouter(), Services{Auth: authService{}, Callbacks: callbacksService{}, Transactions: transactionsService{},
-		SecuritySchemas: SecuritySchemas{ApiKeyAuth: present[ApiKeyAuthInput]{}, Bearer: present[BearerInput]{}}}, failures{})
+		SecuritySchemas: SecuritySchemas{APIKeyAuth: present[APIKeyAuthInput]{}, Bearer: present[BearerInput]{}}}, failures{})
 	if err == nil || !strings.Contains(err.Error(), "SecuritySchemas.Cookie") {
 		t.Fatalf("mount: %v", err)
 	}
@@ -44,7 +44,7 @@ func TestMountNeedsGuards(t *testing.T) {
 func TestSkipLeavesATagToAnotherHandler(t *testing.T) {
 	r := chi.NewRouter()
 	s := Services{Auth: authService{}, Transactions: transactionsService{},
-		SecuritySchemas: SecuritySchemas{ApiKeyAuth: present[ApiKeyAuthInput]{}, Bearer: present[BearerInput]{}, Cookie: present[CookieInput]{}}}
+		SecuritySchemas: SecuritySchemas{APIKeyAuth: present[APIKeyAuthInput]{}, Bearer: present[BearerInput]{}, Cookie: present[CookieInput]{}}}
 	if err := Mount(r, s, failures{}, oas.Skip("Callbacks")); err != nil {
 		t.Fatalf("mount: %v", err)
 	}

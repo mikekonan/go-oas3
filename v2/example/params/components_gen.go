@@ -28,7 +28,7 @@ var (
 	errInvalidKindEnumValue                             = errors.New("invalid Kind enum value")
 	errInvalidLabelFitEnumEnumValue                     = errors.New("invalid LabelFitEnum enum value")
 	errInvalidLabelShadeEnumEnumValue                   = errors.New("invalid LabelShadeEnum enum value")
-	errInvalidPostFormats200ApplicationJsonEnumValue    = errors.New("invalid PostFormats200ApplicationJson enum value")
+	errInvalidPostFormats200ApplicationJSONEnumValue    = errors.New("invalid PostFormats200ApplicationJSON enum value")
 	errInvalidPostFormats200HeadersXFormatEnumValue     = errors.New("invalid PostFormats200HeadersXFormat enum value")
 	errInvalidPostFormatsQueryFormatsItemEnumValue      = errors.New("invalid PostFormatsQueryFormatsItem enum value")
 	errInvalidPostFormatsRequestBodyLayoutEnumEnumValue = errors.New("invalid PostFormatsRequestBodyLayoutEnum enum value")
@@ -1564,28 +1564,28 @@ func (body PostFormatsRequestBody) Validate() error {
 		validation.Field(&body.Sealed, validation.Empty))
 }
 
-type GetRacks200ApplicationJson = []Rack
+type GetRacks200ApplicationJSON = []Rack
 
-type GetRacks201ApplicationJson map[string]int
+type GetRacks201ApplicationJSON map[string]int
 
-type GetRacks203ApplicationJson = []string
+type GetRacks203ApplicationJSON = []string
 
-type PostFormats200ApplicationJson string
+type PostFormats200ApplicationJSON string
 
 var (
-	PostFormats200ApplicationJsonPaper PostFormats200ApplicationJson = "paper"
-	PostFormats200ApplicationJsonAudio PostFormats200ApplicationJson = "audio"
+	PostFormats200ApplicationJSONPaper PostFormats200ApplicationJSON = "paper"
+	PostFormats200ApplicationJSONAudio PostFormats200ApplicationJSON = "audio"
 )
 
-func (enum PostFormats200ApplicationJson) Check() error {
-	return oas.OneOf(enum, errInvalidPostFormats200ApplicationJsonEnumValue, PostFormats200ApplicationJsonPaper, PostFormats200ApplicationJsonAudio)
+func (enum PostFormats200ApplicationJSON) Check() error {
+	return oas.OneOf(enum, errInvalidPostFormats200ApplicationJSONEnumValue, PostFormats200ApplicationJSONPaper, PostFormats200ApplicationJSONAudio)
 }
 
-func (enum *PostFormats200ApplicationJson) UnmarshalJSON(data []byte) error {
+func (enum *PostFormats200ApplicationJSON) UnmarshalJSON(data []byte) error {
 	return oas.DecodeEnum(data, enum)
 }
 
-func (enum *PostFormats200ApplicationJson) UnmarshalText(text []byte) error {
+func (enum *PostFormats200ApplicationJSON) UnmarshalText(text []byte) error {
 	return oas.TextEnum(text, enum)
 }
 
