@@ -670,6 +670,16 @@ unless the item says otherwise.
   passes. Put `security` on the operation or at the root.
 - Only OpenAPI 3.0 is read. 3.1 reads `exclusiveMinimum`, `nullable` and
   the keywords beside a `$ref` in another way, and v1 read it as 3.0.
+- A `$ref` into another file, such as `shared.yaml#/types/time`, or a
+  `#/types/time` written inside that file, takes the component of the spec
+  that it means, with the Go type and the rules of that component: the one
+  that is a `$ref` to the same place, else the one of the same name and
+  type. v1 named its Go type by the last segment of the `$ref` and took the
+  rules from the file, so a `time` of the file was the `time.Time` of the
+  component `Time` but was checked as a string, and a `$ref` to a type
+  that the spec has under another name did not compile. A `$ref` with no
+  such component stops generation, unless its schema has `x-go-type`. A
+  component that is itself such a `$ref` is declared from its schema.
 - An `x-go-*` extension other than `x-go-omitempty`, and `x-log` or
   `x-trace`, written beside a `$ref` stops generation. OpenAPI ignores
   what stands beside a `$ref`, and so did v1, so the mark was lost: a field

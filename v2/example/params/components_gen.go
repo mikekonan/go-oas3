@@ -13,6 +13,7 @@ import (
 	countries "github.com/mikekonan/go-types/v2/country"
 	currency "github.com/mikekonan/go-types/v2/currency"
 	"reflect"
+	"time"
 )
 
 var (
@@ -21,6 +22,7 @@ var (
 	errColorIsRequired                                  = errors.New("color is required")
 	errCopiesIsRequired                                 = errors.New("copies is required")
 	errCountIsRequired                                  = errors.New("count is required")
+	errDueIsRequired                                    = errors.New("due is required")
 	errEmailIsRequired                                  = errors.New("email is required")
 	errInvalidGetRacksQueryKindEnumEnumValue            = errors.New("invalid GetRacksQueryKindEnum enum value")
 	errInvalidKindEnumValue                             = errors.New("invalid Kind enum value")
@@ -501,6 +503,68 @@ func (body Label) Validate() error {
 		validation.Field(&body.Tag, validation.RuneLength(0, 3)),
 		validation.Field(&body.Weight, validation.NilOrNotEmpty, validation.Min(1)),
 		validation.Field(&body.Code, validation.Required, validation.RuneLength(2, 0)))
+}
+
+type Loan struct {
+	Code ShelfCode `json:"code" xml:"code"`
+	Due  time.Time `json:"due" xml:"due"`
+}
+
+func (body *Loan) UnmarshalJSON(data []byte) error {
+	type plain Loan
+	type loan struct {
+		plain
+		Code *ShelfCode `json:"code" xml:"code"`
+		Due  *time.Time `json:"due" xml:"due"`
+	}
+
+	var value loan
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if err := cmp.Or(
+		oas.Keys(data, 0, -1, false, "code", "due"),
+		oas.Take(value.Code, &value.plain.Code, errCodeIsRequired),
+		oas.Take(value.Due, &value.plain.Due, errDueIsRequired),
+	); err != nil {
+		return err
+	}
+
+	*body = Loan(value.plain)
+
+	return nil
+}
+
+func (body *Loan) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	type plain Loan
+	type loan struct {
+		plain
+		Code []ShelfCode `xml:"code"`
+		Due  []time.Time `xml:"due"`
+	}
+
+	var value loan
+	if err := d.DecodeElement(&value, &start); err != nil {
+		return err
+	}
+
+	if err := cmp.Or(
+		oas.Once(value.Code, &value.plain.Code, "code", errCodeIsRequired),
+		oas.Once(value.Due, &value.plain.Due, "due", errDueIsRequired),
+	); err != nil {
+		return err
+	}
+
+	*body = Loan(value.plain)
+
+	return nil
+}
+
+func (body Loan) Validate() error {
+	return validation.ValidateStruct(&body,
+		validation.Field(&body.Code, validation.Required, validation.RuneLength(2, 0)),
+		validation.Field(&body.Due))
 }
 
 type MarkedTag struct {
@@ -1138,6 +1202,8 @@ func (body Series) Validate() error {
 		validation.Field(&body.Name, validation.Required, validation.RuneLength(2, 0)))
 }
 
+type ShelfCode = string
+
 type Shelved bool
 
 type Short = string
@@ -1416,6 +1482,8 @@ func (body *TagStamped) UnmarshalXML(d *xml.Decoder, start xml.StartElement) err
 func (body TagStamped) Validate() error {
 	return nil
 }
+
+type Time = time.Time
 
 type Title = string
 

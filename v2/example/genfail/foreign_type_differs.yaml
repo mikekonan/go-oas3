@@ -1,0 +1,26 @@
+# category: spec-shape
+# want: components.schemas.Parcel.properties.items: \$ref shared.yml#/types/count would take the component Count by its name, but the types differ
+openapi: 3.0.0
+info:
+  title: t
+  version: 1.0.0
+  x-audience: company-internal
+paths:
+  /parcels:
+    get:
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Parcel'
+components:
+  schemas:
+    Count:
+      type: string
+    Parcel:
+      type: object
+      properties:
+        items:
+          $ref: 'shared.yml#/types/count'

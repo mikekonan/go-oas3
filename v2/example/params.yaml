@@ -742,6 +742,15 @@ components:
           minLength: 3
         title:
           type: string
+    Time:
+      description: the Go type of a time; the time of shelf_lib.yml has it too
+      type: string
+      x-go-type: time.Time
+    ShelfCode:
+      description: the code of shelf_lib.yml under another name
+      $ref: 'shelf_lib.yml#/types/code'
+    Loan:
+      $ref: 'shelf_lib.yml#/types/loan'
     Stamp:
       type: object
       required: [id]

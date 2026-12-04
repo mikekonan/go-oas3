@@ -233,6 +233,8 @@ func (body PostBearerEndpoint200ApplicationJson) Validate() error {
 	return nil
 }
 
+type CountryAlpha2 = countries.Alpha2Code
+type CurrencyCode = currency.Code
 type GenericResponseResultEnum string
 
 var (

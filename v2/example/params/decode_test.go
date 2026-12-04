@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestDecodeTrims: a type with no required property still trims.
@@ -58,6 +59,37 @@ func TestLabelBounds(t *testing.T) {
 			t.Errorf("%s: got %v", tt.name, err)
 		}
 	}
+}
+
+// TestLoanShared: a type of another file takes the Go type and the rules
+// of the component it means: the time of the file is the time.Time of
+// Time, and its code is ShelfCode, a $ref to the same place.
+func TestLoanShared(t *testing.T) {
+	tests := []struct {
+		name string
+		body string
+		ok   bool
+	}{
+		{"valid", `{"due":"2026-12-04T10:00:00Z","code":"ab"}`, true},
+		{"short code", `{"due":"2026-12-04T10:00:00Z","code":"a"}`, false},
+		{"not a time", `{"due":"soon","code":"ab"}`, false},
+	}
+
+	for _, tt := range tests {
+		var l Loan
+		err := json.Unmarshal([]byte(tt.body), &l)
+		if err == nil {
+			err = l.Validate()
+		}
+
+		if (err == nil) != tt.ok {
+			t.Errorf("%s: got %v", tt.name, err)
+		}
+	}
+
+	var l Loan
+	var _ time.Time = l.Due
+	var _ ShelfCode = l.Code
 }
 
 // TestLabelXML: a required pointer is read from xml too.

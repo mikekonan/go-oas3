@@ -1,0 +1,8 @@
+# Types that the foreign_* specs refer to. run.sh reads only *.yaml, so
+# this file is not a spec of its own.
+types:
+  stamp:
+    type: string
+    format: date-time
+  count:
+    type: integer

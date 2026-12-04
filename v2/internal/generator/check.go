@@ -66,6 +66,7 @@ func (generator *Generator) Check(swagger *openapi3.T) error {
 	errs := append(extRules(swagger, ops), generator.paramRules(ops)...)
 	var parts map[*openapi3.Schema]bool
 	if generator.typed() {
+		errs = append(errs, generator.foreignRefs(swagger, ops)...)
 		errs = append(errs, siblingRules(swagger, ops)...)
 		errs = append(errs, generator.typeRules(swagger, ops)...)
 		parts = allOfParts(eachSchema(swagger, ops))
