@@ -113,7 +113,7 @@ func mountWidgets(m *oas.Mux, s WidgetsService, e Failures, g SecuritySchemas) {
 		Pattern:  "/widgets/echo",
 		Tags:     []string{"widgets"},
 	}, (*GetWidgetsEchoRequest).parse, s.GetWidgetsEcho).
-		Answers(oas.Status(200, "application/json").Headers("X-Request-ID"))
+		Answers(oas.Status(200, "application/json").Headers("X-Request-ID").Cookies())
 	oas.Handle(m, oas.Operation{
 		Audience: oas.CompanyInternal,
 		Method:   "GET",

@@ -730,7 +730,8 @@ unless the item says otherwise.
 
 - The free response `<Op>Custom` of x-go-generics may send only what the
   operation declares: the status, the headers of that status and one of its
-  content types. Anything else gives the client 500 and the observer
+  content types. A cookie needs `Set-Cookie` among the headers of the
+  status. Anything else gives the client 500 and the observer
   `EventUndeclared`. With `-compat` the response goes out as in v1; the
   observer still gets `EventUndeclared`, the v1 hooks do not.
 

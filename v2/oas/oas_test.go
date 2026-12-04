@@ -413,6 +413,8 @@ func TestCustomIsChecked(t *testing.T) {
 		{"status", false, ok.Status(418).Build(), 500, "status 418: the status is not declared"},
 		{"header", false, ok.Header("X-Other", "b").Build(), 500, "header X-Other is not declared for status 200"},
 		{"content type", false, ok.TextHtml().Build(), 500, `content type "text/html" is not declared for status 200`},
+		{"cookie", false, ok.Cookie(http.Cookie{Name: "s", Value: "1"}).Build(), 500, "header Set-Cookie is not declared for status 200"},
+		{"declared cookie", false, ok.Status(201).Cookie(http.Cookie{Name: "s", Value: "1"}).Build(), 201, ""},
 		{"free", true, ok.Status(418).Build(), 418, "status 418: the status is not declared"},
 	}
 
@@ -426,7 +428,7 @@ func TestCustomIsChecked(t *testing.T) {
 			m.Scheme("Bearer", oas.HTTPAuth("Authorization", "Bearer "), checkScheme("good"))
 			m.Scheme("Key", oas.APIKeyHeader("X-Key"), checkScheme("k1"))
 			route := oas.Handle(m, putOp, (*putRequest).parse, func(context.Context, putRequest) putResponse { return tt.reply })
-			route.Answers(oas.Status(200, "application/json").Headers("X-Limit"))
+			route.Answers(oas.Status(200, "application/json").Headers("X-Limit"), oas.Status(201, "application/json").Headers("X-Limit").Cookies())
 			if tt.free {
 				route.Free()
 			}

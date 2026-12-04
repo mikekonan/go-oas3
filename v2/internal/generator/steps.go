@@ -538,6 +538,10 @@ func (generator *Generator) answerStatuses(o operation) []jen.Code {
 			s.Dot("Headers").Call(lits...)
 		}
 
+		if slices.ContainsFunc(sortedMapKeys(entry.Value.Value.Headers), func(name string) bool { return strings.EqualFold(name, "Set-Cookie") }) {
+			s.Dot("Cookies").Call()
+		}
+
 		out = append(out, s)
 	}
 

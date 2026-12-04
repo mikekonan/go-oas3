@@ -60,6 +60,7 @@ type statusSpec struct {
 	status  int
 	cts     []string
 	headers []string
+	cookies bool
 }
 
 // StatusSpec is a status that an operation declares: its content types and
@@ -102,6 +103,14 @@ func Status(code int, cts ...string) StatusSpec {
 // Headers are the headers the status declares.
 func (s StatusSpec) Headers(names ...string) StatusSpec {
 	s.s.headers = names
+
+	return s
+}
+
+// Cookies says the status declares Set-Cookie, so the free response of
+// x-go-generics may set cookies.
+func (s StatusSpec) Cookies() StatusSpec {
+	s.s.cookies = true
 
 	return s
 }
@@ -231,6 +240,10 @@ func (rt *route) admit(x *reply, body bool) error {
 		if !slices.ContainsFunc(st.headers, func(h string) bool { return http.CanonicalHeaderKey(h) == key }) {
 			return fmt.Errorf("header %s is not declared for status %d", key, x.status)
 		}
+	}
+
+	if len(x.cookies) > 0 && !st.cookies {
+		return fmt.Errorf("header Set-Cookie is not declared for status %d", x.status)
 	}
 
 	mt, _, _ := mime.ParseMediaType(x.ct)
