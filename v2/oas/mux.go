@@ -80,7 +80,7 @@ type Mux struct {
 	schemes    map[SecurityScheme]scheme
 	tracer     Tracer
 	bodyLimit  int64
-	jsonDepth  int
+	bodyDepth  int
 	laxBody    bool
 	routes     []*route
 	errs       []error
@@ -138,19 +138,20 @@ var (
 )
 
 // defaultBodyLimit is the size of a request body that BodyLimit does not
-// change, and defaultJSONDepth the nesting that JSONDepth does not change.
-// A JSON body may weigh jsonWeight times the body limit, see nesting.
+// change, and defaultBodyDepth the nesting that BodyDepth does not change.
+// A JSON or XML body may weigh bodyWeight times the body limit, see
+// nesting.
 const (
 	defaultBodyLimit = 10 << 20
-	defaultJSONDepth = 64
-	jsonWeight       = 8
+	defaultBodyDepth = 64
+	bodyWeight       = 8
 )
 
 // NewMux starts a mux on r. path reads path parameters. failures answers
 // failed requests; nil answers with the first failure as it is, which only
 // suits handlers that send failures without a body.
 func NewMux(r Router, path PathFunc, failures FailureResponder, opts ...Option) *Mux {
-	m := &Mux{router: r, path: path, failures: failures, schemes: map[SecurityScheme]scheme{}, pass: map[string]bool{}, bodyLimit: defaultBodyLimit, jsonDepth: defaultJSONDepth}
+	m := &Mux{router: r, path: path, failures: failures, schemes: map[SecurityScheme]scheme{}, pass: map[string]bool{}, bodyLimit: defaultBodyLimit, bodyDepth: defaultBodyDepth}
 	for _, opt := range opts {
 		opt(m)
 	}
@@ -190,26 +191,28 @@ func RouteBy(pick func(op Operation) Router) Option {
 // limit. The default is 10 MiB. The mux reads the body before security,
 // because a guard may sign it, so without a limit anyone can make the
 // service hold any amount of data. A larger body fails as Invalid; its
-// error is *http.MaxBytesError. A JSON body also fails when its bytes,
-// each counted once for every object around it, come to more than 8 times
-// the limit: see JSONDepth.
+// error is *http.MaxBytesError. A JSON or XML body also fails when its
+// bytes, each counted once for every object or element around it, come to
+// more than 8 times the limit: see BodyDepth.
 func BodyLimit(n int64) Option {
 	return func(m *Mux) {
 		m.bodyLimit = n
 	}
 }
 
-// JSONDepth sets the deepest nesting of objects and arrays in a JSON
-// request body; 0 or less means no limit. The default is 64. A deeper body
-// fails as Invalid before it is decoded. The decoder of a type that holds
-// itself, such as a tree, reads the rest of the body again at each level,
-// so without a limit one deep body costs seconds of CPU. A typed guard
-// runs after the body is decoded, so the cost comes before the token check.
-// Within the depth a large body nested deep still costs a decode per
+// BodyDepth sets the deepest nesting of objects and arrays in a JSON
+// request body, and of elements in an XML one; 0 or less means no limit.
+// The default is 64. A deeper body fails as Invalid before it is decoded.
+// The decoder of a type that holds itself, such as a tree, reads the rest
+// of a JSON body again at each level, and the check of uniqueItems or of
+// the required keys of a map encodes the whole list or map again at each
+// level, so without a limit one deep body costs seconds of CPU. A typed
+// guard runs after the body is decoded, so the cost comes before the token
+// check. Within the depth a large body nested deep still costs work per
 // level, so BodyLimit bounds the weight of the body as well.
-func JSONDepth(n int) Option {
+func BodyDepth(n int) Option {
 	return func(m *Mux) {
-		m.jsonDepth = n
+		m.bodyDepth = n
 	}
 }
 
@@ -409,8 +412,11 @@ func (m *Mux) readBody(c *call, op *Operation) (body []byte, bodyErr error) {
 	readJSON := media.Of(want) == media.JSON && !op.BodyAsIs
 	var deepest int
 	var weight int64
-	if readJSON {
+	switch {
+	case readJSON:
 		deepest, weight = nesting(data)
+	case media.Of(want) == media.XML && !op.BodyAsIs:
+		deepest, weight = xmlNesting(data)
 	}
 
 	switch {
@@ -420,10 +426,10 @@ func (m *Mux) readBody(c *call, op *Operation) (body []byte, bodyErr error) {
 		bodyErr = fmt.Errorf("content type %q is not %s", got, want)
 	case len(data) > 0 && !m.laxBody && readJSON && media.Of(got) != media.JSON:
 		bodyErr = fmt.Errorf("content type %q is not a JSON type", got)
-	case m.jsonDepth > 0 && deepest > m.jsonDepth:
-		bodyErr = fmt.Errorf("the body is nested more than %d levels deep", m.jsonDepth)
-	case m.bodyLimit > 0 && weight > jsonWeight*m.bodyLimit:
-		bodyErr = fmt.Errorf("the body nests too much data: %d bytes counted once per object around them, more than %d", weight, jsonWeight*m.bodyLimit)
+	case m.bodyDepth > 0 && deepest > m.bodyDepth:
+		bodyErr = fmt.Errorf("the body is nested more than %d levels deep", m.bodyDepth)
+	case m.bodyLimit > 0 && weight > bodyWeight*m.bodyLimit:
+		bodyErr = fmt.Errorf("the body nests too much data: %d bytes counted once per object or element around them, more than %d", weight, bodyWeight*m.bodyLimit)
 	case !m.laxBody && readJSON:
 		if key, ok := repeatedKey(data); ok {
 			bodyErr = fmt.Errorf("an object in the body has the key %s twice", strconv.Quote(key))
@@ -474,6 +480,34 @@ func nesting(data []byte) (deepest int, weight int64) {
 	}
 
 	return deepest, weight
+}
+
+// xmlNesting is nesting for the XML text data: how deep elements nest,
+// and each byte counted once for every element around it. A list with
+// uniqueItems, or a map with required keys, is encoded again whole by its
+// check at each level, so the weight is about the work of those checks.
+// data need not be valid: the decoder checks that.
+func xmlNesting(data []byte) (deepest int, weight int64) {
+	d := xml.NewDecoder(bytes.NewReader(data))
+	var starts []int64
+	for {
+		at := d.InputOffset()
+		tok, err := d.RawToken()
+		if err != nil {
+			return deepest, weight
+		}
+
+		_, start := tok.(xml.StartElement)
+		_, end := tok.(xml.EndElement)
+		switch n := len(starts); {
+		case start:
+			starts = append(starts, at)
+			deepest = max(deepest, len(starts))
+		case end && n > 0:
+			weight += d.InputOffset() - starts[n-1]
+			starts = starts[:n-1]
+		}
+	}
 }
 
 // repeatedKey finds a key that one object in the JSON text data has twice.

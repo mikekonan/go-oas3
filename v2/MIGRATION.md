@@ -99,7 +99,7 @@ Tests can read a response without reflect: `Status()`, `ContentType()`,
 `Mount` accepts any router with `Method(method, pattern string, h http.Handler)`;
 `chi.Router` has it. Other options: `oas.Wrap` adds middleware per operation,
 `oas.RouteBy` picks a router per operation, `oas.BodyLimit` sets the
-largest request body, `oas.JSONDepth` the deepest JSON body.
+largest request body, `oas.BodyDepth` the deepest JSON or XML body.
 
 ## Failures
 
@@ -729,18 +729,23 @@ unless the item says otherwise.
 - A request body is read up to 10 MiB, also with `-compat`. A larger body
   fails as a bad request. `oas.BodyLimit(n)` sets another limit, and `0`
   turns it off. v1 read a body of any size into memory.
-- A JSON request body may nest objects and arrays 64 levels deep, also
-  with `-compat`. A deeper body fails as a bad request before it is
-  decoded. `oas.JSONDepth(n)` sets another limit, and `0` turns it off.
-  The decoder of a type that holds itself, such as a tree, reads the rest
-  of the body again at each level, so without a limit one deep body can
-  hold a CPU for seconds.
-- Within that depth a large body nested deep still costs one decode per
-  level. So a JSON body also fails before it is decoded when its bytes,
-  each counted once for every object around it, come to more than 8 times
-  the body limit. A flat body of the full limit passes, and so does a body
-  of 1 MiB nested 64 objects deep. The decode of the heaviest body that
-  passes costs about three times that of a flat body of the same size.
+- A JSON request body may nest objects and arrays 64 levels deep, and an
+  XML one elements, also with `-compat`. A deeper body fails as a bad
+  request before it is decoded. `oas.BodyDepth(n)` sets another limit,
+  and `0` turns it off. The decoder of a type that holds itself, such as a
+  tree, reads the rest of a JSON body again at each level, and the check
+  of `uniqueItems`, or of the `required` keys of a map, encodes the whole
+  list or map again at each level. So without a limit one deep body can
+  hold a CPU for minutes, and the typed guard runs only after that.
+- Within that depth a large body nested deep still costs work per level.
+  So a JSON or XML body also fails before it is decoded when its bytes,
+  each counted once for every object or element around it, come to more
+  than 8 times the body limit. A flat body of the full limit passes, and
+  so does a body of 1 MiB nested 64 objects deep. The decode of the
+  heaviest body that passes costs about three times that of a flat body of
+  the same size. With `uniqueItems` on a list of a type that holds itself,
+  the heaviest body that passes costs about a second of CPU at the default
+  limit, also before the guard. Lower `oas.BodyLimit` where that matters.
   `oas.BodyLimit(0)` turns this check off with the size limit.
 - A JSON request body in which one object has the same key twice fails as
   a bad request: `{"a":1,"a":2}`, also when one of the keys is written

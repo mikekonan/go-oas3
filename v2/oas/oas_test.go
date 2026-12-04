@@ -640,9 +640,9 @@ func TestJSONShape(t *testing.T) {
 		{"at the limit", nil, nested(`"t"`, 64), "<nil>"},
 		{"past the limit", nil, nested(`"t"`, 65), "the body is nested more than 64 levels deep"},
 		{"brackets in a string", nil, nested(`"\\\"[[{{"`, 64), "<nil>"},
-		{"own limit", []oas.Option{oas.JSONDepth(2)}, nested(`"t"`, 3), "the body is nested more than 2 levels deep"},
-		{"no limit", []oas.Option{oas.JSONDepth(0)}, nested(`"t"`, 500), "<nil>"},
-		{"too heavy", []oas.Option{oas.BodyLimit(200)}, chain, "the body nests too much data: 3366 bytes counted once per object around them, more than 1600"},
+		{"own limit", []oas.Option{oas.BodyDepth(2)}, nested(`"t"`, 3), "the body is nested more than 2 levels deep"},
+		{"no limit", []oas.Option{oas.BodyDepth(0)}, nested(`"t"`, 500), "<nil>"},
+		{"too heavy", []oas.Option{oas.BodyLimit(200)}, chain, "the body nests too much data: 3366 bytes counted once per object or element around them, more than 1600"},
 		{"heavy, no body limit", []oas.Option{oas.BodyLimit(0)}, chain, "<nil>"},
 		{"heavy array", []oas.Option{oas.BodyLimit(200)}, `{"x":` + strings.Repeat("[", 60) + strings.Repeat("]", 60) + "}", "<nil>"},
 		{"key twice", nil, `{"title":"t","title":"u"}`, `an object in the body has the key "title" twice`},
@@ -670,6 +670,57 @@ func TestJSONShape(t *testing.T) {
 
 			r := httptest.NewRequest(http.MethodPost, "/p", strings.NewReader(tt.body))
 			r.Header.Set("Content-Type", "application/json")
+			mux.ServeHTTP(httptest.NewRecorder(), r)
+			if fmt.Sprint(got) != tt.want {
+				t.Fatalf("got %v, want %s", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestXMLShape: an XML body nested deeper than the limit fails before it
+// is decoded, and so does one whose bytes, counted once per element around
+// them, weigh more than 8 times the body limit. The check of uniqueItems
+// encodes the rest of the body again at each level, so a deep body would
+// cost seconds of CPU before the guard runs.
+func TestXMLShape(t *testing.T) {
+	nested := func(depth int) string {
+		return "<a><title>t</title>" + strings.Repeat("<x>", depth-1) + strings.Repeat("</x>", depth-1) + "</a>"
+	}
+	// 34 elements in 239 bytes weigh 4199.
+	chain := "<a>" + strings.Repeat("<x>", 33) + "1" + strings.Repeat("</x>", 33) + "</a>"
+	tests := []struct {
+		name string
+		opts []oas.Option
+		body string
+		want string
+	}{
+		{"at the limit", nil, nested(64), "<nil>"},
+		{"past the limit", nil, nested(65), "the body is nested more than 64 levels deep"},
+		{"self-closing", nil, "<a><title>t</title>" + strings.Repeat("<x/>", 100) + "</a>", "<nil>"},
+		{"tags in text", nil, "<a><title>&lt;x&gt;&lt;x&gt;</title><![CDATA[<x><x>]]></a>", "<nil>"},
+		{"own limit", []oas.Option{oas.BodyDepth(2)}, nested(3), "the body is nested more than 2 levels deep"},
+		{"no limit", []oas.Option{oas.BodyDepth(0)}, nested(500), "<nil>"},
+		{"too heavy", []oas.Option{oas.BodyLimit(240)}, chain, "the body nests too much data: 4199 bytes counted once per object or element around them, more than 1920"},
+		{"heavy, no body limit", []oas.Option{oas.BodyLimit(0)}, chain, "<nil>"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mux := http.NewServeMux()
+			m := oas.NewMux(stdRouter{mux}, (*http.Request).PathValue, nil, append(tt.opts, oas.PassBadRequests())...)
+			op := oas.Operation{Name: "Post", Method: http.MethodPost, Pattern: "/p", ContentType: "application/xml"}
+			var got error
+			oas.Handle(m, op, func(r *putRequest, p *oas.Parser) { p.Body(&r.Body, oas.XML) }, func(_ context.Context, req putRequest) putResponse {
+				got = req.ProcessingResult.Err()
+
+				return oas.NewResponse[opPut]().Status(200).TextHtml().Body("ok").Build()
+			}).Free()
+			if err := m.Done(); err != nil {
+				t.Fatal(err)
+			}
+
+			r := httptest.NewRequest(http.MethodPost, "/p", strings.NewReader(tt.body))
+			r.Header.Set("Content-Type", "application/xml")
 			mux.ServeHTTP(httptest.NewRecorder(), r)
 			if fmt.Sprint(got) != tt.want {
 				t.Fatalf("got %v, want %s", got, tt.want)
