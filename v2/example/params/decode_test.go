@@ -129,6 +129,20 @@ func TestRackEmpty(t *testing.T) {
 	}
 }
 
+// TestEmptyListDefault: a list property with the default [] is an empty
+// list, not nil, when the body leaves it out.
+func TestEmptyListDefault(t *testing.T) {
+	var c Copy
+	if err := json.Unmarshal([]byte(`{"copies":1}`), &c); err != nil || c.Stamps == nil || len(c.Stamps) != 0 {
+		t.Errorf("json: got %#v, %v", c.Stamps, err)
+	}
+
+	c = Copy{}
+	if err := xml.Unmarshal([]byte(`<copy><copies>1</copies></copy>`), &c); err != nil || c.Stamps == nil || len(c.Stamps) != 0 {
+		t.Errorf("xml: got %#v, %v", c.Stamps, err)
+	}
+}
+
 // TestPackAllOf: an allOf of a $ref and an object in place has the
 // properties and the rules of both parts, and the served spec keeps the
 // allOf.

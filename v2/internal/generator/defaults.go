@@ -22,8 +22,9 @@ func (generator *Generator) paramDefault(p *openapi3.Parameter) (string, bool, e
 		return "", false, nil
 	}
 
+	// A list default of [] is what an absent list gives anyway.
 	values, ok, err := generator.schemaDefault(p.Schema.Value)
-	if !ok || err != nil {
+	if !ok || err != nil || len(values) == 0 {
 		return "", false, err
 	}
 
@@ -131,11 +132,15 @@ func (generator *Generator) propertyDefault(ref *openapi3.SchemaRef, fieldType f
 		}
 	}
 
-	value := lits[0]
-	if isSchemaType(s.Type, "array") {
+	// A list may have the default []: it has no first item.
+	var value jen.Code
+	switch {
+	case isSchemaType(s.Type, "array"):
 		value = fieldType().Values(lits...)
-	} else if generator.typee.getXGoPointer(s) {
-		value = fieldType().Call(value)
+	case generator.typee.getXGoPointer(s):
+		value = fieldType().Call(lits[0])
+	default:
+		value = lits[0]
 	}
 
 	if generator.typee.getXGoPointer(s) {

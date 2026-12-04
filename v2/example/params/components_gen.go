@@ -291,6 +291,7 @@ type Copy struct {
 	XMLName xml.Name `json:"-" xml:"copy"`
 	Copies  int      `json:"copies" xml:"copies"`
 	Marks   []string `json:"marks,omitzero" xml:"marks,omitempty"`
+	Stamps  []string `json:"stamps,omitzero" xml:"stamps,omitempty"`
 }
 
 func (body *Copy) UnmarshalJSON(data []byte) error {
@@ -303,12 +304,13 @@ func (body *Copy) UnmarshalJSON(data []byte) error {
 
 	var value copy
 	value.plain.Marks = []string{"new"}
+	value.plain.Stamps = []string{}
 	if err := json.Unmarshal(data, &value); err != nil {
 		return err
 	}
 
 	if err := cmp.Or(
-		oas.Keys(data, 0, -1, false, "copies", "marks"),
+		oas.Keys(data, 0, -1, false, "copies", "marks", "stamps"),
 		oas.Take(value.Copies, &value.plain.Copies, errCopiesIsRequired),
 	); err != nil {
 		return err
@@ -338,6 +340,10 @@ func (body *Copy) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 
 	if value.plain.Marks == nil {
 		value.plain.Marks = []string{"new"}
+	}
+
+	if value.plain.Stamps == nil {
+		value.plain.Stamps = []string{}
 	}
 
 	*body = Copy(value.plain)
