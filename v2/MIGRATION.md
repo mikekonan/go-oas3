@@ -509,7 +509,8 @@ behaviour.
 - A required property that is `nullable` accepts JSON `null`; only a
   missing key is an error. With `x-go-pointer` the field is nil on `null`.
   Without it the field keeps its zero value, and the zero must pass the
-  rules of the property: a `minLength` still turns `null` away, so use
+  rules of the property: a `minLength`, `minimum`, `minItems`, `pattern`
+  or checked `format` such as `date-time` still turns `null` away, so use
   `x-go-pointer` where `null` and the zero differ. v1 answered `null` with
   "is required".
 - An `allOf` of objects, such as a `$ref` and an object in place, gives one
@@ -763,7 +764,11 @@ unless the item says otherwise.
   stays a string. A required value fails at `""`, and an optional property
   or response header at `""` is left out of the response. v1 took any text.
   Other formats, such as `hostname`, are not checked, and a format with
-  `x-go-type` is left to that type.
+  `x-go-type` is left to that type. `date-time` is read as `time.Parse`
+  reads `time.RFC3339`, so the handler can parse every value that passes:
+  `T` and `Z` in upper case and no leap second, which RFC 3339 also allows.
+  A `default` of such a format that fails the check stops generation, as
+  the default of an absent value would fail every request.
 
 - `pattern` is checked, as `x-go-regex` is. v1 ignored it. When both are
   set, `x-go-regex` wins. A regular expression that Go cannot compile stops

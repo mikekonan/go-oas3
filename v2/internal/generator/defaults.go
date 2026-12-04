@@ -6,9 +6,12 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/dave/jennifer/jen"
 	"github.com/getkin/kin-openapi/openapi3"
+
+	"github.com/mikekonan/go-oas3/v2/oas"
 )
 
 // paramDefault is the default of an optional parameter as the text a client
@@ -19,7 +22,7 @@ func (generator *Generator) paramDefault(p *openapi3.Parameter) (string, bool, e
 		return "", false, nil
 	}
 
-	values, ok, err := schemaDefault(p.Schema.Value)
+	values, ok, err := generator.schemaDefault(p.Schema.Value)
 	if !ok || err != nil {
 		return "", false, err
 	}
@@ -115,7 +118,7 @@ func (generator *Generator) propertyDefault(ref *openapi3.SchemaRef, fieldType f
 		return nil, nil
 	}
 
-	values, ok, err := schemaDefault(s)
+	values, ok, err := generator.schemaDefault(s)
 	if !ok || err != nil {
 		return nil, err
 	}
@@ -145,8 +148,10 @@ func (generator *Generator) propertyDefault(ref *openapi3.SchemaRef, fieldType f
 // schemaDefault is the default of a scalar schema, or the items of the
 // default of a list of scalars, as JSON values of the schema type. ok is
 // false when the schema has no default, or null. A number or a boolean may
-// come as text, such as "20", as many specs write it.
-func schemaDefault(s *openapi3.Schema) ([]any, bool, error) {
+// come as text, such as "20", as many specs write it. A default that the
+// format check of a request turns away is an error, as the default of an
+// absent value would fail every request.
+func (generator *Generator) schemaDefault(s *openapi3.Schema) ([]any, bool, error) {
 	if s.Default == nil {
 		return nil, false, nil
 	}
@@ -185,7 +190,35 @@ func schemaDefault(s *openapi3.Schema) ([]any, bool, error) {
 		return nil, false, fmt.Errorf("default %v does not fit the schema: %w", s.Default, err)
 	}
 
+	if generator.formatRule(items) != nil {
+		for _, v := range values {
+			// The rule skips "", as every rule of ozzo does.
+			if text, _ := v.(string); text != "" && !formatOK(items.Format, text) {
+				return nil, false, fmt.Errorf("default %q is not a valid %s", text, items.Format)
+			}
+		}
+	}
+
 	return values, true, nil
+}
+
+// formatOK parses the text of a checked format as the rule of formatRule
+// does.
+func formatOK(format string, text string) bool {
+	switch format {
+	case "date":
+		_, err := time.Parse(time.DateOnly, text)
+		return err == nil
+	case "date-time":
+		_, err := time.Parse(time.RFC3339, text)
+		return err == nil
+	case "email":
+		return oas.IsEmail(text)
+	case "uri":
+		return oas.IsURI(text)
+	default:
+		return true
+	}
 }
 
 // defaultValue is one default value as JSON of the schema type.
