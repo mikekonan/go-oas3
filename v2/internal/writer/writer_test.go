@@ -33,6 +33,20 @@ func TestWriteKeepsOldOutput(t *testing.T) {
 	}
 }
 
+// TestWriteMakesDirs: the output directories are made when they do not
+// exist yet.
+func TestWriteMakesDirs(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "out", "api")
+	result := &generator.Result{RouterCode: jen.NewFile("api"), SpecCode: jen.NewFile("api"), ComponentsCode: jen.NewFile("api")}
+	if err := New(&configurator.Config{Path: dir, ComponentsPath: dir}).Write(result); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := os.Stat(filepath.Join(dir, "routes_gen.go")); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // TestWriteStopsOnSameNames: names that Go does not compile stop the write,
 // and names in two packages, or of a field and a method of two types, pass.
 func TestWriteStopsOnSameNames(t *testing.T) {

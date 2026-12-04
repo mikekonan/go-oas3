@@ -33,10 +33,6 @@ func New(config *configurator.Config) *Writer {
 // Write renders every file before it writes any: code that does not render
 // leaves the previous output as it was, not empty or half new.
 func (writer *Writer) Write(result *generator.Result) error {
-	if err := writer.checkDirs(); err != nil {
-		return err
-	}
-
 	files := []renderedFile{
 		{into: path.Join(writer.config.Path, "routes_gen.go"), code: result.RouterCode},
 		{into: path.Join(writer.config.Path, "spec_gen.go"), code: result.SpecCode},
@@ -53,6 +49,12 @@ func (writer *Writer) Write(result *generator.Result) error {
 		return err
 	}
 
+	for _, dir := range []string{writer.config.Path, writer.config.ComponentsPath} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return fmt.Errorf("make dir %s: %w", dir, err)
+		}
+	}
+
 	for _, f := range files {
 		if err := os.WriteFile(f.into, f.text.Bytes(), 0o644); err != nil {
 			return fmt.Errorf("write %s: %w", f.into, err)
@@ -60,38 +62,6 @@ func (writer *Writer) Write(result *generator.Result) error {
 	}
 
 	return nil
-}
-
-func (writer *Writer) checkDirs() error {
-	isDir, err := writer.isDir(writer.config.Path)
-	if err != nil {
-		return fmt.Errorf("failed checking dir '%s': %v", writer.config.Path, err)
-	}
-
-	if !isDir {
-		return fmt.Errorf("failed checking dir '%s': not directory", writer.config.Path)
-	}
-
-	isDir, err = writer.isDir(writer.config.ComponentsPath)
-	if err != nil {
-		return fmt.Errorf("failed checking dir '%s': %v", writer.config.ComponentsPath, err)
-	}
-
-	if !isDir {
-		return fmt.Errorf("failed checking dir '%s': not directory", writer.config.ComponentsPath)
-	}
-
-	return nil
-}
-
-func (writer *Writer) isDir(path string) (bool, error) {
-	file, err := os.Stat(path)
-	if err != nil {
-		return false, err
-	}
-
-	return file.IsDir(), nil
-
 }
 
 // sameNames: Go does not compile two declarations of one name in a

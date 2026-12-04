@@ -10,6 +10,9 @@ go install github.com/mikekonan/go-oas3/v2@latest
 go-oas3 -swagger-addr api.yaml -package api -path ./api -compat
 ```
 
+The directories of `-path` and `-componentsPath` are made when they do not
+exist; v1 stopped.
+
 `-compat` keeps the v1.0.81 behaviour on the wire. Without it, v2 answers
 bad requests itself and checks more input; the lists are in "Failures" and
 "Stricter checks" below. `example/difftest` checks
