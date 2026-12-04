@@ -266,6 +266,41 @@ func TestPassWithSteps(t *testing.T) {
 	}
 }
 
+// TestStepArgsPerCall: each call of a step gets its own copy of the args
+// of the spec, so a step that changes them does not change them for the
+// next request.
+func TestStepArgsPerCall(t *testing.T) {
+	var seen []string
+	hold := oas.StepFunc[HoldStepInput, string](func(_ context.Context, _ HoldStepInput, args []string) (string, error) {
+		seen = append(seen, args[0])
+		args[0] = "changed"
+
+		return "held", nil
+	})
+	router := chi.NewRouter()
+	err := Mount(router, Services{
+		SecuritySchemas: SecuritySchemas{Token: tokens},
+		Steps:           Steps{Trail: trail{j: &journal{}}, Hold: hold, Note: note{}, Cache: &cache{}, Loans: loans(&memStore{})},
+		Books:           booksService{calls: &atomic.Int32{}},
+		Loans:           loansService{calls: &atomic.Int32{}},
+		Health:          healthService{},
+		Shelves:         shelvesService{},
+	}, failures{})
+	if err != nil {
+		t.Fatalf("mount: %v", err)
+	}
+
+	for range 2 {
+		req := httptest.NewRequest(http.MethodPut, "/shelves/aa", nil)
+		req.Header.Set("Authorization", "Bearer t-alice")
+		router.ServeHTTP(httptest.NewRecorder(), req)
+	}
+
+	if want := []string{"shelves", "shelves"}; !slices.Equal(seen, want) {
+		t.Fatalf("args[0] per request %q, want %q", seen, want)
+	}
+}
+
 // TestIdempotency: the group Loans keeps the response of the handler for a
 // reader and a key. The same request gets it again without the handler; the
 // same key with another body, or on another operation, gets the mismatch

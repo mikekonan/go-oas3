@@ -28,7 +28,8 @@ const (
 // Before runs on a parsed request at the point the spec declares, steps in
 // the order of the spec. In is what all the operations under the step
 // share, so a step that needs more does not compile. args are what the
-// operation gives the step in the spec. Before ends in one of three ways:
+// operation gives the step in the spec, a copy for each call. Before ends
+// in one of three ways:
 //
 //   - return r, nil: the request goes on; the handler reads r in req.Steps.
 //   - return zero, err: the request fails. The classifier of Mount gives
@@ -121,7 +122,7 @@ func (r *Route[P]) Step[In any, R any](name string, at Point, args []string, s S
 	finisher, _ := s.(Finisher[R])
 	r.addStep(routeStep[P]{name: name, at: at, run: func(ctx context.Context, req P) (pass, error) {
 		in, dst := bind(req)
-		res, err := s.Before(ctx, in, args)
+		res, err := s.Before(ctx, in, slices.Clone(args))
 		if err != nil {
 			return pass{}, err
 		}
