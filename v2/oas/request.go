@@ -355,12 +355,19 @@ func Float[F ~float64](raw string) (F, error) {
 	return F(f), err
 }
 
-// Bool is the converter of a boolean parameter, as strconv.ParseBool
-// reads it.
+// Bool is the converter of a boolean parameter: "true" or "false", the
+// values of the spec. strconv.ParseBool also reads 1, t, TRUE and others,
+// so a proxy or a cache that checks the value as the spec says sees
+// another request than the service.
 func Bool[B ~bool](raw string) (B, error) {
-	b, err := strconv.ParseBool(raw)
-
-	return B(b), err
+	switch raw {
+	case "true":
+		return true, nil
+	case "false":
+		return false, nil
+	default:
+		return false, &strconv.NumError{Func: "ParseBool", Num: raw, Err: strconv.ErrSyntax}
+	}
 }
 
 // Regexp is the compiled regular expression of the spec. The generator

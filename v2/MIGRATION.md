@@ -596,7 +596,8 @@ behaviour.
   comma-separated values with `explode: false`; a header list reads
   comma-separated values. The lines of a header are one list, as RFC 9110
   says, and so are the repeats of a query key with `explode: false`; an
-  empty one adds no item.
+  empty one adds no item. A `boolean` parameter takes `true` or `false`
+  only; `1`, `t` or `TRUE` are a bad request.
 - A parameter that `$ref`s a schema of type `integer`, `number` or
   `boolean`, such as `count: {$ref: Count}`, compiles and keeps the type of
   the schema. `x-go-pointer` on such a schema makes the fields that use it

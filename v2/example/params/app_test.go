@@ -104,6 +104,8 @@ func TestParams(t *testing.T) {
 		{"ids item twice", base + "&ids=1&ids=2&ids=1", nil, 400, `Ids: item 2 repeats an earlier item.`},
 		{"tags item off regex", base, []string{"a,B"}, 400, `x-tags: (1: must be in a valid format`},
 		{"flag not a boolean", base + "&flag=yes", nil, 400, `strconv.ParseBool`},
+		{"flag as 1", base + "&flag=1", nil, 400, `strconv.ParseBool`},
+		{"flag in capitals", base + "&flag=TRUE", nil, 400, `strconv.ParseBool`},
 		{"ratio below minimum", base + "&ratio=0.25", nil, 400, `Ratio: must be no less than 0.5`},
 		{"ratio NaN", base + "&ratio=NaN", nil, 400, `not a finite number`},
 		{"page not a number", "names=ab&page=abc", nil, 400, `strconv.Atoi`},
