@@ -523,6 +523,11 @@ behaviour.
   or checked `format` such as `date-time` still turns `null` away, so use
   `x-go-pointer` where `null` and the zero differ. v1 answered `null` with
   "is required".
+- A `null` where the schema is not `nullable`, in an optional property, an
+  item of a list, a value of a map or a whole body, is read as the zero of
+  the type, as encoding/json reads it, and the zero must pass the rules.
+  Only a required property turns it away as missing. So the service never
+  gets a value that the rules would not let in.
 - An `allOf` of objects, such as a `$ref` and an object in place, gives one
   type with the properties, the required names and the rules of all parts.
   v1 did not declare the type, so the code did not compile. A part that
