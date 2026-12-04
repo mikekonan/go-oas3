@@ -45,6 +45,7 @@ var (
 	errMissing = errors.New("thing is missing")
 	errTaken   = errors.New("name is taken")
 	errBadName = errors.New("name is bad")
+	errSlow    = errors.New("store is slow")
 	byErr      = oas.Classify(oas.ClassifierFunc(func(err error) oas.Class {
 		switch {
 		case errors.Is(err, errMissing):
@@ -53,6 +54,8 @@ var (
 			return oas.Conflict
 		case errors.Is(err, errBadName):
 			return oas.Invalid
+		case errors.Is(err, errSlow):
+			return oas.Timeout
 		default:
 			return 0
 		}
@@ -175,6 +178,8 @@ func TestClassToStatus(t *testing.T) {
 		{"wrapped error", failsOf(404), errors.Join(errors.New("load"), errMissing), 404, oas.NotFound},
 		{"422 when 400 is not declared", failsOf(422), errBadName, 422, oas.Invalid},
 		{"400 before 422", failsOf(422, 400), errBadName, 400, oas.Invalid},
+		{"timeout", failsOf(408, 504, 0), errSlow, 408, oas.Timeout},
+		{"504 when 408 is not declared", failsOf(504, 0), errSlow, 504, oas.Timeout},
 	}
 
 	for _, tt := range tests {

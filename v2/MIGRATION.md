@@ -123,7 +123,10 @@ bad requests reach the service, and `x-audience` is optional.
 - A service returns an error with `req.Fail(err)`. The classifier of the
   service, set once with `oas.Classify`, tells the class of the error, and
   the class picks the status in the same way. An error that the classifier
-  does not know is `oas.Internal`, 500.
+  does not know is `oas.Internal`, 500. The classes are `Internal` 500,
+  `Invalid` 400 or 422, `Unauthorized` 401, `Forbidden` 403, `NotFound`
+  404, `Conflict` 409, `TooMany` 429, `Unavailable` 503 and `Timeout` 408
+  or 504; `Respond` may set any other status.
 - The service decides what a failure shows. `Failures` is the third
   argument of `Mount`, so a service that forgets it does not compile:
 

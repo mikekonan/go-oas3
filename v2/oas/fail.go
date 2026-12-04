@@ -28,6 +28,9 @@ const (
 	TooMany
 	// Unavailable: 503.
 	Unavailable
+	// Timeout: 408, 504. A call that took too long, such as one to another
+	// service; 408 first, as clients of older code expect it.
+	Timeout
 )
 
 // Audience is the x-audience of an operation, as in rule #219 of the Zalando
@@ -151,6 +154,8 @@ func (c Class) String() string {
 		return "too many"
 	case Unavailable:
 		return "unavailable"
+	case Timeout:
+		return "timeout"
 	default:
 		return fmt.Sprintf("class(%d)", c)
 	}
@@ -201,6 +206,8 @@ func (c Class) statuses() []int {
 		return []int{429}
 	case Unavailable:
 		return []int{503}
+	case Timeout:
+		return []int{408, 504}
 	default:
 		return []int{500}
 	}
