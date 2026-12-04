@@ -29,7 +29,6 @@ func Mount(r oas.Router, s Services, f Failures, opts ...oas.Option) error {
 	m := oas.NewMux(r, chi.URLParam, f, opts...)
 	m.Require("Failures", f != nil)
 	mountSecurity(m, s.SecuritySchemas)
-	requireSteps(m, s.Steps)
 	mountBooks(m, s.Books, f, s.SecuritySchemas, s.Steps)
 	mountHealth(m, s.Health, f, s.Steps)
 	mountLoans(m, s.Loans, f, s.SecuritySchemas, s.Steps)
@@ -102,15 +101,6 @@ type TrailStepInput interface {
 	oas.Input
 }
 
-func requireSteps(m *oas.Mux, s Steps) {
-	m.Require("Steps.Cache", s.Cache != nil)
-	m.Require("Steps.Hold", s.Hold != nil)
-	m.Require("Steps.Loans.Key", s.Loans.Key != nil)
-	m.Require("Steps.Loans.Store", s.Loans.Store != nil)
-	m.Require("Steps.Note", s.Note != nil)
-	m.Require("Steps.Trail", s.Trail != nil)
-}
-
 const (
 	SecuritySchemeToken oas.SecurityScheme = "Token"
 )
@@ -128,7 +118,6 @@ type TokenInput interface {
 }
 
 func mountSecurity(m *oas.Mux, s SecuritySchemas) {
-	m.Require("SecuritySchemas.Token", s.Token != nil)
 	m.Scheme(SecuritySchemeToken, oas.HTTPScheme("", "Bearer"), nil)
 }
 
@@ -137,13 +126,13 @@ type BooksService interface {
 }
 
 // BooksHandler mounts the operations of Books on r and returns r. It serves as v1
-// did: bad requests reach the service, and Fail answers without a body. It
+// did: bad requests reach the service, but not in an operation with steps,
+// whose steps they would skip. Fail answers without a body. It
 // panics when a service, a security scheme or Transforms is missing. New code
 // uses Mount.
 func BooksHandler(impl BooksService, r chi.Router, hooks *oas.Hooks, securitySchemas SecuritySchemas, steps Steps) http.Handler {
-	m := oas.NewMux(r, chi.URLParam, nil, oas.PassBadRequests(), oas.Observe(hooks))
+	m := oas.NewMux(r, chi.URLParam, nil, oas.Observe(hooks))
 	mountSecurity(m, securitySchemas)
-	requireSteps(m, steps)
 	mountBooks(m, impl, nil, securitySchemas, steps)
 	if err := m.Done(); err != nil {
 		panic(err)
@@ -156,6 +145,9 @@ func mountBooks(m *oas.Mux, s BooksService, e Failures, g SecuritySchemas, st St
 	if !m.Require("Books", s != nil) {
 		return
 	}
+
+	m.Require("SecuritySchemas.Token", g.Token != nil)
+	m.Require("Steps.Cache", st.Cache != nil)
 
 	oas.Handle(m, oas.Operation{
 		Audience: oas.CompanyInternal,
@@ -179,12 +171,12 @@ type HealthService interface {
 }
 
 // HealthHandler mounts the operations of Health on r and returns r. It serves as v1
-// did: bad requests reach the service, and Fail answers without a body. It
+// did: bad requests reach the service, but not in an operation with steps,
+// whose steps they would skip. Fail answers without a body. It
 // panics when a service, a security scheme or Transforms is missing. New code
 // uses Mount.
 func HealthHandler(impl HealthService, r chi.Router, hooks *oas.Hooks, steps Steps) http.Handler {
-	m := oas.NewMux(r, chi.URLParam, nil, oas.PassBadRequests(), oas.Observe(hooks))
-	requireSteps(m, steps)
+	m := oas.NewMux(r, chi.URLParam, nil, oas.Observe(hooks))
 	mountHealth(m, impl, nil, steps)
 	if err := m.Done(); err != nil {
 		panic(err)
@@ -197,6 +189,8 @@ func mountHealth(m *oas.Mux, s HealthService, e Failures, st Steps) {
 	if !m.Require("Health", s != nil) {
 		return
 	}
+
+	m.Require("Steps.Trail", st.Trail != nil)
 
 	oas.Handle(m, oas.Operation{
 		Audience:  oas.CompanyInternal,
@@ -218,13 +212,13 @@ type LoansService interface {
 }
 
 // LoansHandler mounts the operations of Loans on r and returns r. It serves as v1
-// did: bad requests reach the service, and Fail answers without a body. It
+// did: bad requests reach the service, but not in an operation with steps,
+// whose steps they would skip. Fail answers without a body. It
 // panics when a service, a security scheme or Transforms is missing. New code
 // uses Mount.
 func LoansHandler(impl LoansService, r chi.Router, hooks *oas.Hooks, securitySchemas SecuritySchemas, steps Steps) http.Handler {
-	m := oas.NewMux(r, chi.URLParam, nil, oas.PassBadRequests(), oas.Observe(hooks))
+	m := oas.NewMux(r, chi.URLParam, nil, oas.Observe(hooks))
 	mountSecurity(m, securitySchemas)
-	requireSteps(m, steps)
 	mountLoans(m, impl, nil, securitySchemas, steps)
 	if err := m.Done(); err != nil {
 		panic(err)
@@ -237,6 +231,11 @@ func mountLoans(m *oas.Mux, s LoansService, e Failures, g SecuritySchemas, st St
 	if !m.Require("Loans", s != nil) {
 		return
 	}
+
+	m.Require("SecuritySchemas.Token", g.Token != nil)
+	m.Require("Steps.Loans.Key", st.Loans.Key != nil)
+	m.Require("Steps.Loans.Store", st.Loans.Store != nil)
+	m.Require("Steps.Trail", st.Trail != nil)
 
 	oas.Handle(m, oas.Operation{
 		Audience:     oas.CompanyInternal,
@@ -285,13 +284,13 @@ type ShelvesService interface {
 }
 
 // ShelvesHandler mounts the operations of Shelves on r and returns r. It serves as v1
-// did: bad requests reach the service, and Fail answers without a body. It
+// did: bad requests reach the service, but not in an operation with steps,
+// whose steps they would skip. Fail answers without a body. It
 // panics when a service, a security scheme or Transforms is missing. New code
 // uses Mount.
 func ShelvesHandler(impl ShelvesService, r chi.Router, hooks *oas.Hooks, securitySchemas SecuritySchemas, steps Steps) http.Handler {
-	m := oas.NewMux(r, chi.URLParam, nil, oas.PassBadRequests(), oas.Observe(hooks))
+	m := oas.NewMux(r, chi.URLParam, nil, oas.Observe(hooks))
 	mountSecurity(m, securitySchemas)
-	requireSteps(m, steps)
 	mountShelves(m, impl, nil, securitySchemas, steps)
 	if err := m.Done(); err != nil {
 		panic(err)
@@ -304,6 +303,11 @@ func mountShelves(m *oas.Mux, s ShelvesService, e Failures, g SecuritySchemas, s
 	if !m.Require("Shelves", s != nil) {
 		return
 	}
+
+	m.Require("SecuritySchemas.Token", g.Token != nil)
+	m.Require("Steps.Hold", st.Hold != nil)
+	m.Require("Steps.Note", st.Note != nil)
+	m.Require("Steps.Trail", st.Trail != nil)
 
 	oas.Handle(m, oas.Operation{
 		Audience: oas.CompanyInternal,

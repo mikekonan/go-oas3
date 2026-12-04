@@ -148,7 +148,6 @@ func (generator *Generator) guards(schemes openapi3.SecuritySchemes) jen.Code {
 		generator.declare(input, "input of security scheme "+entry.Key)
 		fields = append(fields, jen.Id(field).Qual(oasPkg, "Guard").Types(jen.Id(input), jen.Null().Add(in.who)))
 		types = append(types, generator.inputInterface(input, in))
-		registers = append(registers, jen.Id("m").Dot("Require").Call(jen.Lit("SecuritySchemas."+field), jen.Id("s").Dot(field).Op("!=").Nil()))
 		extract := generator.extractor(entry.Value.Value)
 		if t := entry.Value.Value.Type; t == "oauth2" || t == "openIdConnect" {
 			// Both send an access token as a bearer token.

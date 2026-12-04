@@ -53,7 +53,6 @@ type BearerInput interface {
 }
 
 func mountSecurity(m *oas.Mux, s SecuritySchemas) {
-	m.Require("SecuritySchemas.Bearer", s.Bearer != nil)
 	m.Scheme(SecuritySchemeBearer, oas.HTTPScheme("", "Bearer"), nil)
 }
 
@@ -86,6 +85,8 @@ func mountWidgets(m *oas.Mux, s WidgetsService, e Failures, g SecuritySchemas) {
 	if !m.Require("Widgets", s != nil) {
 		return
 	}
+
+	m.Require("SecuritySchemas.Bearer", g.Bearer != nil)
 
 	oas.Handle(m, oas.Operation{
 		Audience:     oas.CompanyInternal,

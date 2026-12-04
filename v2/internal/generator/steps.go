@@ -307,9 +307,10 @@ func (generator *Generator) usedSteps(swagger *openapi3.T, ops []operation) map[
 	return out
 }
 
-// stepsCode is Steps, the input of each step and requireSteps.
+// stepsCode is Steps and the input of each step. The mount function of a
+// tag requires the steps its operations run.
 func (generator *Generator) stepsCode() jen.Code {
-	var fields, types, requires []jen.Code
+	var fields, types []jen.Code
 	for _, name := range sortedMapKeys(generator.steps) {
 		d := generator.steps[name]
 		input := name + "StepInput"
@@ -317,15 +318,11 @@ func (generator *Generator) stepsCode() jen.Code {
 		types = append(types, generator.stepInput(input, d))
 		if d.idem {
 			fields = append(fields, jen.Id(name).Qual(oasPkg, "Idempotency").Types(jen.Id(input)))
-			for _, f := range []string{"Key", "Store"} {
-				requires = append(requires, jen.Id("m").Dot("Require").Call(jen.Lit("Steps."+name+"."+f), jen.Id("s").Dot(name).Dot(f).Op("!=").Nil()))
-			}
 
 			continue
 		}
 
 		fields = append(fields, jen.Id(name).Qual(oasPkg, "Step").Types(jen.Id(input), d.resultType()))
-		requires = append(requires, jen.Id("m").Dot("Require").Call(jen.Lit("Steps."+name), jen.Id("s").Dot(name).Op("!=").Nil()))
 	}
 
 	generator.declare("Steps", "x-go-steps")
@@ -334,8 +331,7 @@ func (generator *Generator) stepsCode() jen.Code {
 		Comment("x-go-idempotency. It is written once and runs on every operation that").Line().
 		Comment("lists it.").Line().
 		Type().Id("Steps").Struct(fields...).Line().Line().
-		Add(generator.normalizer.doubleLineAfterEachElement(types...)...).
-		Func().Id("requireSteps").Params(jen.Id("m").Op("*").Qual(oasPkg, "Mux"), jen.Id("s").Id("Steps")).Block(requires...)
+		Add(generator.normalizer.doubleLineAfterEachElement(types...)...)
 }
 
 func (generator *Generator) stepInput(name string, d *stepDecl) jen.Code {

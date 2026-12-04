@@ -90,13 +90,9 @@ type SessionInput interface {
 }
 
 func mountSecurity(m *oas.Mux, s SecuritySchemas) {
-	m.Require("SecuritySchemas.Basic", s.Basic != nil)
 	m.Scheme(SecuritySchemeBasic, oas.HTTPScheme("", "Basic"), nil)
-	m.Require("SecuritySchemas.Bearer", s.Bearer != nil)
 	m.Scheme(SecuritySchemeBearer, oas.HTTPScheme("", "Bearer"), nil)
-	m.Require("SecuritySchemas.Key", s.Key != nil)
 	m.Scheme(SecuritySchemeKey, oas.APIKeyHeader("X-Key"), nil)
-	m.Require("SecuritySchemas.Session", s.Session != nil)
 	m.Scheme(SecuritySchemeSession, oas.APIKeyCookie("sid"), nil)
 }
 
@@ -125,6 +121,9 @@ func mountAuth(m *oas.Mux, s AuthService, e Failures, g SecuritySchemas) {
 	if !m.Require("Auth", s != nil) {
 		return
 	}
+
+	m.Require("SecuritySchemas.Basic", g.Basic != nil)
+	m.Require("SecuritySchemas.Key", g.Key != nil)
 
 	oas.Handle(m, oas.Operation{
 		Audience: oas.CompanyInternal,
@@ -223,6 +222,9 @@ func mountItems(m *oas.Mux, s ItemsService, e Failures, g SecuritySchemas) {
 	if !m.Require("Items", s != nil) {
 		return
 	}
+
+	m.Require("SecuritySchemas.Bearer", g.Bearer != nil)
+	m.Require("SecuritySchemas.Session", g.Session != nil)
 
 	oas.Handle(m, oas.Operation{
 		Audience:     oas.CompanyInternal,

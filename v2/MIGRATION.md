@@ -256,7 +256,9 @@ Before(ctx context.Context, in In, args []string) (R, error)
 
 - `Steps` is a struct with one field for each declared step that an
   operation lists. Its fields have the type `oas.Step[<Step>StepInput, R]`.
-  `oas.StepFunc` turns a function into a step. `Mount` refuses a nil step.
+  `oas.StepFunc` turns a function into a step. `Mount` refuses a nil step
+  that an operation runs; `<Tag>Handler` refuses only the steps and the
+  guards of its own operations.
 - `R` is the `x-go-type` of the step, `struct{}` by default. The handler
   reads it in `req.Steps.<Step>`.
 - `<Step>StepInput` is what every operation with the step gives it: the
@@ -290,8 +292,9 @@ Before(ctx context.Context, in In, args []string) (R, error)
 - A request that does not parse runs no steps. So `Mount` fails when
   `oas.PassBadRequests` names an operation with steps, or names none and
   the spec has one: the handler would get the bad request without its
-  steps, such as a check of access. A request that a guard rejects runs no
-  `afterSecurity` steps.
+  steps, such as a check of access. `<Tag>Handler` passes bad requests to
+  the operations of its tag without steps only. A request that a guard
+  rejects runs no `afterSecurity` steps.
 - Generation stops when an operation lists a step that `components`
   does not declare, lists a step twice, or turns off with `false` a step
   that the spec root does not list. Steps need typed security, so they do

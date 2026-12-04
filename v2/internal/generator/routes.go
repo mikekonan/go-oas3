@@ -321,7 +321,6 @@ func (generator *Generator) mount(tags []string, secured bool, guarded map[strin
 
 	if len(generator.steps) > 0 {
 		fields = append(fields, jen.Id("Steps").Id("Steps"))
-		calls = append(calls, jen.Id("requireSteps").Call(jen.Id("m"), jen.Id("s").Dot("Steps")))
 	}
 
 	for _, tag := range tags {
@@ -362,11 +361,16 @@ func (generator *Generator) mount(tags []string, secured bool, guarded map[strin
 // service is the interface of a tag, its v1-style Handler and the mount
 // function that Mount and the Handler share.
 func (generator *Generator) service(swagger *openapi3.T, tag string, ops []operation, errorBodies bool, transformed bool, steps bool) jen.Code {
-	var methods, handles []jen.Code
-	secured := false
+	var methods, handles, passed []jen.Code
+	secured, stepped := false, false
 	for _, o := range ops {
 		secured = secured || o.secured()
+		stepped = stepped || len(o.steps) > 0
 		for _, v := range generator.variants(o) {
+			if len(o.steps) == 0 {
+				passed = append(passed, jen.Lit(v.name))
+			}
+
 			methods = append(methods, jen.Id(v.name).
 				Params(jen.Id("ctx").Qual("context", "Context"), jen.Id("req").Id(v.name+"Request")).
 				Id(o.response))
@@ -385,7 +389,16 @@ func (generator *Generator) service(swagger *openapi3.T, tag string, ops []opera
 	}
 
 	params := []jen.Code{jen.Id("impl").Id(tag + "Service"), jen.Id("r").Qual(chiPkg, "Router"), jen.Id("hooks").Op("*").Qual(oasPkg, "Hooks")}
+	// A bad request skips the steps, so it reaches the service only in an
+	// operation without steps.
 	v1 := []jen.Code{jen.Id("r"), jen.Qual(chiPkg, "URLParam"), jen.Nil(), jen.Qual(oasPkg, "PassBadRequests").Call()}
+	if stepped {
+		v1 = v1[:3]
+		if len(passed) > 0 {
+			v1 = append(v1, jen.Qual(oasPkg, "PassBadRequests").Call(passed...))
+		}
+	}
+
 	if generator.config.Compat {
 		v1 = append(v1, jen.Qual(oasPkg, "LaxBody").Call())
 	}
@@ -418,7 +431,6 @@ func (generator *Generator) service(swagger *openapi3.T, tag string, ops []opera
 
 	if steps {
 		params = append(params, jen.Id("steps").Id("Steps"))
-		body = append(body, jen.Id("requireSteps").Call(jen.Id("m"), jen.Id("steps")))
 		mountArgs = append(mountArgs, jen.Id("steps"))
 		mountParams = append(mountParams, jen.Id("st").Id("Steps"))
 	}
@@ -429,18 +441,63 @@ func (generator *Generator) service(swagger *openapi3.T, tag string, ops []opera
 		jen.Line().Return(jen.Id("r")),
 	)
 
-	mountBody := append([]jen.Code{
+	mountBody := append(append([]jen.Code{
 		jen.If(require).Block(jen.Return()),
 		jen.Line(),
-	}, handles...)
+	}, generator.requireUsed(ops)...), handles...)
+
+	doc := jen.Comment(fmt.Sprintf("%sHandler mounts the operations of %s on r and returns r. It serves as v1", tag, tag)).Line().
+		Comment("did: bad requests reach the service, and Fail answers without a body. It").Line()
+	if stepped {
+		doc = jen.Comment(fmt.Sprintf("%sHandler mounts the operations of %s on r and returns r. It serves as v1", tag, tag)).Line().
+			Comment("did: bad requests reach the service, but not in an operation with steps,").Line().
+			Comment("whose steps they would skip. Fail answers without a body. It").Line()
+	}
 
 	return jen.Type().Id(tag+"Service").Interface(methods...).Line().Line().
-		Comment(fmt.Sprintf("%sHandler mounts the operations of %s on r and returns r. It serves as v1", tag, tag)).Line().
-		Comment("did: bad requests reach the service, and Fail answers without a body. It").Line().
+		Add(doc).
 		Comment("panics when a service, a security scheme or Transforms is missing. New code").Line().
 		Comment("uses Mount.").Line().
 		Func().Id(tag+"Handler").Params(params...).Qual(httpPkg, "Handler").Block(body...).Line().Line().
 		Func().Id("mount" + tag).Params(mountParams...).Block(mountBody...)
+}
+
+// requireUsed requires the guards and the steps that the operations of a
+// tag run, and no other: the Handler of a tag takes what the tag needs.
+func (generator *Generator) requireUsed(ops []operation) []jen.Code {
+	if !generator.typed() {
+		return nil
+	}
+
+	used := map[string]jen.Code{}
+	for _, o := range ops {
+		for _, key := range o.schemes() {
+			field := schemeName(key)
+			used["SecuritySchemas."+field] = jen.Id("g").Dot(field)
+		}
+
+		for _, u := range o.steps {
+			if u.idem != nil {
+				used["Steps."+u.name+".Key"] = jen.Id("st").Dot(u.name).Dot("Key")
+				used["Steps."+u.name+".Store"] = jen.Id("st").Dot(u.name).Dot("Store")
+
+				continue
+			}
+
+			used["Steps."+u.name] = jen.Id("st").Dot(u.name)
+		}
+	}
+
+	out := make([]jen.Code, 0, len(used)+1)
+	for _, name := range sortedMapKeys(used) {
+		out = append(out, jen.Id("m").Dot("Require").Call(jen.Lit(name), used[name].(*jen.Statement).Op("!=").Nil()))
+	}
+
+	if len(out) > 0 {
+		out = append(out, jen.Line())
+	}
+
+	return out
 }
 
 func (generator *Generator) operationLiteral(o operation, v variant) jen.Code {

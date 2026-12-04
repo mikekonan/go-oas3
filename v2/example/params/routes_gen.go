@@ -83,9 +83,7 @@ type TokenInput interface {
 }
 
 func mountSecurity(m *oas.Mux, s SecuritySchemas) {
-	m.Require("SecuritySchemas.Session", s.Session != nil)
 	m.Scheme(SecuritySchemeSession, oas.APIKeyCookie("sid"), nil)
-	m.Require("SecuritySchemas.Token", s.Token != nil)
 	m.Scheme(SecuritySchemeToken, oas.HTTPScheme("", "Bearer"), nil)
 }
 
@@ -272,6 +270,9 @@ func mountShelves(m *oas.Mux, s ShelvesService, e Failures, g SecuritySchemas) {
 	if !m.Require("Shelves", s != nil) {
 		return
 	}
+
+	m.Require("SecuritySchemas.Session", g.Session != nil)
+	m.Require("SecuritySchemas.Token", g.Token != nil)
 
 	oas.Handle(m, oas.Operation{
 		Audience: oas.CompanyInternal,

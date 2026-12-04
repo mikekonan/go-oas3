@@ -78,11 +78,8 @@ type CookieInput interface {
 }
 
 func mountSecurity(m *oas.Mux, s SecuritySchemas) {
-	m.Require("SecuritySchemas.ApiKeyAuth", s.ApiKeyAuth != nil)
 	m.Scheme(SecuritySchemeApiKeyAuth, oas.APIKeyHeader("X-API-Key"), nil)
-	m.Require("SecuritySchemas.Bearer", s.Bearer != nil)
 	m.Scheme(SecuritySchemeBearer, oas.APIKeyHeader("Authorization"), nil)
-	m.Require("SecuritySchemas.Cookie", s.Cookie != nil)
 	m.Scheme(SecuritySchemeCookie, oas.APIKeyCookie("JSESSIONID"), nil)
 }
 
@@ -111,6 +108,9 @@ func mountAuth(m *oas.Mux, s AuthService, e Failures, g SecuritySchemas) {
 	if !m.Require("Auth", s != nil) {
 		return
 	}
+
+	m.Require("SecuritySchemas.ApiKeyAuth", g.ApiKeyAuth != nil)
+	m.Require("SecuritySchemas.Bearer", g.Bearer != nil)
 
 	oas.Handle(m, oas.Operation{
 		Audience: oas.CompanyInternal,
@@ -172,6 +172,8 @@ func mountCallbacks(m *oas.Mux, s CallbacksService, e Failures, g SecuritySchema
 		return
 	}
 
+	m.Require("SecuritySchemas.Cookie", g.Cookie != nil)
+
 	oas.Handle(m, oas.Operation{
 		Audience:     oas.CompanyInternal,
 		BodyAsIs:     true,
@@ -213,6 +215,9 @@ func mountTransactions(m *oas.Mux, s TransactionsService, e Failures, g Security
 	if !m.Require("Transactions", s != nil) {
 		return
 	}
+
+	m.Require("SecuritySchemas.Bearer", g.Bearer != nil)
+	m.Require("SecuritySchemas.Cookie", g.Cookie != nil)
 
 	oas.Handle(m, oas.Operation{
 		Audience:    oas.CompanyInternal,

@@ -2,6 +2,7 @@ package steps
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -247,6 +248,21 @@ func TestStepsRequired(t *testing.T) {
 		!strings.Contains(err.Error(), "Steps.Loans.Key") || !strings.Contains(err.Error(), "Steps.Loans.Store") {
 		t.Fatalf("mount: %v", err)
 	}
+}
+
+// TestHandlerTakesItsSteps: the Handler of a tag needs the steps of its
+// operations only. Health runs Trail, so Trail alone mounts it, and without
+// Trail it panics naming Trail.
+func TestHandlerTakesItsSteps(t *testing.T) {
+	HealthHandler(healthService{}, chi.NewRouter(), nil, Steps{Trail: trail{j: &journal{}}})
+
+	defer func() {
+		if v := recover(); v == nil || !strings.Contains(fmt.Sprint(v), "Steps.Trail") || strings.Contains(fmt.Sprint(v), "Steps.Hold") {
+			t.Fatalf("panic %v, want one naming Steps.Trail only", v)
+		}
+	}()
+
+	HealthHandler(healthService{}, chi.NewRouter(), nil, Steps{})
 }
 
 // TestPassWithSteps: a bad request that PassBadRequests passes would reach
