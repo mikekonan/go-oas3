@@ -50,6 +50,33 @@ func (body *Echo) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+func (body *Echo) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	type plain Echo
+	type echo struct {
+		plain
+		Error []string `xml:"error"`
+		Kind  []int    `xml:"kind"`
+		Seen  []string `xml:"seen"`
+	}
+
+	var value echo
+	if err := d.DecodeElement(&value, &start); err != nil {
+		return err
+	}
+
+	if err := cmp.Or(
+		oas.Once(value.Error, &value.plain.Error, "error", nil),
+		oas.Once(value.Kind, &value.plain.Kind, "kind", nil),
+		oas.Once(value.Seen, &value.plain.Seen, "seen", nil),
+	); err != nil {
+		return err
+	}
+
+	*body = Echo(value.plain)
+
+	return nil
+}
+
 func (body Echo) Validate() error {
 	return nil
 }
@@ -101,8 +128,16 @@ func (body *NewItem) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error 
 	type plain NewItem
 	type newItem struct {
 		plain
-		Kind  *Kind   `json:"kind" xml:"kind"`
-		Title *string `json:"title" xml:"title"`
+		Attrs []map[string]string `xml:"attrs"`
+		Code  []string            `xml:"code"`
+		Count []int               `xml:"count"`
+		ID    []uuid.UUID         `xml:"id"`
+		Note  []*string           `xml:"note"`
+		Price []float64           `xml:"price"`
+		Size  []Size              `xml:"size"`
+		When  []time.Time         `xml:"when"`
+		Kind  []Kind              `xml:"kind"`
+		Title []string            `xml:"title"`
 	}
 
 	var value newItem
@@ -111,8 +146,16 @@ func (body *NewItem) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error 
 	}
 
 	if err := cmp.Or(
-		oas.Take(value.Kind, &value.plain.Kind, errKindIsRequired),
-		oas.Take(value.Title, &value.plain.Title, errTitleIsRequired),
+		oas.Once(value.Attrs, &value.plain.Attrs, "attrs", nil),
+		oas.Once(value.Code, &value.plain.Code, "code", nil),
+		oas.Once(value.Count, &value.plain.Count, "count", nil),
+		oas.Once(value.ID, &value.plain.ID, "id", nil),
+		oas.Once(value.Note, &value.plain.Note, "note", nil),
+		oas.Once(value.Price, &value.plain.Price, "price", nil),
+		oas.Once(value.Size, &value.plain.Size, "size", nil),
+		oas.Once(value.When, &value.plain.When, "when", nil),
+		oas.Once(value.Kind, &value.plain.Kind, "kind", errKindIsRequired),
+		oas.Once(value.Title, &value.plain.Title, "title", errTitleIsRequired),
 	); err != nil {
 		return err
 	}
@@ -180,7 +223,7 @@ func (body *Patch) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 	type plain Patch
 	type patch struct {
 		plain
-		Title *string `json:"title" xml:"title"`
+		Title []string `xml:"title"`
 	}
 
 	var value patch
@@ -188,7 +231,7 @@ func (body *Patch) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 		return err
 	}
 
-	if err := oas.Take(value.Title, &value.plain.Title, errTitleIsRequired); err != nil {
+	if err := oas.Once(value.Title, &value.plain.Title, "title", errTitleIsRequired); err != nil {
 		return err
 	}
 
@@ -230,7 +273,8 @@ func (body *Shelf) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 	type plain Shelf
 	type shelf struct {
 		plain
-		ID *int `json:"id" xml:"id"`
+		Name []string `xml:"name"`
+		ID   []int    `xml:"id"`
 	}
 
 	var value shelf
@@ -238,7 +282,10 @@ func (body *Shelf) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 		return err
 	}
 
-	if err := oas.Take(value.ID, &value.plain.ID, errIDIsRequired); err != nil {
+	if err := cmp.Or(
+		oas.Once(value.Name, &value.plain.Name, "name", nil),
+		oas.Once(value.ID, &value.plain.ID, "id", errIDIsRequired),
+	); err != nil {
 		return err
 	}
 
@@ -284,7 +331,8 @@ func (body *Size) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 	type plain Size
 	type size struct {
 		plain
-		W *int `json:"w" xml:"w"`
+		H []int `xml:"h"`
+		W []int `xml:"w"`
 	}
 
 	var value size
@@ -292,7 +340,10 @@ func (body *Size) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 		return err
 	}
 
-	if err := oas.Take(value.W, &value.plain.W, errWIsRequired); err != nil {
+	if err := cmp.Or(
+		oas.Once(value.H, &value.plain.H, "h", nil),
+		oas.Once(value.W, &value.plain.W, "w", errWIsRequired),
+	); err != nil {
 		return err
 	}
 

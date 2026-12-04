@@ -715,6 +715,12 @@ unless the item says otherwise.
   the last value, as encoding/json does, while many other readers keep the
   first, so a proxy or a signature check could see another request than
   the service. With `-compat` the last value still wins.
+- In the same way an XML request body fails when an element that is not
+  a list comes twice in one parent, such as `<qty>9</qty><qty>2</qty>`,
+  or an element has an attribute twice. v1 kept the last one. A list may
+  repeat its items, and the wrapper of a list may still come twice: its
+  items join. Elements and attributes match by their local name, as in
+  v1: a namespace is not checked. With `-compat` the last one still wins.
 
 - An optional property leaves a zero value that its schema does not allow off the wire:
   `null` for a nil list, map, pointer or value of any type, unless the

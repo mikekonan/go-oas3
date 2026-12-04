@@ -266,6 +266,39 @@ func TakeOr[T any](raw json.RawMessage, dst *T, def T, key string) error {
 	return nil
 }
 
+// Once takes the one element of a property that the XML decoder of a type
+// reads into a list. encoding/xml keeps the last of a repeated element,
+// and a reader of the first one, such as a proxy, sees another value, so
+// a repeat fails, as a repeated JSON key does. missing is the error of a
+// required element that did not come, nil for an optional one.
+func Once[T any](list []T, dst *T, name string, missing error) error {
+	switch len(list) {
+	case 0:
+		return missing
+	case 1:
+		*dst = list[0]
+
+		return nil
+	default:
+		return fmt.Errorf("%s is repeated", name)
+	}
+}
+
+// Attrs fails an element with an attribute twice. XML does not allow it,
+// and encoding/xml keeps the last one.
+func Attrs(start xml.StartElement) error {
+	seen := make(map[xml.Name]bool, len(start.Attr))
+	for _, a := range start.Attr {
+		if seen[a.Name] {
+			return fmt.Errorf("attribute %s is repeated", a.Name.Local)
+		}
+
+		seen[a.Name] = true
+	}
+
+	return nil
+}
+
 // GivenOrNull gives missing when v is nil and the JSON object data does
 // not have key: a required property that may be null did not come. A nil v
 // with the key came as null.

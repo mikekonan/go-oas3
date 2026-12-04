@@ -996,7 +996,7 @@ func (generator *Generator) componentFromSchema(name string, parentSchema *opena
 
 	// Rules of the optional properties first, then of the required ones, each
 	// in name order.
-	var fieldValidationRules, shadows, required, jsonRequired, trims []jen.Code
+	var fieldValidationRules, shadows, xmlShadows, required, jsonRequired, trims []jen.Code
 	var defaults decodeDefaults
 	var writeOnly []string
 	var empty, fill []zeroField
@@ -1010,6 +1010,11 @@ func (generator *Generator) componentFromSchema(name string, parentSchema *opena
 		}
 		fields = append([]jen.Code{xmlName()}, fields...)
 		shadows = append(shadows, xmlName())
+		xmlShadows = append(xmlShadows, xmlName())
+	}
+
+	if generator.typed() && generator.typee.xml && slices.ContainsFunc(slices.Collect(maps.Values(parentSchema.Value.Properties)), xmlAttribute) {
+		required = append(required, jen.Qual(oasPkg, "Attrs").Call(jen.Id("start")))
 	}
 
 	componentStruct := typeDeclaration.Struct(fields...)
@@ -1060,22 +1065,47 @@ func (generator *Generator) componentFromSchema(name string, parentSchema *opena
 				defaults.add(name, field, property, schema, value, pointer)
 			}
 
+			// encoding/xml keeps the last of a repeated element. Without
+			// -compat the XML twin reads an element that is not a list into
+			// a list, and Once fails a repeat.
+			once := generator.typed() && generator.typee.xml && !xmlAttribute(schema) && !isSchemaType(view(schema.Value).Type, "array")
+			at := jen.Id("value").Dot(plainName(name)).Dot(field)
+			if once {
+				missing := jen.Nil()
+				if mustSend {
+					missing = jen.Id(generator.errVar(property + " is required"))
+				}
+
+				list := jen.Id(field).Index()
+				generator.typee.fillGoType(list, name, generator.propertyTypeName(name, property, schema), schema, false, false)
+				xmlShadows = append(xmlShadows, list.Tag(map[string]string{"xml": xmlTag(schema.Value, property)}))
+				required = append(required, jen.Qual(oasPkg, "Once").Call(jen.Id("value").Dot(field), jen.Op("&").Add(at), jen.Lit(property), missing))
+			}
+
 			if !mustSend {
 				continue
 			}
 
 			missing := jen.Id(generator.errVar(property + " is required"))
-			at := jen.Id("value").Dot(plainName(name)).Dot(field)
+			var check jen.Code
 			if pointer {
 				// The field is a pointer already: nil is not set.
-				required = append(required, jen.Qual(oasPkg, "Given").Call(at, missing))
+				check = jen.Qual(oasPkg, "Given").Call(at, missing)
 			} else {
 				shadows = append(shadows, generator.propertyField(name, property, schema, true, false))
-				required = append(required, jen.Qual(oasPkg, "Take").Call(jen.Id("value").Dot(field), jen.Op("&").Add(at), missing))
+				if !once {
+					xmlShadows = append(xmlShadows, generator.propertyField(name, property, schema, true, false))
+				}
+
+				check = jen.Qual(oasPkg, "Take").Call(jen.Id("value").Dot(field), jen.Op("&").Add(at), missing)
+			}
+
+			if !once {
+				required = append(required, check)
 			}
 
 			if !schema.Value.Nullable {
-				jsonRequired = append(jsonRequired, required[len(required)-1])
+				jsonRequired = append(jsonRequired, check)
 				continue
 			}
 
@@ -1109,7 +1139,7 @@ func (generator *Generator) componentFromSchema(name string, parentSchema *opena
 	}
 
 	if generator.typee.xml && (len(required) > 0 || len(trims) > 0 || len(defaults) > 0) {
-		code.Add(generator.unmarshalFunc(name, shadows, defaults, required, trims, true)).Line().Line()
+		code.Add(generator.unmarshalFunc(name, xmlShadows, defaults, required, trims, true)).Line().Line()
 	}
 
 	if len(writeOnly)+len(fill) > 0 {

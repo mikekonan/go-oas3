@@ -102,7 +102,20 @@ func (body *Book) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 	type plain Book
 	type book struct {
 		plain
-		Copies *int `json:"copies" xml:"copies"`
+		Attrs  []BookAttrs          `xml:"attrs"`
+		Author []BookAuthor         `xml:"author"`
+		ByLang []map[string]Edition `xml:"byLang"`
+		Half   []Half               `xml:"half"`
+		Isbn   []Isbn               `xml:"isbn"`
+		Labels []map[string]string  `xml:"labels"`
+		Lang   []string             `xml:"lang"`
+		Mark   []string             `xml:"mark"`
+		Secret []string             `xml:"secret"`
+		Series []Series             `xml:"series"`
+		Stock  []int                `xml:"stock"`
+		Title  []Title              `xml:"title"`
+		Weight []float64            `xml:"weight"`
+		Copies []int                `xml:"copies"`
 	}
 
 	var value book
@@ -111,7 +124,22 @@ func (body *Book) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 		return err
 	}
 
-	if err := oas.Take(value.Copies, &value.plain.Copies, errCopiesIsRequired); err != nil {
+	if err := cmp.Or(
+		oas.Once(value.Attrs, &value.plain.Attrs, "attrs", nil),
+		oas.Once(value.Author, &value.plain.Author, "author", nil),
+		oas.Once(value.ByLang, &value.plain.ByLang, "byLang", nil),
+		oas.Once(value.Half, &value.plain.Half, "half", nil),
+		oas.Once(value.Isbn, &value.plain.Isbn, "isbn", nil),
+		oas.Once(value.Labels, &value.plain.Labels, "labels", nil),
+		oas.Once(value.Lang, &value.plain.Lang, "lang", nil),
+		oas.Once(value.Mark, &value.plain.Mark, "mark", nil),
+		oas.Once(value.Secret, &value.plain.Secret, "secret", nil),
+		oas.Once(value.Series, &value.plain.Series, "series", nil),
+		oas.Once(value.Stock, &value.plain.Stock, "stock", nil),
+		oas.Once(value.Title, &value.plain.Title, "title", nil),
+		oas.Once(value.Weight, &value.plain.Weight, "weight", nil),
+		oas.Once(value.Copies, &value.plain.Copies, "copies", errCopiesIsRequired),
+	); err != nil {
 		return err
 	}
 
@@ -211,7 +239,8 @@ func (body *Card) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 	type plain Card
 	type card struct {
 		plain
-		Title *string `json:"title" xml:"title"`
+		ID    []string `xml:"id"`
+		Title []string `xml:"title"`
 	}
 
 	var value card
@@ -219,7 +248,10 @@ func (body *Card) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 		return err
 	}
 
-	if err := oas.Take(value.Title, &value.plain.Title, errTitleIsRequired); err != nil {
+	if err := cmp.Or(
+		oas.Once(value.ID, &value.plain.ID, "id", nil),
+		oas.Once(value.Title, &value.plain.Title, "title", errTitleIsRequired),
+	); err != nil {
 		return err
 	}
 
@@ -270,7 +302,7 @@ func (body *Copy) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 	type copy struct {
 		plain
 		XMLName xml.Name `json:"-" xml:"copy"`
-		Copies  *int     `json:"copies" xml:"copies"`
+		Copies  []int    `xml:"copies"`
 	}
 
 	var value copy
@@ -278,7 +310,7 @@ func (body *Copy) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 		return err
 	}
 
-	if err := oas.Take(value.Copies, &value.plain.Copies, errCopiesIsRequired); err != nil {
+	if err := oas.Once(value.Copies, &value.plain.Copies, "copies", errCopiesIsRequired); err != nil {
 		return err
 	}
 
@@ -331,7 +363,7 @@ func (body *Edition) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error 
 	type plain Edition
 	type edition struct {
 		plain
-		Year *int `json:"year" xml:"year"`
+		Year []int `xml:"year"`
 	}
 
 	var value edition
@@ -339,7 +371,7 @@ func (body *Edition) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error 
 		return err
 	}
 
-	if err := oas.Take(value.Year, &value.plain.Year, errYearIsRequired); err != nil {
+	if err := oas.Once(value.Year, &value.plain.Year, "year", errYearIsRequired); err != nil {
 		return err
 	}
 
@@ -396,6 +428,15 @@ func (body *Label) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 	type plain Label
 	type label struct {
 		plain
+		Fit    []LabelFitEnum   `xml:"fit"`
+		ID     []uuid.UUID      `xml:"id"`
+		None   []string         `xml:"none"`
+		Note   []*string        `xml:"note"`
+		Shade  []LabelShadeEnum `xml:"shade"`
+		Stamp  [][]byte         `xml:"stamp"`
+		Tag    []*string        `xml:"tag"`
+		Weight []*int           `xml:"weight"`
+		Code   []*string        `xml:"code"`
 	}
 
 	var value label
@@ -403,7 +444,17 @@ func (body *Label) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 		return err
 	}
 
-	if err := oas.Given(value.plain.Code, errCodeIsRequired); err != nil {
+	if err := cmp.Or(
+		oas.Once(value.Fit, &value.plain.Fit, "fit", nil),
+		oas.Once(value.ID, &value.plain.ID, "id", nil),
+		oas.Once(value.None, &value.plain.None, "none", nil),
+		oas.Once(value.Note, &value.plain.Note, "note", nil),
+		oas.Once(value.Shade, &value.plain.Shade, "shade", nil),
+		oas.Once(value.Stamp, &value.plain.Stamp, "stamp", nil),
+		oas.Once(value.Tag, &value.plain.Tag, "tag", nil),
+		oas.Once(value.Weight, &value.plain.Weight, "weight", nil),
+		oas.Once(value.Code, &value.plain.Code, "code", errCodeIsRequired),
+	); err != nil {
 		return err
 	}
 
@@ -461,8 +512,10 @@ func (body *Member) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 	type plain Member
 	type member struct {
 		plain
-		Email *string `json:"email" xml:"email"`
-		Name  *string `json:"name" xml:"name"`
+		Notes    []map[string]string `xml:"notes"`
+		Password []string            `xml:"password"`
+		Email    []string            `xml:"email"`
+		Name     []string            `xml:"name"`
 	}
 
 	var value member
@@ -471,8 +524,10 @@ func (body *Member) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 	}
 
 	if err := cmp.Or(
-		oas.Take(value.Email, &value.plain.Email, errEmailIsRequired),
-		oas.Take(value.Name, &value.plain.Name, errNameIsRequired),
+		oas.Once(value.Notes, &value.plain.Notes, "notes", nil),
+		oas.Once(value.Password, &value.plain.Password, "password", nil),
+		oas.Once(value.Email, &value.plain.Email, "email", errEmailIsRequired),
+		oas.Once(value.Name, &value.plain.Name, "name", errNameIsRequired),
 	); err != nil {
 		return err
 	}
@@ -516,10 +571,15 @@ func (body *Note) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 	type plain Note
 	type note struct {
 		plain
+		Text []string `xml:"text"`
 	}
 
 	var value note
 	if err := d.DecodeElement(&value, &start); err != nil {
+		return err
+	}
+
+	if err := oas.Once(value.Text, &value.plain.Text, "text", nil); err != nil {
 		return err
 	}
 
@@ -571,8 +631,10 @@ func (body *Pack) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 	type plain Pack
 	type pack struct {
 		plain
-		Count *int    `json:"count" xml:"count"`
-		Text  *string `json:"text" xml:"text"`
+		Copy  []PlainCopy `xml:"copy"`
+		Short []Short     `xml:"short"`
+		Count []int       `xml:"count"`
+		Text  []string    `xml:"text"`
 	}
 
 	var value pack
@@ -581,8 +643,10 @@ func (body *Pack) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 	}
 
 	if err := cmp.Or(
-		oas.Take(value.Count, &value.plain.Count, errCountIsRequired),
-		oas.Take(value.Text, &value.plain.Text, errTextIsRequired),
+		oas.Once(value.Copy, &value.plain.Copy, "copy", nil),
+		oas.Once(value.Short, &value.plain.Short, "short", nil),
+		oas.Once(value.Count, &value.plain.Count, "count", errCountIsRequired),
+		oas.Once(value.Text, &value.plain.Text, "text", errTextIsRequired),
 	); err != nil {
 		return err
 	}
@@ -632,7 +696,7 @@ func (body *Plain) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 	type plainFields Plain
 	type plain struct {
 		plainFields
-		Text *string `json:"text" xml:"text"`
+		Text []string `xml:"text"`
 	}
 
 	var value plain
@@ -640,7 +704,7 @@ func (body *Plain) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 		return err
 	}
 
-	if err := oas.Take(value.Text, &value.plainFields.Text, errTextIsRequired); err != nil {
+	if err := oas.Once(value.Text, &value.plainFields.Text, "text", errTextIsRequired); err != nil {
 		return err
 	}
 
@@ -671,6 +735,27 @@ func (body *Problem) UnmarshalJSON(data []byte) error {
 	}
 
 	if err := oas.Keys(data, 0, -1, false, "error"); err != nil {
+		return err
+	}
+
+	*body = Problem(value.plain)
+
+	return nil
+}
+
+func (body *Problem) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	type plain Problem
+	type problem struct {
+		plain
+		Error []string `xml:"error"`
+	}
+
+	var value problem
+	if err := d.DecodeElement(&value, &start); err != nil {
+		return err
+	}
+
+	if err := oas.Once(value.Error, &value.plain.Error, "error", nil); err != nil {
 		return err
 	}
 
@@ -725,10 +810,10 @@ func (body *Rack) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 	type plain Rack
 	type rack struct {
 		plain
-		Blob  *[]byte         `json:"blob" xml:"blob"`
-		Notes *[]string       `json:"notes" xml:"notes"`
-		Sizes *map[string]int `json:"sizes" xml:"sizes"`
-		Tags  *[]string       `json:"tags" xml:"tags"`
+		Blob  [][]byte         `xml:"blob"`
+		Notes *[]string        `json:"notes" xml:"notes"`
+		Sizes []map[string]int `xml:"sizes"`
+		Tags  *[]string        `json:"tags" xml:"tags"`
 	}
 
 	var value rack
@@ -737,9 +822,9 @@ func (body *Rack) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 	}
 
 	if err := cmp.Or(
-		oas.Take(value.Blob, &value.plain.Blob, errBlobIsRequired),
+		oas.Once(value.Blob, &value.plain.Blob, "blob", errBlobIsRequired),
 		oas.Take(value.Notes, &value.plain.Notes, errNotesIsRequired),
-		oas.Take(value.Sizes, &value.plain.Sizes, errSizesIsRequired),
+		oas.Once(value.Sizes, &value.plain.Sizes, "sizes", errSizesIsRequired),
 		oas.Take(value.Tags, &value.plain.Tags, errTagsIsRequired),
 	); err != nil {
 		return err
@@ -805,6 +890,43 @@ func (body *Seen) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+func (body *Seen) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	type plain Seen
+	type seen struct {
+		plain
+		Flag  []bool    `xml:"flag"`
+		Kind  []string  `xml:"kind"`
+		Note  []*string `xml:"note"`
+		Op    []string  `xml:"op"`
+		Page  []int     `xml:"page"`
+		Ratio []float64 `xml:"ratio"`
+		Since []string  `xml:"since"`
+		Title []string  `xml:"title"`
+	}
+
+	var value seen
+	if err := d.DecodeElement(&value, &start); err != nil {
+		return err
+	}
+
+	if err := cmp.Or(
+		oas.Once(value.Flag, &value.plain.Flag, "flag", nil),
+		oas.Once(value.Kind, &value.plain.Kind, "kind", nil),
+		oas.Once(value.Note, &value.plain.Note, "note", nil),
+		oas.Once(value.Op, &value.plain.Op, "op", nil),
+		oas.Once(value.Page, &value.plain.Page, "page", nil),
+		oas.Once(value.Ratio, &value.plain.Ratio, "ratio", nil),
+		oas.Once(value.Since, &value.plain.Since, "since", nil),
+		oas.Once(value.Title, &value.plain.Title, "title", nil),
+	); err != nil {
+		return err
+	}
+
+	*body = Seen(value.plain)
+
+	return nil
+}
+
 func (body Seen) Validate() error {
 	return nil
 }
@@ -843,7 +965,9 @@ func (body *Series) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 	type plain Series
 	type series struct {
 		plain
-		Name *string `json:"name" xml:"name"`
+		First []*Book   `xml:"first"`
+		Next  []*Series `xml:"next"`
+		Name  []string  `xml:"name"`
 	}
 
 	var value series
@@ -851,7 +975,11 @@ func (body *Series) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 		return err
 	}
 
-	if err := oas.Take(value.Name, &value.plain.Name, errNameIsRequired); err != nil {
+	if err := cmp.Or(
+		oas.Once(value.First, &value.plain.First, "first", nil),
+		oas.Once(value.Next, &value.plain.Next, "next", nil),
+		oas.Once(value.Name, &value.plain.Name, "name", errNameIsRequired),
+	); err != nil {
 		return err
 	}
 
@@ -908,8 +1036,9 @@ func (body *Slot) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 	type plain Slot
 	type slot struct {
 		plain
-		Place *string       `json:"place" xml:"place"`
-		Side  *SlotSideEnum `json:"side" xml:"side"`
+		Mark  []*string      `xml:"mark"`
+		Place []string       `xml:"place"`
+		Side  []SlotSideEnum `xml:"side"`
 	}
 
 	var value slot
@@ -918,9 +1047,9 @@ func (body *Slot) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 	}
 
 	if err := cmp.Or(
-		oas.Given(value.plain.Mark, errMarkIsRequired),
-		oas.Take(value.Place, &value.plain.Place, errPlaceIsRequired),
-		oas.Take(value.Side, &value.plain.Side, errSideIsRequired),
+		oas.Once(value.Mark, &value.plain.Mark, "mark", errMarkIsRequired),
+		oas.Once(value.Place, &value.plain.Place, "place", errPlaceIsRequired),
+		oas.Once(value.Side, &value.plain.Side, "side", errSideIsRequired),
 	); err != nil {
 		return err
 	}
@@ -956,6 +1085,33 @@ func (body *PostFormatsRequestBody) UnmarshalJSON(data []byte) error {
 	}
 
 	if err := oas.Keys(data, 0, -1, false, "currencies", "labels", "layout", "sealed", "sizes"); err != nil {
+		return err
+	}
+
+	*body = PostFormatsRequestBody(value.plain)
+
+	return nil
+}
+
+func (body *PostFormatsRequestBody) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	type plain PostFormatsRequestBody
+	type postFormatsRequestBody struct {
+		plain
+		Labels []map[string]interface{}           `xml:"labels"`
+		Layout []PostFormatsRequestBodyLayoutEnum `xml:"layout"`
+		Sealed []map[string]interface{}           `xml:"sealed"`
+	}
+
+	var value postFormatsRequestBody
+	if err := d.DecodeElement(&value, &start); err != nil {
+		return err
+	}
+
+	if err := cmp.Or(
+		oas.Once(value.Labels, &value.plain.Labels, "labels", nil),
+		oas.Once(value.Layout, &value.plain.Layout, "layout", nil),
+		oas.Once(value.Sealed, &value.plain.Sealed, "sealed", nil),
+	); err != nil {
 		return err
 	}
 
@@ -1029,7 +1185,8 @@ func (body *BookAttrs) UnmarshalXML(d *xml.Decoder, start xml.StartElement) erro
 	type plain BookAttrs
 	type bookAttrs struct {
 		plain
-		Color *string `json:"color" xml:"color"`
+		Size  []int    `xml:"size"`
+		Color []string `xml:"color"`
 	}
 
 	var value bookAttrs
@@ -1037,7 +1194,10 @@ func (body *BookAttrs) UnmarshalXML(d *xml.Decoder, start xml.StartElement) erro
 		return err
 	}
 
-	if err := oas.Take(value.Color, &value.plain.Color, errColorIsRequired); err != nil {
+	if err := cmp.Or(
+		oas.Once(value.Size, &value.plain.Size, "size", nil),
+		oas.Once(value.Color, &value.plain.Color, "color", errColorIsRequired),
+	); err != nil {
 		return err
 	}
 
@@ -1084,7 +1244,8 @@ func (body *BookAuthor) UnmarshalXML(d *xml.Decoder, start xml.StartElement) err
 	type plain BookAuthor
 	type bookAuthor struct {
 		plain
-		Name *string `json:"name" xml:"name"`
+		Born []int    `xml:"born"`
+		Name []string `xml:"name"`
 	}
 
 	var value bookAuthor
@@ -1092,7 +1253,10 @@ func (body *BookAuthor) UnmarshalXML(d *xml.Decoder, start xml.StartElement) err
 		return err
 	}
 
-	if err := oas.Take(value.Name, &value.plain.Name, errNameIsRequired); err != nil {
+	if err := cmp.Or(
+		oas.Once(value.Born, &value.plain.Born, "born", nil),
+		oas.Once(value.Name, &value.plain.Name, "name", errNameIsRequired),
+	); err != nil {
 		return err
 	}
 

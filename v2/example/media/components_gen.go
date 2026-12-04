@@ -60,8 +60,9 @@ func (body *Line) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 	type plain Line
 	type line struct {
 		plain
-		XMLName xml.Name `json:"-" xml:"line"`
-		Qty     *int     `json:"qty" xml:"qty"`
+		XMLName xml.Name       `json:"-" xml:"line"`
+		Unit    []LineUnitEnum `xml:"unit"`
+		Qty     []int          `xml:"qty"`
 	}
 
 	var value line
@@ -69,7 +70,11 @@ func (body *Line) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 		return err
 	}
 
-	if err := oas.Take(value.Qty, &value.plain.Qty, errQtyIsRequired); err != nil {
+	if err := cmp.Or(
+		oas.Attrs(start),
+		oas.Once(value.Unit, &value.plain.Unit, "unit", nil),
+		oas.Once(value.Qty, &value.plain.Qty, "qty", errQtyIsRequired),
+	); err != nil {
 		return err
 	}
 
@@ -141,8 +146,10 @@ func (body *Manifest) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error
 	type plain Manifest
 	type manifest struct {
 		plain
-		XMLName xml.Name `json:"-" xml:"manifest"`
-		Ref     *string  `json:"Ref" xml:"Ref"`
+		XMLName xml.Name          `json:"-" xml:"manifest"`
+		Carrier []ManifestCarrier `xml:"carrier"`
+		Token   []string          `xml:"token"`
+		Ref     []string          `xml:"Ref"`
 	}
 
 	var value manifest
@@ -150,7 +157,12 @@ func (body *Manifest) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error
 		return err
 	}
 
-	if err := oas.Take(value.Ref, &value.plain.Ref, errRefIsRequired); err != nil {
+	if err := cmp.Or(
+		oas.Attrs(start),
+		oas.Once(value.Carrier, &value.plain.Carrier, "carrier", nil),
+		oas.Once(value.Token, &value.plain.Token, "token", nil),
+		oas.Once(value.Ref, &value.plain.Ref, "Ref", errRefIsRequired),
+	); err != nil {
 		return err
 	}
 
@@ -261,9 +273,9 @@ func (body *PostLinesRequestBody) UnmarshalXML(d *xml.Decoder, start xml.StartEl
 	type plain PostLinesRequestBody
 	type postLinesRequestBody struct {
 		plain
-		XMLName xml.Name                      `json:"-" xml:"line"`
-		Qty     *int                          `json:"qty" xml:"qty"`
-		Unit    *PostLinesRequestBodyUnitEnum `json:"unit" xml:"unit"`
+		XMLName xml.Name                       `json:"-" xml:"line"`
+		Qty     []int                          `xml:"qty"`
+		Unit    []PostLinesRequestBodyUnitEnum `xml:"unit"`
 	}
 
 	var value postLinesRequestBody
@@ -272,8 +284,9 @@ func (body *PostLinesRequestBody) UnmarshalXML(d *xml.Decoder, start xml.StartEl
 	}
 
 	if err := cmp.Or(
-		oas.Take(value.Qty, &value.plain.Qty, errQtyIsRequired),
-		oas.Take(value.Unit, &value.plain.Unit, errUnitIsRequired),
+		oas.Attrs(start),
+		oas.Once(value.Qty, &value.plain.Qty, "qty", errQtyIsRequired),
+		oas.Once(value.Unit, &value.plain.Unit, "unit", errUnitIsRequired),
 	); err != nil {
 		return err
 	}
@@ -355,9 +368,9 @@ func (body *PostLines200TextXml) UnmarshalXML(d *xml.Decoder, start xml.StartEle
 	type plain PostLines200TextXml
 	type postLines200TextXml struct {
 		plain
-		XMLName xml.Name                     `json:"-" xml:"line"`
-		Qty     *int                         `json:"qty" xml:"qty"`
-		Unit    *PostLines200TextXmlUnitEnum `json:"unit" xml:"unit"`
+		XMLName xml.Name                      `json:"-" xml:"line"`
+		Qty     []int                         `xml:"qty"`
+		Unit    []PostLines200TextXmlUnitEnum `xml:"unit"`
 	}
 
 	var value postLines200TextXml
@@ -366,8 +379,9 @@ func (body *PostLines200TextXml) UnmarshalXML(d *xml.Decoder, start xml.StartEle
 	}
 
 	if err := cmp.Or(
-		oas.Take(value.Qty, &value.plain.Qty, errQtyIsRequired),
-		oas.Take(value.Unit, &value.plain.Unit, errUnitIsRequired),
+		oas.Attrs(start),
+		oas.Once(value.Qty, &value.plain.Qty, "qty", errQtyIsRequired),
+		oas.Once(value.Unit, &value.plain.Unit, "unit", errUnitIsRequired),
 	); err != nil {
 		return err
 	}
@@ -437,7 +451,7 @@ func (body *ManifestCarrier) UnmarshalXML(d *xml.Decoder, start xml.StartElement
 	type plain ManifestCarrier
 	type manifestCarrier struct {
 		plain
-		Name *string `json:"name" xml:"name"`
+		Name []string `xml:"name"`
 	}
 
 	var value manifestCarrier
@@ -445,7 +459,7 @@ func (body *ManifestCarrier) UnmarshalXML(d *xml.Decoder, start xml.StartElement
 		return err
 	}
 
-	if err := oas.Take(value.Name, &value.plain.Name, errNameIsRequired); err != nil {
+	if err := oas.Once(value.Name, &value.plain.Name, "name", errNameIsRequired); err != nil {
 		return err
 	}
 

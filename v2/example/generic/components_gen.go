@@ -52,7 +52,7 @@ func (body *CreateWidgetRequest) UnmarshalXML(d *xml.Decoder, start xml.StartEle
 	type plain CreateWidgetRequest
 	type createWidgetRequest struct {
 		plain
-		Name *string `json:"name" xml:"name"`
+		Name []string `xml:"name"`
 	}
 
 	var value createWidgetRequest
@@ -60,7 +60,7 @@ func (body *CreateWidgetRequest) UnmarshalXML(d *xml.Decoder, start xml.StartEle
 		return err
 	}
 
-	if err := oas.Take(value.Name, &value.plain.Name, errNameIsRequired); err != nil {
+	if err := oas.Once(value.Name, &value.plain.Name, "name", errNameIsRequired); err != nil {
 		return err
 	}
 
@@ -109,8 +109,8 @@ func (body *ErrorBody) UnmarshalXML(d *xml.Decoder, start xml.StartElement) erro
 	type plain ErrorBody
 	type errorBody struct {
 		plain
-		Code    *string `json:"code" xml:"code"`
-		Message *string `json:"message" xml:"message"`
+		Code    []string `xml:"code"`
+		Message []string `xml:"message"`
 	}
 
 	var value errorBody
@@ -119,8 +119,8 @@ func (body *ErrorBody) UnmarshalXML(d *xml.Decoder, start xml.StartElement) erro
 	}
 
 	if err := cmp.Or(
-		oas.Take(value.Code, &value.plain.Code, errCodeIsRequired),
-		oas.Take(value.Message, &value.plain.Message, errMessageIsRequired),
+		oas.Once(value.Code, &value.plain.Code, "code", errCodeIsRequired),
+		oas.Once(value.Message, &value.plain.Message, "message", errMessageIsRequired),
 	); err != nil {
 		return err
 	}
@@ -232,8 +232,8 @@ func (body *Widget) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 	type plain Widget
 	type widget struct {
 		plain
-		ID   *string `json:"id" xml:"id"`
-		Name *string `json:"name" xml:"name"`
+		ID   []string `xml:"id"`
+		Name []string `xml:"name"`
 	}
 
 	var value widget
@@ -242,8 +242,8 @@ func (body *Widget) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 	}
 
 	if err := cmp.Or(
-		oas.Take(value.ID, &value.plain.ID, errIDIsRequired),
-		oas.Take(value.Name, &value.plain.Name, errNameIsRequired),
+		oas.Once(value.ID, &value.plain.ID, "id", errIDIsRequired),
+		oas.Once(value.Name, &value.plain.Name, "name", errNameIsRequired),
 	); err != nil {
 		return err
 	}

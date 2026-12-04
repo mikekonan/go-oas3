@@ -192,6 +192,13 @@ func xmlTag(s *openapi3.Schema, name string) string {
 	}
 }
 
+// xmlAttribute is true for a property that is an XML attribute.
+func xmlAttribute(ref *openapi3.SchemaRef) bool {
+	s := view(ref.Value)
+
+	return s.XML != nil && s.XML.Attribute
+}
+
 // xmlName is the xml name of s, else name.
 func xmlName(s *openapi3.Schema, name string) string {
 	if s.XML != nil && s.XML.Name != "" {
