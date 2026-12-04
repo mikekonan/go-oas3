@@ -588,7 +588,10 @@ behaviour.
 - A property of `format: uuid` does not check its `minLength`, `maxLength`
   or `pattern`. v1 counted the 16 bytes of the UUID, not its text, and its
   pattern never matched, so every request failed. The parser of the UUID
-  checks its form.
+  checks its form. It is github.com/google/uuid, which also takes the 32
+  digits without dashes, the form with `urn:uuid:` and the form in
+  braces. The service gets the same UUID from each, and a response always
+  writes the form with dashes.
 - `x-go-string-trimmable` on a value that is not a plain string, such as an
   enum, a list, a `uuid` or a currency code, stops generation. v1 wrote
   code that did not compile.
@@ -686,6 +689,10 @@ unless the item says otherwise.
   change. The error of a header parameter names the header as the spec
   does. A name that encoding/json cannot use as a key, such as one with a
   comma or a quote, stops generation.
+- A header parameter named `Accept`, `Content-Type` or `Authorization` is
+  read and checked as any other parameter, as in v1, although OpenAPI
+  says to ignore it: the spec asks for it on purpose, and the handler may
+  read its field. Telemetry treats `Authorization` as a credential.
 
 - A request body must come with a content type that the operation declares.
   A body of another type, or a body without `Content-Type`, gets 400.
