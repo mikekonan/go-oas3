@@ -18,6 +18,9 @@ var (
 	// ErrMismatch is the cause of the mismatch status of x-go-idempotency:
 	// the key was used for another request.
 	ErrMismatch = errors.New("the idempotency key was used for another request")
+	// errNoScope: a key without Scope on an operation with security would
+	// give one caller the kept response of another.
+	errNoScope = errors.New("the idempotency key has no Scope on an operation with security, so two callers would share responses: set Scope")
 )
 
 // Idempotency is the code of the service for one group of
@@ -31,7 +34,8 @@ var (
 type Idempotency[In Input] struct {
 	// Key names the request: whose key it is and the key itself, such as
 	// the caller and the Idempotency-Key header. An empty Key.Key turns
-	// idempotency off for the request.
+	// idempotency off for the request. On an operation with security an
+	// empty Scope fails the request: the handler does not run.
 	Key func(ctx context.Context, in In) (IdempotencyKey, error)
 	// Same is the fingerprint of the request. The same key with another
 	// fingerprint gets the mismatch status. Default: SHA-256 of the name of
@@ -55,7 +59,9 @@ type Idempotency[In Input] struct {
 // IdempotencyKey is the key of a request in its group.
 type IdempotencyKey struct {
 	// Scope is whose key it is, such as the caller, so two callers with the
-	// same key do not share a response.
+	// same key do not share a response. It is required on an operation with
+	// security; a service whose keys are unique across callers sets a
+	// constant.
 	Scope string
 	Key   string
 }
@@ -128,6 +134,10 @@ func (g Idempotency[In]) before(ctx context.Context, name string, in In, busy in
 	key, err := g.Key(ctx, in)
 	if err != nil || key.Key == "" {
 		return none, err
+	}
+
+	if key.Scope == "" && slices.ContainsFunc(in.Operation().Security, func(branch []SecurityScheme) bool { return len(branch) > 0 }) {
+		return none, errNoScope
 	}
 
 	fp, err := g.fingerprint(ctx, in)

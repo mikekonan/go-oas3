@@ -304,7 +304,10 @@ paths:
 - `oas.Idempotency` is a set of callbacks (Strategy):
   - `Key` names the request: `oas.IdempotencyKey{Scope, Key}`. Scope is
     whose key it is, such as the caller. An empty `Key` turns the group off
-    for this request. Required.
+    for this request. Required. On an operation with security an empty
+    `Scope` fails the request with 500 and `EventStepFailed`, as two
+    callers with the same key would share a response. A service whose keys
+    are unique across callers sets a constant `Scope`.
   - `Store` keeps the responses (Repository): `Lock`, `Get` and `Put`. The
     store decides how long it keeps them. Required.
   - `Same` is the fingerprint of the request. By default it is SHA-256 of

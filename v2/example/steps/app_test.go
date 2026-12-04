@@ -383,6 +383,18 @@ func TestIdempotencyCallbacks(t *testing.T) {
 		}
 	})
 
+	t.Run("no Scope on an operation with security", func(t *testing.T) {
+		f := newFixture(t, func(g *oas.Idempotency[LoansStepInput]) {
+			g.Key = func(_ context.Context, in LoansStepInput) (oas.IdempotencyKey, error) {
+				return oas.IdempotencyKey{Key: in.GetIdempotencyKey()}, nil
+			}
+		})
+		rec := f.post(t.Context(), "k1", `{"book":1}`)
+		if rec.Code != 500 || f.lent.Load() != 0 || f.obs.stepFailed() != "Loans" {
+			t.Fatalf("got %d %s, handler ran %d times, step failed %q", rec.Code, rec.Body.String(), f.lent.Load(), f.obs.stepFailed())
+		}
+	})
+
 	t.Run("Busy", func(t *testing.T) {
 		var attempts []int
 		var f *fixture
