@@ -1,0 +1,22 @@
+# category: spec-shape
+# An element has the name of the wrapper of a list.
+# encoding/xml then fails on every value of the type.
+# want: response 200 application/xml: properties shelf and shelves take the same XML name "shelf"
+openapi: 3.0.3
+info: {title: t, version: 1.0.0, x-audience: company-internal}
+paths:
+  /books:
+    get:
+      responses:
+        "200":
+          description: found
+          content:
+            application/xml:
+              schema:
+                type: object
+                properties:
+                  shelf: {type: string}
+                  shelves:
+                    type: array
+                    xml: {name: shelf, wrapped: true}
+                    items: {type: string, xml: {name: book}}

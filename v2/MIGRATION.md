@@ -655,6 +655,11 @@ unless the item says otherwise.
   - An XML body that encoding/xml cannot read back stops generation: a list
     at the root, a map, a list of lists, a value of any type, `oneOf`,
     `anyOf`, and `xml.namespace` or `xml.prefix`.
+  - Two properties of one type that take the same XML name stop
+    generation, also when they come from two parts of an `allOf`, and so
+    does an element with the name of the wrapper of a list. encoding/xml
+    fails on every value of such a type. v1 generated it, and every body of
+    the type failed.
   - Text (`text/plain`, `text/csv`, ...) and binary types (`image/png`,
     `application/pdf`, ...) go in and out as they are. v1 wrote a
     `text/plain` string with JSON quotes and a PNG as a base64 JSON string.

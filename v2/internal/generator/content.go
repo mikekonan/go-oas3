@@ -2,6 +2,7 @@ package generator
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -147,6 +148,10 @@ func (generator *Generator) xmlRules(ops []operation) []error {
 			walk(where+".properties."+name, p)
 		}
 
+		if err := xmlClash(s); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", where, err))
+		}
+
 		// A part with words only has no shape of its own: its xml is in
 		// view.
 		for i, part := range s.AllOf {
@@ -213,6 +218,30 @@ func xmlShape(s *openapi3.Schema) error {
 		return fmt.Errorf("a list of lists cannot be read back from XML")
 	case (s.Type == nil || isSchemaType(s.Type, "object")) && len(s.Properties) == 0 && len(s.AllOf) == 0:
 		return fmt.Errorf("a value of any type cannot be read back from XML")
+	}
+
+	return nil
+}
+
+// xmlClash: encoding/xml fails on every value of a type in which two
+// elements, or two attributes, have the same name, or one element is the
+// wrapper of a list that another element is in. So such a type stops
+// generation.
+func xmlClash(s *openapi3.Schema) error {
+	names := sortedMapKeys(s.Properties)
+	for i, a := range names {
+		for _, b := range names[i+1:] {
+			ta, tb := xmlTag(s.Properties[a].Value, a), xmlTag(s.Properties[b].Value, b)
+			attr := strings.HasSuffix(ta, ",attr")
+			if attr != strings.HasSuffix(tb, ",attr") {
+				continue
+			}
+
+			pa, pb := strings.Split(strings.TrimSuffix(ta, ",attr"), ">"), strings.Split(strings.TrimSuffix(tb, ",attr"), ">")
+			if n := min(len(pa), len(pb)); slices.Equal(pa[:n], pb[:n]) {
+				return fmt.Errorf("properties %s and %s take the same XML name %q, so encoding/xml fails on every value of the type: give one another xml.name", a, b, strings.Join(pa[:n], ">"))
+			}
+		}
 	}
 
 	return nil
