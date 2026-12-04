@@ -469,6 +469,7 @@ components:
       type: http
       scheme: bearer
       x-go-type: Reader
+      x-scopes: [shelves:write]
     Session:
       type: apiKey
       in: cookie

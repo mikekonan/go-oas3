@@ -1,0 +1,24 @@
+# category: scope-undeclared
+# want: GET /things: security scheme Auth does not declare scope shelf\.raed: add it to the flows or to x-scopes of the scheme
+openapi: 3.0.0
+info:
+  title: genfail
+  version: 1.0.0
+  x-audience: company-internal
+paths:
+  /things:
+    get:
+      security:
+        - Auth: [shelf.raed]
+      responses:
+        "204":
+          description: done
+components:
+  securitySchemes:
+    Auth:
+      type: oauth2
+      flows:
+        clientCredentials:
+          tokenUrl: https://auth.example.com/token
+          scopes:
+            shelf.read: read the shelves

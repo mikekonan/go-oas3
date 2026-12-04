@@ -1,0 +1,21 @@
+# category: scope-undeclared
+# want: GET /things: security scheme Token does not declare scope shelf\.raed: add it to the flows or to x-scopes of the scheme
+openapi: 3.0.0
+info:
+  title: genfail
+  version: 1.0.0
+  x-audience: company-internal
+paths:
+  /things:
+    get:
+      security:
+        - Token: [shelf.raed]
+      responses:
+        "204":
+          description: done
+components:
+  securitySchemes:
+    Token:
+      type: http
+      scheme: bearer
+      x-scopes: [shelf.read, shelf.write]

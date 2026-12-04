@@ -16,7 +16,10 @@ import (
 	"github.com/getkin/kin-openapi/openapi3"
 )
 
-const xAudience = "x-audience"
+const (
+	xAudience = "x-audience"
+	xScopes   = "x-scopes"
+)
 
 // ownTypeFormats are the string formats with a Go type that is not a
 // string, or that checks the text while decoding.
@@ -121,7 +124,7 @@ func (generator *Generator) Check(swagger *openapi3.T) error {
 			continue
 		}
 
-		if err := securityRules(o); err != nil {
+		if err := securityRules(o, swagger.Components.SecuritySchemes); err != nil {
 			errs = append(errs, fmt.Errorf("%s %s: %w", o.method, o.path, err))
 		}
 	}
@@ -647,9 +650,10 @@ func (generator *Generator) statusRules(o operation) []error {
 }
 
 // securityRules: an external operation states its security, even when it is
-// open (security: []), and a scheme asks for the same scopes in every
-// branch, because Credential.Scopes has one list per scheme.
-func securityRules(o operation) error {
+// open (security: []), a scheme asks for the same scopes in every branch,
+// because Credential.Scopes has one list per scheme, and a scope is one the
+// scheme declares, so a typo does not turn into a denial at run time.
+func securityRules(o operation, schemes openapi3.SecuritySchemes) error {
 	if o.security == nil {
 		if strings.HasPrefix(o.audience, "external-") {
 			return fmt.Errorf("x-audience %s needs security: declare it, or security: [] for an open operation", o.audience)
@@ -666,10 +670,50 @@ func securityRules(o operation) error {
 			}
 
 			scopes[entry.Key] = entry.Value
+			declared, ok := declaredScopes(schemes[entry.Key])
+			for _, scope := range entry.Value {
+				if ok && !declared[scope] {
+					return fmt.Errorf("security scheme %s does not declare scope %s: add it to the flows or to x-scopes of the scheme", entry.Key, scope)
+				}
+			}
 		}
 	}
 
 	return nil
+}
+
+// declaredScopes are the scopes of the flows of an oauth2 scheme, or the
+// x-scopes list of any scheme. ok is false when the scheme declares none,
+// as a scheme other than oauth2 does without x-scopes.
+func declaredScopes(ref *openapi3.SecuritySchemeRef) (map[string]bool, bool) {
+	if ref == nil || ref.Value == nil {
+		return nil, false
+	}
+
+	declared := map[string]bool{}
+	if list, ok := ref.Value.Extensions[xScopes].([]any); ok {
+		for _, v := range list {
+			if s, ok := v.(string); ok {
+				declared[s] = true
+			}
+		}
+
+		return declared, true
+	}
+
+	if f := ref.Value.Flows; ref.Value.Type == "oauth2" && f != nil {
+		for _, flow := range []*openapi3.OAuthFlow{f.Implicit, f.Password, f.ClientCredentials, f.AuthorizationCode} {
+			if flow != nil {
+				for scope := range flow.Scopes {
+					declared[scope] = true
+				}
+			}
+		}
+
+		return declared, true
+	}
+
+	return nil, false
 }
 
 // audience is the x-audience of the operation, else of its path item, else

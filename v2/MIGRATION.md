@@ -237,6 +237,11 @@ Check(ctx context.Context, in In, cred oas.Credential) (Who, error)
 - `oauth2` and `openIdConnect` schemes read a bearer token from
   `Authorization`. A scheme must ask for the same scopes in every branch of
   an operation; the guard gets them in `cred.Scopes`.
+- A scope must be one the scheme declares, so a typo stops generation and
+  does not turn into a denial at run time. An `oauth2` scheme declares the
+  scopes of its flows. Any scheme may list them in `x-scopes`, such as
+  `x-scopes: [shelves:read, shelves:write]` on a bearer scheme. A scheme
+  that declares no scopes takes any.
 
 `-compat` keeps the v1 interface: one method per scheme on
 `SecuritySchemas`, a check before parsing, and no root `security`.

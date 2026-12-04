@@ -257,6 +257,7 @@ field, and a missing piece is a compile error or a `Mount` error.
 | `x-go-steps` | root, operation, `components` | steps around the handler |
 | `x-go-idempotency` | operation | keep responses for retries |
 | `x-log`, `x-trace` | root, operation, property, parameter | what goes to logs and spans |
+| `x-scopes` | security scheme | the scopes an operation may ask of the scheme; another scope stops generation. `oauth2` declares them in its flows |
 
 ## Development
 
