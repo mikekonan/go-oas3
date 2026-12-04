@@ -227,8 +227,13 @@ func TestBody(t *testing.T) {
 		{"attrs color too short", "application/json", `{"copies":1,"attrs":{"color":"r"}}`, `"op":"json error"`},
 		{"counts and steps valid", "application/json", `{"copies":1,"labels":{"a":"ok","b":""},"weight":0.3,"stock":10,"half":1.5,"halves":[2.5,3],"none":[]}`, `"op":"json","page":1,`},
 		{"same shelf twice", "application/json", `{"copies":1,"shelves":[["a"],["a"]],"editions":[{"year":1500},{"year":1600}]}`, `"op":"json","page":1,`},
+		{"size without a type and its width", "application/json", `{"copies":1,"size":{}}`, `"op":"json error"`},
+		{"width below one in a size without a type", "application/json", `{"copies":1,"size":{"width":-1}}`, `"op":"json error"`},
+		{"slot zero in a list without a type", "application/json", `{"copies":1,"slots":[0]}`, `"op":"json error"`},
+		{"too many slots in a list without a type", "application/json", `{"copies":1,"slots":[1,1,1]}`, `"op":"json error"`},
 		{"nested values valid", "application/json",
-			`{"copies":1,"author":{"name":"Al","born":1900},"editions":[{"year":1500}],"byLang":{"en":{"year":1600}},"sets":[[{"year":1700}]]}`,
+			`{"copies":1,"author":{"name":"Al","born":1900},"editions":[{"year":1500}],"byLang":{"en":{"year":1600}},"sets":[[{"year":1700}]],` +
+				`"size":{"width":2},"slots":[1,2]}`,
 			`"op":"json","page":1,`},
 	}
 

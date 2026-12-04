@@ -1,0 +1,21 @@
+# category: spec-shape
+# A bound without a type could be of an integer or of a number, and the
+# field of any type checked nothing.
+# want: components.schemas.Crate.properties.weight: a schema without a type checks none of its rules: set the type
+openapi: 3.0.3
+info: {title: t, version: 1.0.0, x-audience: company-internal}
+paths:
+  /crates:
+    post:
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Crate"}
+      responses:
+        "204": {description: kept}
+components:
+  schemas:
+    Crate:
+      type: object
+      properties:
+        weight: {minimum: 1}

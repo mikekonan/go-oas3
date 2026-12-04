@@ -191,6 +191,53 @@ func siblingRules(swagger *openapi3.T, ops []operation) []error {
 	return errs
 }
 
+// typeRules: a schema without a type has the Go type any, so none of its
+// rules was checked. Without -compat a schema with rules of an object only,
+// such as properties or required, is an object, and one with rules of a
+// list only is a list, as its author meant. A bound of a number, a rule of
+// a string or a format without a type, or rules of two types, stop
+// generation. An enum without a type is a string enum, as before. A schema
+// of allOf, oneOf, anyOf or not, or with x-go-type, has its type from
+// there, and a part of an allOf adds its rules to the type of the allOf.
+func (generator *Generator) typeRules(swagger *openapi3.T, ops []operation) []error {
+	visits := eachSchema(swagger, ops)
+	parts := map[*openapi3.Schema]bool{}
+	for _, v := range visits {
+		if v.fresh {
+			for _, part := range v.ref.Value.AllOf {
+				parts[part.Value] = true
+			}
+		}
+	}
+
+	var errs []error
+	for _, v := range visits {
+		s := v.ref.Value
+		if !v.fresh || s == nil || parts[s] || s.Type != nil && len(*s.Type) > 0 || generator.typee.hasXGoType(s) ||
+			len(s.AllOf)+len(s.OneOf)+len(s.AnyOf) > 0 || s.Not != nil {
+			continue
+		}
+
+		object := len(s.Properties) > 0 || len(s.Required) > 0 || s.AdditionalProperties.Schema != nil ||
+			s.AdditionalProperties.Has != nil || s.MinProps > 0 || s.MaxProps != nil
+		list := s.Items != nil || s.MinItems > 0 || s.MaxItems != nil || s.UniqueItems
+		scalar := s.Min != nil || s.Max != nil || s.MultipleOf != nil || s.ExclusiveMin || s.ExclusiveMax ||
+			s.MinLength > 0 || s.MaxLength != nil || s.Pattern != "" || s.Format != ""
+		switch {
+		case object && !list && !scalar:
+			keep(generator, &s.Type)
+			s.Type = &openapi3.Types{openapi3.TypeObject}
+		case list && !object && !scalar:
+			keep(generator, &s.Type)
+			s.Type = &openapi3.Types{openapi3.TypeArray}
+		case object || list || scalar:
+			errs = append(errs, fmt.Errorf("%s: a schema without a type checks none of its rules: set the type", v.where))
+		}
+	}
+
+	return errs
+}
+
 // extValue checks one extension value; keys that are not x-go-* or that
 // other checks read pass.
 func extValue(key string, v any) error {

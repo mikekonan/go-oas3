@@ -525,6 +525,14 @@ components:
           maxProperties: 2
           additionalProperties: {type: string, maxLength: 3}
         weight: {type: number, multipleOf: 0.1}
+        # No type: an object and a list by their rules.
+        size:
+          required: [width]
+          properties:
+            width: {type: integer, minimum: 1}
+        slots:
+          items: {type: integer, minimum: 1}
+          maxItems: 2
         stock: {type: integer, multipleOf: 5}
         half: {$ref: '#/components/schemas/Half'}
         halves:

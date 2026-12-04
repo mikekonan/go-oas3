@@ -823,6 +823,14 @@ unless the item says otherwise.
   of the top object. An optional object without `x-go-pointer` whose fields
   are all zero counts as absent and is not checked, as an optional number
   at `0` is.
+- A schema without a type is an object when it has rules of an object
+  only (`properties`, `required`, `additionalProperties`, `minProperties`,
+  `maxProperties`), and a list when it has rules of a list only (`items`,
+  `minItems`, `maxItems`, `uniqueItems`), so its rules are checked. A
+  bound of a number, a rule of a string or a `format` without a type, or
+  rules of two types, stop generation. v1 gave such a property the type
+  `any` and checked none of its rules. An enum without a type is a string
+  enum, as before.
 - An object written in place with both `properties` and
   `additionalProperties` is a struct of its properties, as one under
   `components` is. v1 made it a map of the `additionalProperties` type, so

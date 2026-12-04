@@ -66,6 +66,7 @@ func (generator *Generator) Check(swagger *openapi3.T) error {
 	errs := append(extRules(swagger, ops), generator.paramRules(ops)...)
 	if generator.typed() {
 		errs = append(errs, siblingRules(swagger, ops)...)
+		errs = append(errs, generator.typeRules(swagger, ops)...)
 	}
 
 	if len(errs) > 0 {
