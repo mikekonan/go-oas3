@@ -29,6 +29,10 @@ go mod tidy
 
 The generated code imports `oas`, `chi` and `ozzo-validation`, and for some
 formats also `go-types`, `uuid` and `cast`. `go mod tidy` adds them.
+The checks are written for `ozzo-validation/v4` v4.3.0: its rules decide
+which empty values pass, so another version can check a request
+differently. Keep that version, or run the tests of the generated code
+when you change it.
 
 | Flag | Meaning |
 |---|---|
@@ -178,6 +182,11 @@ such as `Problem` above, builds the body. A body type without its method does
 not compile. More in [MIGRATION.md, Failures](MIGRATION.md#failures).
 
 ## Unknown paths and wrong methods
+
+`Mount` registers the paths of the spec as they are written. It does not
+read `servers`: a spec served under `https://example.org/v1` registers
+`/items`, not `/v1/items`. Mount the router under that prefix, such as
+`root.Mount("/v1", r)` with chi.
 
 `Mount` registers the operations of the spec, nothing else. A request to a
 path that the spec does not have, or with a method that the path does not

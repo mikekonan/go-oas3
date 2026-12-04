@@ -36,7 +36,9 @@ type Idempotency[In Input] struct {
 	// Same is the fingerprint of the request. The same key with another
 	// fingerprint gets the mismatch status. Default: SHA-256 of the name of
 	// the operation, the path with the query, and the body, so a key reused
-	// on another operation or another path is a mismatch too.
+	// on another operation or another path is a mismatch too. Header
+	// parameters are not part of it; add one through its getter on In when
+	// it changes what the request does.
 	Same func(ctx context.Context, in In) (string, error)
 	// Busy decides what a request does while another one holds its key: it
 	// may wait and return true to try again, or return false to answer

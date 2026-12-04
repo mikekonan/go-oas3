@@ -302,7 +302,9 @@ paths:
     store decides how long it keeps them. Required.
   - `Same` is the fingerprint of the request. By default it is SHA-256 of
     the operation name, the path with the query, and the body. So the same
-    key on another operation or another path is a mismatch too.
+    key on another operation or another path is a mismatch too. Header
+    parameters are not part of it: when a header changes what the request
+    does, set `Same` and add that header from `In`.
   - `Busy` runs while another request holds the key. It may wait and return
     true to try again. By default the request gets the busy status at once.
   - `Keep` decides whether to keep a response. By default it keeps every
