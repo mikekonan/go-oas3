@@ -575,7 +575,7 @@ func (r *GetItemsIdRevRequest) parse(p *oas.Parser) {
 	p.Header("x-trace", &r.Header.XTrace, oas.Str, oas.Required)
 	p.Header("x-count", &r.Header.XCount, oas.Int, oas.Optional)
 	p.Validate(oas.InHeader, &r.Header, r.Header.Validate)
-	p.Path("id", &r.Path.ID, oas.Str, oas.Required, oas.Match(oas.Regexp("^[a-z0-9-]+$")))
+	p.Path("id", &r.Path.ID, oas.Str, oas.Required)
 	p.Path("rev", &r.Path.Rev, oas.Int, oas.Required)
 	p.Validate(oas.InPath, &r.Path, r.Path.Validate)
 	p.Query("limit", &r.Query.Limit, oas.Int, oas.Required)

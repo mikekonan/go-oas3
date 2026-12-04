@@ -860,7 +860,11 @@ unless the item says otherwise.
   set, `x-go-regex` wins. A regular expression that Go cannot compile stops
   generation, also with `-compat`; v1 compiled it at start and panicked.
   An optional parameter that is not sent, or sent empty, is not matched:
-  v1 matched `""` against `x-go-regex`, so such a request failed.
+  v1 matched `""` against `x-go-regex`, so such a request failed. A
+  parameter is matched after its length, by the `Validate` of its group,
+  so a long value fails on its length and no regex reads it. The error is
+  `isbn: must be in a valid format`; v1 matched while parsing, before the
+  length, and said `isbn not matched by the '...' regex`.
 - A failed rule of a parameter names the parameter as the spec does:
   `page: cannot be blank`. v1 named a query, path or cookie parameter by
   its Go field, `Page`, which the client does not know. Every field of a

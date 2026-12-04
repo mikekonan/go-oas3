@@ -137,7 +137,9 @@ func TestParams(t *testing.T) {
 		{"page not whole", "names=ab&page=1.5", nil, 400, `strconv.Atoi`},
 		{"kind off enum", base + "&kind=video", nil, 400, `invalid Kind enum value`},
 		{"page zero", "names=ab&page=0", nil, 400, `page: cannot be blank`},
-		{"isbn off pattern", base + "&isbn=12", nil, 400, `isbn not matched`},
+		{"isbn off pattern", base + "&isbn=12", nil, 400, `isbn: must be in a valid format`},
+		// The length is checked before the pattern: no regex reads a long value.
+		{"isbn too long", base + "&isbn=" + strings.Repeat("x", 64), nil, 400, `isbn: the length must be no more than 10`},
 		{"isbn matches", base + "&isbn=0123456789", nil, 200, `"op":"get"`},
 		{"count of a named type", base + "&count=3&shelved=false", nil, 200, `"op":"get"`},
 		{"count of a named type below minimum", base + "&count=-1", nil, 400, `count: must be no less than 1`},

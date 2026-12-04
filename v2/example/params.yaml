@@ -83,6 +83,7 @@ paths:
           name: isbn
           schema:
             type: string
+            maxLength: 10
             pattern: '^[0-9]{10}$'
         - in: query
           name: count

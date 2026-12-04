@@ -397,7 +397,7 @@ func (query GetBooksRequestQuery) Validate() error {
 	return validation.ValidateStruct(&query,
 		validation.Field(&query.Count, validation.Min(1), validation.By(oas.MultipleOf("3"))),
 		validation.Field(&query.Ids, validation.By(oas.Unique), validation.Each(validation.Required, validation.Min(1))),
-		validation.Field(&query.Isbn, validation.Skip.When(query.Isbn == ""), validation.Match(oas.Regexp("^[0-9]{10}$"))),
+		validation.Field(&query.Isbn, validation.Skip.When(query.Isbn == ""), validation.RuneLength(0, 10), validation.Match(oas.Regexp("^[0-9]{10}$"))),
 		validation.Field(&query.Isbns, validation.Skip.When(reflect.ValueOf(query.Isbns).IsZero())),
 		validation.Field(&query.Names, validation.Each(validation.Required, validation.RuneLength(2, 0))),
 		validation.Field(&query.Page, validation.Required, validation.Min(1)),
@@ -423,7 +423,7 @@ func (r *GetBooksRequest) parse(p *oas.Parser) {
 	p.Ptr(oas.InQuery, "note", &r.Query.Note, oas.Str, oas.Optional)
 	p.Query("kind", &r.Query.Kind, oas.Enum, oas.Optional)
 	p.Query("page", &r.Query.Page, oas.Int, oas.Required)
-	p.Query("isbn", &r.Query.Isbn, oas.Str, oas.Optional, oas.Match(oas.Regexp("^[0-9]{10}$")))
+	p.Query("isbn", &r.Query.Isbn, oas.Str)
 	p.Query("count", &r.Query.Count, oas.Int, oas.Optional, oas.NonZero)
 	p.Ptr(oas.InQuery, "shelved", &r.Query.Shelved, oas.Bool, oas.Optional)
 	p.Query("wait", &r.Query.Wait, oas.Int, oas.Optional)

@@ -406,7 +406,7 @@ type PostTransactionRequest struct {
 
 func (r *PostTransactionRequest) parse(p *oas.Parser) {
 	p.Header("x-signature", &r.Header.XSignature, oas.Str)
-	p.Header("x-fingerprint", &r.Header.XFingerprint, oas.Str, oas.Required, oas.Match(oas.Regexp("[0-9a-fA-F]+")))
+	p.Header("x-fingerprint", &r.Header.XFingerprint, oas.Str, oas.Required)
 	p.Validate(oas.InHeader, &r.Header, r.Header.Validate)
 	p.Body(&r.Body, oas.JSON)
 	p.Validate(oas.InBody, &r.Body, r.Body.Validate)
@@ -449,7 +449,7 @@ type PutTransactionRequest struct {
 
 func (r *PutTransactionRequest) parse(p *oas.Parser) {
 	p.Header("x-signature", &r.Header.XSignature, oas.Str)
-	p.Header("x-fingerprint", &r.Header.XFingerprint, oas.Str, oas.Required, oas.Match(oas.Regexp("[0-9a-fA-F]+")))
+	p.Header("x-fingerprint", &r.Header.XFingerprint, oas.Str, oas.Required)
 	p.Validate(oas.InHeader, &r.Header, r.Header.Validate)
 	p.Body(&r.Body, oas.JSON)
 }
@@ -526,11 +526,11 @@ type DeleteTransactionsUUIDRequest struct {
 
 func (r *DeleteTransactionsUUIDRequest) parse(p *oas.Parser) {
 	p.Header("x-signature", &r.Header.XSignature, oas.Str)
-	p.Header("x-fingerprint", &r.Header.XFingerprint, oas.Str, oas.Required, oas.Match(oas.Regexp("[0-9a-fA-F]+")))
+	p.Header("x-fingerprint", &r.Header.XFingerprint, oas.Str, oas.Required)
 	p.Validate(oas.InHeader, &r.Header, r.Header.Validate)
 	p.Path("uuid", &r.Path.UUID, oas.Str, oas.Required)
 	p.Validate(oas.InPath, &r.Path, r.Path.Validate)
-	p.Query("regexParam", &r.Query.RegexParam, oas.Str, oas.Required, oas.Match(oas.Regexp("^[.?\\d]+$")))
+	p.Query("regexParam", &r.Query.RegexParam, oas.Str, oas.Required)
 	p.Query("timeParam", &r.Query.TimeParam, func(raw string) (time.Time, error) {
 		return cast.ToTimeE(raw)
 	}, oas.Optional)

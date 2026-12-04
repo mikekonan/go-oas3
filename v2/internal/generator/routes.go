@@ -1030,14 +1030,11 @@ func (generator *Generator) parseParam(p *openapi3.Parameter) jen.Code {
 		checks = append(checks, jen.Qual(oasPkg, "Required"))
 	}
 
-	if isSchemaType(schema.Type, "string") && len(schema.Enum) == 0 && !generator.typee.isCustomType(schema) {
+	// -compat matches the text while parsing, as v1 did, "" too. Without
+	// it the Validate of the group matches the pattern after the length,
+	// so a long value fails on its length before a regex reads it.
+	if !generator.typed() && isSchemaType(schema.Type, "string") && len(schema.Enum) == 0 && !generator.typee.isCustomType(schema) {
 		if re := generator.regex(schema); re != nil {
-			// An optional parameter that is not sent has no text to match.
-			// v1 matched "" against x-go-regex, so -compat does too.
-			if !p.Required && !hasDefault && !pointer && generator.typed() {
-				checks = append(checks, jen.Qual(oasPkg, "Optional"))
-			}
-
 			checks = append(checks, jen.Qual(oasPkg, "Match").Call(re))
 		}
 	}
