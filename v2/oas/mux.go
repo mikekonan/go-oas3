@@ -990,8 +990,11 @@ func encodeV1(ct string, body any) ([]byte, error) {
 }
 
 // isStatus is true for the codes that OpenAPI can declare, 1XX to 5XX.
+// isStatus tells whether a handler can end a request with code. net/http
+// sends a 1xx before the response and then 200, and 101 needs the
+// connection, which a handler does not get.
 func isStatus(code int) bool {
-	return code >= 100 && code <= 599
+	return code >= 200 && code <= 599
 }
 
 func isRedirect(status int) bool {

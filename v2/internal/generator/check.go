@@ -104,7 +104,7 @@ func (generator *Generator) Check(swagger *openapi3.T) error {
 			errs = append(errs, fmt.Errorf("%s %s: %w", o.method, o.path, err))
 		}
 
-		errs = append(errs, statusRules(o)...)
+		errs = append(errs, generator.statusRules(o)...)
 		for _, p := range o.op.Parameters {
 			if p.Value != nil && p.Value.In == openapi3.ParameterInCookie {
 				errs = append(errs, fmt.Errorf("%s %s: parameter %s: in: cookie is not supported, read the cookie from the raw request", o.method, o.path, p.Value.Name))
@@ -596,7 +596,8 @@ func jsonKey(name string) bool {
 }
 
 // statusRules: a response is "default" or one status from 100 to 599, as
-// the generated code names a variable after it.
+// the generated code names a variable after it. Without -compat a 1xx
+// stops generation, as a handler cannot end a request with it.
 // noBody leaves out the content of a status that HTTP sends without a
 // body: 1xx, 204 and 304. net/http drops such a body, so the service gets
 // no Body step that writes nothing, and the response no Content-Type. The
@@ -622,15 +623,22 @@ func (generator *Generator) noBody(ops []operation) {
 	}
 }
 
-func statusRules(o operation) []error {
+func (generator *Generator) statusRules(o operation) []error {
 	if o.op.Responses == nil {
 		return nil
 	}
 
 	var errs []error
 	for _, code := range sortedMapKeys(o.op.Responses.Map()) {
-		if n, err := strconv.Atoi(code); code != "default" && (err != nil || n < 100 || n > 599) {
+		n, err := strconv.Atoi(code)
+		switch {
+		case code == "default":
+		case err != nil || n < 100 || n > 599:
 			errs = append(errs, fmt.Errorf("%s %s: response %s: declare each status from 100 to 599, or default", o.method, o.path, code))
+		case n < 200 && generator.typed():
+			errs = append(errs, fmt.Errorf("%s %s: response %s: a handler cannot end a request with a 1xx status: "+
+				"net/http sends it before the response and then 200, and 101 needs the connection, which a handler does not get; drop the response",
+				o.method, o.path, code))
 		}
 	}
 

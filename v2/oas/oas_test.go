@@ -363,6 +363,9 @@ func TestRespond(t *testing.T) {
 			"internal server error\n", [2]string{}, "MarshalFailed:status 202 is not declared"},
 		{"default with no status", func(req putRequest) putResponse { return putOther.Status(42).Body(req.Body) }, 500,
 			"internal server error\n", [2]string{}, "MarshalFailed:status 42 is not declared"},
+		// net/http would send 103 before the response and then 200.
+		{"default with a 1xx", func(req putRequest) putResponse { return putOther.Status(103).Body(req.Body) }, 500,
+			"internal server error\n", [2]string{}, "MarshalFailed:status 103 is not declared"},
 		{"xml", func(req putRequest) putResponse { return put201.Body(req.Body) }, 201,
 			"<thingBody><title>t</title></thingBody>", [2]string{"Content-Type", "application/xml"}, "MarshalCompleted"},
 		{"redirect", func(putRequest) putResponse { return put302.To("/x") }, 302, "", [2]string{"Location", "/x"}, "RedirectStarted:/x"},
@@ -376,6 +379,9 @@ func TestRespond(t *testing.T) {
 		{"free octet of a named type", func(putRequest) putResponse {
 			return oas.NewResponse[opPut]().Status(200).ApplicationOctetStream().Body(named("x")).Build()
 		}, 500, "internal server error\n", [2]string{}, "MarshalFailed:application/octet-stream body is not bytes or a string"},
+		{"free response with a 1xx", func(putRequest) putResponse {
+			return oas.NewResponse[opPut]().Status(102).TextHtml().Body("x").Build()
+		}, 500, "internal server error\n", [2]string{}, "MarshalFailed:status 102 is not declared"},
 		{"free response without a status", func(putRequest) putResponse {
 			return oas.NewResponse[opPut]().TextHtml().Body("x").Build()
 		}, 500, "internal server error\n", [2]string{}, "MarshalFailed:status 0 is not declared"},

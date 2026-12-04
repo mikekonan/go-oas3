@@ -62,7 +62,7 @@ status: headers, cookies, redirect target, body. The last step returns
 | `GetShelvesResponseBuilder().StatusCode200().ApplicationXml().Body(b).Build()` | `GetShelves200Xml.Body(b)` (a suffix is added only when a status has several content types) |
 | `...StatusCode200().Headers(h).SetCookie(c).ApplicationOctetStream().Body(b).Build()` | `PostBlobsName200.Headers(h).SetCookie(c).Body(b)` |
 | `...StatusCode307(url).Headers(h).Build()` | `PostBlobsName307.To(url).Headers(h)` |
-| `default` response: generation stopped with a panic | `GetItemsDefault.Status(code).Body(b)`; a status that the operation declares itself, or a code outside 100-599, gives the client 500 and the observer `EventUndeclared` |
+| `default` response: generation stopped with a panic | `GetItemsDefault.Status(code).Body(b)`; a status that the operation declares itself, or a code outside 200-599, gives the client 500 and the observer `EventUndeclared` |
 | status chosen at run time: a `switch` over builders | `oas.Pick(code, GetItems400, GetItems404).Body(b)` |
 | x-go-generics: `NewResponse[B]().Status(404).BodyAny(b).Build()`, the method returns `*Response[B]` | `GetShelvesIDCustom.Status(404).BodyAny(b).Build()`, the method returns `GetShelvesIDResponse`; the strict variables (`GetShelvesID200`, ...) are there as well |
 
@@ -796,7 +796,14 @@ unless the item says otherwise.
   variable comes wrapped in `oas.NotNull`, so `Body(nil)` sends `[]` or
   `{}`. The free response of `x-go-generics` sends what it gets.
 
-- A `1xx`, `204` or `304` response has no body in HTTP: net/http drops it.
+- A handler cannot end a request with a `1xx` status: net/http sends a
+  `1xx` before the response and then `200`, and `101` needs the
+  connection, which a handler does not get. A `1xx` response in the spec
+  stops generation. `Status` of a `default` or free response with a `1xx`
+  gives the client 500 and the observer `EventUndeclared`. `-compat`
+  generates a `1xx` response as v1 did.
+
+- A `204` or `304` response has no body in HTTP: net/http drops it.
   The content such a status declares is left out, so its reply variable is
   a plain response with no `Body` step and no `Content-Type`. v1 gave it a
   body that never went out and a `Content-Type` on `204`. The served spec

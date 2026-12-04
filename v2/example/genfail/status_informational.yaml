@@ -1,0 +1,15 @@
+# category: spec-shape
+# want: GET /things: response 103: a handler cannot end a request with a 1xx status
+openapi: 3.0.0
+info:
+  title: t
+  version: 1.0.0
+  x-audience: company-internal
+paths:
+  /things:
+    get:
+      responses:
+        "103":
+          description: early hints
+        "200":
+          description: ok

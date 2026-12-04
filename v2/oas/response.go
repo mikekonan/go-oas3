@@ -335,8 +335,8 @@ type AnyStatus[N step[N]] struct {
 }
 
 // Status sets the status. A status that the operation declares itself,
-// or a code that is not an HTTP status, is undeclared: the client gets 500
-// and the observer gets EventUndeclared.
+// or a code outside 200-599, is undeclared: the client gets 500 and the
+// observer gets EventUndeclared.
 func (s AnyStatus[N]) Status(code int) N {
 	r := s.r
 	r.status = code
@@ -371,8 +371,8 @@ func NewResponse[K any]() ResponseBuilder[K] {
 	return ResponseBuilder[K]{r: reply{ct: "application/json", set: true, custom: true, undeclared: true}}
 }
 
-// Status sets the status. A code that is not an HTTP status gives the
-// client 500 and the observer EventUndeclared.
+// Status sets the status. A code outside 200-599 gives the client 500
+// and the observer EventUndeclared.
 func (b ResponseBuilder[K]) Status(code int) ResponseBuilder[K] {
 	b.r.status = code
 	b.r.undeclared = !isStatus(code)
