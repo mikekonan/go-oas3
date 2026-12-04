@@ -64,6 +64,28 @@ paths:
               schema:
                 $ref: "#/components/schemas/Manifest"
         "400": {description: bad manifest}
+  /lines:
+    post:
+      tags: [parcels]
+      description: a body that merges one $ref with more has the root element of the $ref
+      requestBody:
+        required: true
+        content:
+          text/xml:
+            schema:
+              required: [unit]
+              allOf:
+                - $ref: "#/components/schemas/Line"
+      responses:
+        "200":
+          description: the line
+          content:
+            text/xml:
+              schema:
+                required: [unit]
+                allOf:
+                  - $ref: "#/components/schemas/Line"
+        "400": {description: bad line}
   /problems:
     post:
       tags: [parcels]

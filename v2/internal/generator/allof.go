@@ -68,7 +68,20 @@ func (generator *Generator) flattenAllOf(swagger *openapi3.T, ops []operation) [
 				continue
 			}
 
+			root := generator.rootElement(c[ct].Schema)
 			walk(where+" "+ct, c[ct].Schema)
+			if root != "" && len(c[ct].Schema.Value.AllOf) == 0 {
+				s := c[ct].Schema.Value
+				keep(generator, &s.XML)
+				x := openapi3.XML{Name: root}
+				if s.XML != nil {
+					x = *s.XML
+					x.Name = root
+				}
+
+				s.XML = &x
+			}
+
 			if u := generator.unwrapped(c[ct].Schema); u != nil && generator.typed() {
 				keep(generator, &c[ct].Schema)
 				c[ct].Schema = u
@@ -94,6 +107,33 @@ func (generator *Generator) flattenAllOf(swagger *openapi3.T, ops []operation) [
 	}
 
 	return errs
+}
+
+// rootElement is the root element of an inline body that merges one $ref
+// with more: the element of that $ref, as a body of the $ref alone has,
+// not the Go name of the body type. It is "" for a body with its own
+// xml.name, with no $ref or two of them, and with -compat, as v1 named the
+// root after the body type.
+func (generator *Generator) rootElement(ref *openapi3.SchemaRef) string {
+	if !generator.typed() || ref == nil || ref.Ref != "" || ref.Value == nil || ref.Value.XML != nil && ref.Value.XML.Name != "" ||
+		generator.wrapper(ref.Value) != nil {
+		return ""
+	}
+
+	var name string
+	for _, part := range ref.Value.AllOf {
+		switch {
+		case part == nil || part.Ref == "":
+		case name != "":
+			return ""
+		case part.Value != nil && part.Value.XML != nil && part.Value.XML.Name != "":
+			name = part.Value.XML.Name
+		default:
+			name = generator.normalizer.extractNameFromRef(part.Ref)
+		}
+	}
+
+	return name
 }
 
 // flatten merges the allOf of s into s, see flattenAllOf.

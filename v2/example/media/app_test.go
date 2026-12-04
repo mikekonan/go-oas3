@@ -38,6 +38,10 @@ func (parcels) PostManifests(_ context.Context, req PostManifestsRequest) PostMa
 	return PostManifests200.Body(req.Body)
 }
 
+func (parcels) PostLines(_ context.Context, req PostLinesRequest) PostLinesResponse {
+	return PostLines200.Body(PostLines200TextXml{Qty: req.Body.Qty, Unit: PostLines200TextXmlUnitEnum(req.Body.Unit)})
+}
+
 func (parcels) PostNotes(_ context.Context, req PostNotesRequest) PostNotesResponse {
 	return PostNotes200.Body(strings.ToUpper(req.Body))
 }
@@ -118,6 +122,8 @@ func TestMedia(t *testing.T) {
 		{"xml with an optional object", "POST", "/manifests", "text/xml", "<manifest><Ref>r1</Ref><carrier><name>c1</name></carrier></manifest>",
 			200, "text/xml", "<manifest><Ref>r1</Ref><carrier><name>c1</name></carrier></manifest>"},
 		{"xml of another root", "POST", "/manifests", "text/xml", "<Manifest><Ref>r1</Ref></Manifest>", 400, "", ""},
+		{"xml merged root", "POST", "/lines", "text/xml", "<line><qty>2</qty><unit>box</unit></line>", 200, "text/xml", "<line><qty>2</qty><unit>box</unit></line>"},
+		{"xml merged without a required element", "POST", "/lines", "text/xml", "<line><qty>2</qty></line>", 400, "", ""},
 		{"xml string as it is", "POST", "/feeds", "application/atom+xml", "<feed/>", 200, "application/atom+xml", "<feed/>"},
 		{"problem json", "POST", "/problems", "application/problem+json", `{"Ref":"r1"}`, 204, "", ""},
 		{"problem json too long", "POST", "/problems", "application/problem+json", `{"Ref":"r12345"}`, 400, "", ""},

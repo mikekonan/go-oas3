@@ -38,6 +38,7 @@ type ParcelsService interface {
 	PostFeeds(ctx context.Context, req PostFeedsRequest) PostFeedsResponse
 	PostGrades(ctx context.Context, req PostGradesRequest) PostGradesResponse
 	PutLabels(ctx context.Context, req PutLabelsRequest) PutLabelsResponse
+	PostLines(ctx context.Context, req PostLinesRequest) PostLinesResponse
 	PostManifests(ctx context.Context, req PostManifestsRequest) PostManifestsResponse
 	PostNotes(ctx context.Context, req PostNotesRequest) PostNotesResponse
 	PostProblems(ctx context.Context, req PostProblemsRequest) PostProblemsResponse
@@ -107,6 +108,15 @@ func mountParcels(m *oas.Mux, s ParcelsService) {
 		Pattern:     "/labels",
 		Tags:        []string{"parcels"},
 	}, (*PutLabelsRequest).parse, s.PutLabels, oas.Fails(400))
+	oas.Handle(m, oas.Operation{
+		Audience:     oas.CompanyInternal,
+		BodyRequired: true,
+		ContentType:  "text/xml",
+		Method:       "POST",
+		Name:         "PostLines",
+		Pattern:      "/lines",
+		Tags:         []string{"parcels"},
+	}, (*PostLinesRequest).parse, s.PostLines, oas.Fails(400))
 	oas.Handle(m, oas.Operation{
 		Audience:     oas.CompanyInternal,
 		BodyRequired: true,
@@ -259,6 +269,25 @@ type PutLabelsRequest struct {
 
 func (r *PutLabelsRequest) parse(p *oas.Parser) {
 	p.Body(&r.Body, oas.Bytes)
+}
+
+type opPostLines struct{}
+
+type PostLinesResponse = oas.Response[opPostLines]
+
+var (
+	PostLines200 = oas.Reply[oas.Content[opPostLines, PostLines200TextXml]](200, "text/xml")
+	PostLines400 = oas.Reply[oas.Response[opPostLines]](400, "")
+)
+
+type PostLinesRequest struct {
+	oas.Request[opPostLines]
+	Body PostLinesRequestBody
+}
+
+func (r *PostLinesRequest) parse(p *oas.Parser) {
+	p.Body(&r.Body, oas.XML)
+	p.Validate(oas.InBody, &r.Body, r.Body.Validate)
 }
 
 type opPostManifests struct{}

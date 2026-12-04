@@ -636,7 +636,11 @@ unless the item says otherwise.
     only describes, else the name of the property; `xml.attribute` and
     `xml.wrapped` work. A type with `xml.name` checks
     the name of the root element; a type without it writes its Go name and
-    reads any root. A required element is checked, as a required JSON key
+    reads any root. Without `-compat` an inline body that merges one `$ref`
+    with more, such as `allOf: [$ref: Line]` beside `required: [unit]`, has
+    the root element of that `$ref`: its `xml.name`, else its Go name. v1
+    wrote the name of the body type, such as `PostLines200TextXml`.
+    A required element is checked, as a required JSON key
     is. An XML body with a string schema goes as it is. Elements go out in
     the order of the property names, see below for the ones that may be
     left out. v1 used the Go field names and did not check required

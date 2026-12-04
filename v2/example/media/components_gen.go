@@ -13,12 +13,15 @@ import (
 )
 
 var (
-	errInvalidLineUnitEnumEnumValue          = errors.New("invalid LineUnitEnum enum value")
-	errInvalidManifestModeEnumEnumValue      = errors.New("invalid ManifestModeEnum enum value")
-	errInvalidPostGradesRequestBodyEnumValue = errors.New("invalid PostGradesRequestBody enum value")
-	errNameIsRequired                        = errors.New("name is required")
-	errQtyIsRequired                         = errors.New("qty is required")
-	errRefIsRequired                         = errors.New("Ref is required")
+	errInvalidLineUnitEnumEnumValue                 = errors.New("invalid LineUnitEnum enum value")
+	errInvalidManifestModeEnumEnumValue             = errors.New("invalid ManifestModeEnum enum value")
+	errInvalidPostGradesRequestBodyEnumValue        = errors.New("invalid PostGradesRequestBody enum value")
+	errInvalidPostLines200TextXmlUnitEnumEnumValue  = errors.New("invalid PostLines200TextXmlUnitEnum enum value")
+	errInvalidPostLinesRequestBodyUnitEnumEnumValue = errors.New("invalid PostLinesRequestBodyUnitEnum enum value")
+	errNameIsRequired                               = errors.New("name is required")
+	errQtyIsRequired                                = errors.New("qty is required")
+	errRefIsRequired                                = errors.New("Ref is required")
+	errUnitIsRequired                               = errors.New("unit is required")
 )
 
 type Line struct {
@@ -220,6 +223,88 @@ func (enum *PostGradesRequestBody) UnmarshalText(text []byte) error {
 	return oas.TextEnum(text, enum)
 }
 
+type PostLinesRequestBody struct {
+	XMLName xml.Name                     `json:"-" xml:"line"`
+	Note    string                       `json:"note,omitzero" xml:"note,attr,omitempty"`
+	Qty     int                          `json:"qty" xml:"qty"`
+	Unit    PostLinesRequestBodyUnitEnum `json:"unit" xml:"unit"`
+}
+
+func (body *PostLinesRequestBody) UnmarshalJSON(data []byte) error {
+	type plain PostLinesRequestBody
+	type postLinesRequestBody struct {
+		plain
+		XMLName xml.Name                      `json:"-" xml:"line"`
+		Qty     *int                          `json:"qty" xml:"qty"`
+		Unit    *PostLinesRequestBodyUnitEnum `json:"unit" xml:"unit"`
+	}
+
+	var value postLinesRequestBody
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if err := cmp.Or(
+		oas.Keys(data, 0, -1, false, "note", "qty", "unit"),
+		oas.Take(value.Qty, &value.plain.Qty, errQtyIsRequired),
+		oas.Take(value.Unit, &value.plain.Unit, errUnitIsRequired),
+	); err != nil {
+		return err
+	}
+
+	*body = PostLinesRequestBody(value.plain)
+
+	return nil
+}
+
+func (body *PostLinesRequestBody) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	type plain PostLinesRequestBody
+	type postLinesRequestBody struct {
+		plain
+		XMLName xml.Name                      `json:"-" xml:"line"`
+		Qty     *int                          `json:"qty" xml:"qty"`
+		Unit    *PostLinesRequestBodyUnitEnum `json:"unit" xml:"unit"`
+	}
+
+	var value postLinesRequestBody
+	if err := d.DecodeElement(&value, &start); err != nil {
+		return err
+	}
+
+	if err := cmp.Or(
+		oas.Take(value.Qty, &value.plain.Qty, errQtyIsRequired),
+		oas.Take(value.Unit, &value.plain.Unit, errUnitIsRequired),
+	); err != nil {
+		return err
+	}
+
+	*body = PostLinesRequestBody(value.plain)
+
+	return nil
+}
+
+func (body PostLinesRequestBody) MarshalJSON() ([]byte, error) {
+	type plain PostLinesRequestBody
+	var zero PostLinesRequestBody
+	body.Note = zero.Note
+
+	return json.Marshal(plain(body))
+}
+
+func (body PostLinesRequestBody) MarshalXML(e *xml.Encoder, start xml.StartElement) error {
+	type plain PostLinesRequestBody
+	var zero PostLinesRequestBody
+	body.Note = zero.Note
+	start.Name = xml.Name{Local: "line"}
+
+	return e.EncodeElement(plain(body), start)
+}
+
+func (body PostLinesRequestBody) Validate() error {
+	return validation.ValidateStruct(&body,
+		validation.Field(&body.Qty, validation.Required, validation.Min(1)))
+}
+
 type PostNotesRequestBody = string
 
 type PostScansRequestBody = []byte
@@ -231,6 +316,88 @@ type PutRoutesRequestBody = []byte
 type GetReports200TextCsv = string
 
 type PostFeeds200ApplicationAtomXml = string
+
+type PostLines200TextXml struct {
+	XMLName xml.Name                    `json:"-" xml:"line"`
+	Note    string                      `json:"note,omitzero" xml:"note,attr,omitempty"`
+	Qty     int                         `json:"qty" xml:"qty"`
+	Unit    PostLines200TextXmlUnitEnum `json:"unit" xml:"unit"`
+}
+
+func (body *PostLines200TextXml) UnmarshalJSON(data []byte) error {
+	type plain PostLines200TextXml
+	type postLines200TextXml struct {
+		plain
+		XMLName xml.Name                     `json:"-" xml:"line"`
+		Qty     *int                         `json:"qty" xml:"qty"`
+		Unit    *PostLines200TextXmlUnitEnum `json:"unit" xml:"unit"`
+	}
+
+	var value postLines200TextXml
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if err := cmp.Or(
+		oas.Keys(data, 0, -1, false, "note", "qty", "unit"),
+		oas.Take(value.Qty, &value.plain.Qty, errQtyIsRequired),
+		oas.Take(value.Unit, &value.plain.Unit, errUnitIsRequired),
+	); err != nil {
+		return err
+	}
+
+	*body = PostLines200TextXml(value.plain)
+
+	return nil
+}
+
+func (body *PostLines200TextXml) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	type plain PostLines200TextXml
+	type postLines200TextXml struct {
+		plain
+		XMLName xml.Name                     `json:"-" xml:"line"`
+		Qty     *int                         `json:"qty" xml:"qty"`
+		Unit    *PostLines200TextXmlUnitEnum `json:"unit" xml:"unit"`
+	}
+
+	var value postLines200TextXml
+	if err := d.DecodeElement(&value, &start); err != nil {
+		return err
+	}
+
+	if err := cmp.Or(
+		oas.Take(value.Qty, &value.plain.Qty, errQtyIsRequired),
+		oas.Take(value.Unit, &value.plain.Unit, errUnitIsRequired),
+	); err != nil {
+		return err
+	}
+
+	*body = PostLines200TextXml(value.plain)
+
+	return nil
+}
+
+func (body PostLines200TextXml) MarshalJSON() ([]byte, error) {
+	type plain PostLines200TextXml
+	var zero PostLines200TextXml
+	body.Note = zero.Note
+
+	return json.Marshal(plain(body))
+}
+
+func (body PostLines200TextXml) MarshalXML(e *xml.Encoder, start xml.StartElement) error {
+	type plain PostLines200TextXml
+	var zero PostLines200TextXml
+	body.Note = zero.Note
+	start.Name = xml.Name{Local: "line"}
+
+	return e.EncodeElement(plain(body), start)
+}
+
+func (body PostLines200TextXml) Validate() error {
+	return validation.ValidateStruct(&body,
+		validation.Field(&body.Qty, validation.Required, validation.Min(1)))
+}
 
 type PostNotes200TextPlain = string
 
@@ -290,6 +457,44 @@ func (body *ManifestCarrier) UnmarshalXML(d *xml.Decoder, start xml.StartElement
 func (body ManifestCarrier) Validate() error {
 	return validation.ValidateStruct(&body,
 		validation.Field(&body.Name, validation.Required, validation.RuneLength(1, 0)))
+}
+
+type PostLinesRequestBodyUnitEnum string
+
+var (
+	PostLinesRequestBodyUnitEnumBox PostLinesRequestBodyUnitEnum = "box"
+	PostLinesRequestBodyUnitEnumBag PostLinesRequestBodyUnitEnum = "bag"
+)
+
+func (enum PostLinesRequestBodyUnitEnum) Check() error {
+	return oas.OneOf(enum, errInvalidPostLinesRequestBodyUnitEnumEnumValue, PostLinesRequestBodyUnitEnumBox, PostLinesRequestBodyUnitEnumBag)
+}
+
+func (enum *PostLinesRequestBodyUnitEnum) UnmarshalJSON(data []byte) error {
+	return oas.DecodeEnum(data, enum)
+}
+
+func (enum *PostLinesRequestBodyUnitEnum) UnmarshalText(text []byte) error {
+	return oas.TextEnum(text, enum)
+}
+
+type PostLines200TextXmlUnitEnum string
+
+var (
+	PostLines200TextXmlUnitEnumBox PostLines200TextXmlUnitEnum = "box"
+	PostLines200TextXmlUnitEnumBag PostLines200TextXmlUnitEnum = "bag"
+)
+
+func (enum PostLines200TextXmlUnitEnum) Check() error {
+	return oas.OneOf(enum, errInvalidPostLines200TextXmlUnitEnumEnumValue, PostLines200TextXmlUnitEnumBox, PostLines200TextXmlUnitEnumBag)
+}
+
+func (enum *PostLines200TextXmlUnitEnum) UnmarshalJSON(data []byte) error {
+	return oas.DecodeEnum(data, enum)
+}
+
+func (enum *PostLines200TextXmlUnitEnum) UnmarshalText(text []byte) error {
+	return oas.TextEnum(text, enum)
 }
 
 type LineUnitEnum string
