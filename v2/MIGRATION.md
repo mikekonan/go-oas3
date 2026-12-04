@@ -936,6 +936,11 @@ unless the item says otherwise.
   type that checks the value while it is read, for example in its
   `UnmarshalJSON` or its `Validate`. A response may keep them, and its
   field stays `any`.
+- A `discriminator` in a request stops generation too, in the same places.
+  It picks the schema of a value by one property, but the value decodes
+  into the schema that has the discriminator. So `{"kind":"book"}` reached
+  the service without the fields and the rules of the book. Use an
+  `x-go-type` here as well. A response may keep it.
 - The generated `Validate` of a request calls the `Validate() error` of a
   value whose type `x-go-type` names, in a property, a parameter, a list
   or a map, as it does for a generated type. An optional value that is

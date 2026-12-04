@@ -506,9 +506,11 @@ func (generator *Generator) defaultRules(swagger *openapi3.T, ops []operation) [
 
 // choiceRules: the generated code gives a value of oneOf or anyOf as any
 // and checks none of oneOf, anyOf and not, so a request could carry any
-// value there. A type that x-go-type names is the service's own and
-// checks the value while decoding. A response is the service's own value,
-// so it may have them. v1 let any value in.
+// value there. A discriminator picks the schema of a value, but the value
+// decodes into the schema that has the discriminator, so the fields and
+// rules of the picked schema are lost. A type that x-go-type names is the
+// service's own and checks the value while decoding. A response is the
+// service's own value, so it may have them. v1 let any value in.
 func (generator *Generator) choiceRules(ops []operation) []error {
 	if !generator.typed() {
 		return nil
@@ -527,6 +529,14 @@ func (generator *Generator) choiceRules(ops []operation) []error {
 		if s.OneOf != nil || s.AnyOf != nil || s.Not != nil {
 			errs = append(errs, fmt.Errorf("%s: oneOf, anyOf and not are not checked in a request: "+
 				"give the schema an x-go-type of your own type that checks the value while decoding", where))
+
+			return
+		}
+
+		if s.Discriminator != nil {
+			errs = append(errs, fmt.Errorf("%s: the discriminator %s picks the schema of a value, which a request does not check: "+
+				"the handler would get the fields of this schema only; give the schema an x-go-type of your own type "+
+				"that decodes and checks each kind, or drop the discriminator", where, s.Discriminator.PropertyName))
 
 			return
 		}
