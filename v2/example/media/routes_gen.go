@@ -33,6 +33,23 @@ type Failures interface {
 	oas.FailureResponder
 }
 
+// The names of the operations, as Operation.Name holds them.
+const (
+	OperationPostCodes     = "PostCodes"
+	OperationPostFeeds     = "PostFeeds"
+	OperationPostGrades    = "PostGrades"
+	OperationPutLabels     = "PutLabels"
+	OperationPostLines     = "PostLines"
+	OperationPostManifests = "PostManifests"
+	OperationPostNotes     = "PostNotes"
+	OperationPostProblems  = "PostProblems"
+	OperationGetReports    = "GetReports"
+	OperationGetRoutes     = "GetRoutes"
+	OperationPostRoutes    = "PostRoutes"
+	OperationPutRoutes     = "PutRoutes"
+	OperationPostScans     = "PostScans"
+)
+
 type ParcelsService interface {
 	PostCodes(ctx context.Context, req PostCodesRequest) PostCodesResponse
 	PostFeeds(ctx context.Context, req PostFeedsRequest) PostFeedsResponse
@@ -73,7 +90,7 @@ func mountParcels(m *oas.Mux, s ParcelsService) {
 		BodyRequired: true,
 		ContentType:  "application/json",
 		Method:       "POST",
-		Name:         "PostCodes",
+		Name:         OperationPostCodes,
 		NoContent:    true,
 		Pattern:      "/codes",
 		Tags:         []string{"parcels"},
@@ -84,7 +101,7 @@ func mountParcels(m *oas.Mux, s ParcelsService) {
 		BodyRequired: true,
 		ContentType:  "application/atom+xml",
 		Method:       "POST",
-		Name:         "PostFeeds",
+		Name:         OperationPostFeeds,
 		Pattern:      "/feeds",
 		Tags:         []string{"parcels"},
 	}, (*PostFeedsRequest).parse, s.PostFeeds, oas.Fails(400))
@@ -94,7 +111,7 @@ func mountParcels(m *oas.Mux, s ParcelsService) {
 		BodyRequired: true,
 		ContentType:  "text/plain",
 		Method:       "POST",
-		Name:         "PostGrades",
+		Name:         OperationPostGrades,
 		NoContent:    true,
 		Pattern:      "/grades",
 		Tags:         []string{"parcels"},
@@ -104,7 +121,7 @@ func mountParcels(m *oas.Mux, s ParcelsService) {
 		BodyAsIs:    true,
 		ContentType: "application/octet-stream",
 		Method:      "PUT",
-		Name:        "PutLabels",
+		Name:        OperationPutLabels,
 		Pattern:     "/labels",
 		Tags:        []string{"parcels"},
 	}, (*PutLabelsRequest).parse, s.PutLabels, oas.Fails(400))
@@ -113,7 +130,7 @@ func mountParcels(m *oas.Mux, s ParcelsService) {
 		BodyRequired: true,
 		ContentType:  "text/xml",
 		Method:       "POST",
-		Name:         "PostLines",
+		Name:         OperationPostLines,
 		Pattern:      "/lines",
 		Tags:         []string{"parcels"},
 	}, (*PostLinesRequest).parse, s.PostLines, oas.Fails(400))
@@ -122,7 +139,7 @@ func mountParcels(m *oas.Mux, s ParcelsService) {
 		BodyRequired: true,
 		ContentType:  "text/xml",
 		Method:       "POST",
-		Name:         "PostManifests",
+		Name:         OperationPostManifests,
 		Pattern:      "/manifests",
 		Tags:         []string{"parcels"},
 	}, (*PostManifestsRequest).parse, s.PostManifests, oas.Fails(400))
@@ -132,7 +149,7 @@ func mountParcels(m *oas.Mux, s ParcelsService) {
 		BodyRequired: true,
 		ContentType:  "text/plain",
 		Method:       "POST",
-		Name:         "PostNotes",
+		Name:         OperationPostNotes,
 		Pattern:      "/notes",
 		Tags:         []string{"parcels"},
 	}, (*PostNotesRequest).parse, s.PostNotes, oas.Fails(400))
@@ -141,7 +158,7 @@ func mountParcels(m *oas.Mux, s ParcelsService) {
 		BodyRequired: true,
 		ContentType:  "application/problem+json",
 		Method:       "POST",
-		Name:         "PostProblems",
+		Name:         OperationPostProblems,
 		NoContent:    true,
 		Pattern:      "/problems",
 		Tags:         []string{"parcels"},
@@ -149,14 +166,14 @@ func mountParcels(m *oas.Mux, s ParcelsService) {
 	oas.Handle(m, oas.Operation{
 		Audience: oas.CompanyInternal,
 		Method:   "GET",
-		Name:     "GetReports",
+		Name:     OperationGetReports,
 		Pattern:  "/reports",
 		Tags:     []string{"parcels"},
 	}, (*GetReportsRequest).parse, s.GetReports)
 	oas.Handle(m, oas.Operation{
 		Audience: oas.CompanyInternal,
 		Method:   "GET",
-		Name:     "GetRoutes",
+		Name:     OperationGetRoutes,
 		Pattern:  "/routes",
 		Tags:     []string{"parcels"},
 	}, (*GetRoutesRequest).parse, s.GetRoutes)
@@ -165,7 +182,7 @@ func mountParcels(m *oas.Mux, s ParcelsService) {
 		BodyRequired: true,
 		ContentType:  "*/*",
 		Method:       "POST",
-		Name:         "PostRoutes",
+		Name:         OperationPostRoutes,
 		NoContent:    true,
 		Pattern:      "/routes",
 		Tags:         []string{"parcels"},
@@ -176,7 +193,7 @@ func mountParcels(m *oas.Mux, s ParcelsService) {
 		BodyRequired: true,
 		ContentType:  "*/*",
 		Method:       "PUT",
-		Name:         "PutRoutes",
+		Name:         OperationPutRoutes,
 		NoContent:    true,
 		Pattern:      "/routes",
 		Tags:         []string{"parcels"},
@@ -186,7 +203,7 @@ func mountParcels(m *oas.Mux, s ParcelsService) {
 		BodyAsIs:    true,
 		ContentType: "application/octet-stream",
 		Method:      "POST",
-		Name:        "PostScans",
+		Name:        OperationPostScans,
 		Pattern:     "/scans",
 		Tags:        []string{"parcels"},
 	}, (*PostScansRequest).parse, s.PostScans, oas.Fails(400))

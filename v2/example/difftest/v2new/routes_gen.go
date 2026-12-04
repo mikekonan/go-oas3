@@ -47,6 +47,20 @@ type Failures interface {
 	Echo(ctx context.Context, op oas.Operation, f oas.Failure) Echo
 }
 
+// The names of the operations, as Operation.Name holds them.
+const (
+	OperationGetBasic      = "GetBasic"
+	OperationPostBlobsName = "PostBlobsName"
+	OperationPostItems     = "PostItems"
+	OperationDeleteItemsID = "DeleteItemsID"
+	OperationPutItemsID    = "PutItemsID"
+	OperationGetItemsIdRev = "GetItemsIdRev"
+	OperationGetKeys       = "GetKeys"
+	OperationGetKeysSkip   = "GetKeysSkip"
+	OperationGetShelves    = "GetShelves"
+	OperationGetShelvesID  = "GetShelvesID"
+)
+
 const (
 	SecuritySchemeBasic   oas.SecurityScheme = "Basic"
 	SecuritySchemeBearer  oas.SecurityScheme = "Bearer"
@@ -128,7 +142,7 @@ func mountAuth(m *oas.Mux, s AuthService, e Failures, g SecuritySchemas) {
 	oas.Handle(m, oas.Operation{
 		Audience: oas.CompanyInternal,
 		Method:   "GET",
-		Name:     "GetBasic",
+		Name:     OperationGetBasic,
 		Pattern:  "/basic",
 		Security: [][]oas.SecurityScheme{{SecuritySchemeBasic}},
 		Tags:     []string{"auth"},
@@ -139,7 +153,7 @@ func mountAuth(m *oas.Mux, s AuthService, e Failures, g SecuritySchemas) {
 	oas.Handle(m, oas.Operation{
 		Audience: oas.CompanyInternal,
 		Method:   "GET",
-		Name:     "GetKeys",
+		Name:     OperationGetKeys,
 		Pattern:  "/keys",
 		Security: [][]oas.SecurityScheme{{SecuritySchemeKey}},
 		Tags:     []string{"auth"},
@@ -150,7 +164,7 @@ func mountAuth(m *oas.Mux, s AuthService, e Failures, g SecuritySchemas) {
 	oas.Handle(m, oas.Operation{
 		Audience:          oas.CompanyInternal,
 		Method:            "GET",
-		Name:              "GetKeysSkip",
+		Name:              OperationGetKeysSkip,
 		Pattern:           "/keys/skip",
 		Security:          [][]oas.SecurityScheme{{SecuritySchemeKey}},
 		SkipSecurityCheck: true,
@@ -190,7 +204,7 @@ func mountBlobs(m *oas.Mux, s BlobsService, e Failures) {
 		BodyRequired: true,
 		ContentType:  "application/octet-stream",
 		Method:       "POST",
-		Name:         "PostBlobsName",
+		Name:         OperationPostBlobsName,
 		Pattern:      "/blobs/{name}",
 		Tags:         []string{"blobs"},
 	}, (*PostBlobsNameRequest).parse, s.PostBlobsName, oas.Fails(400).Body("application/json", e, Failures.Echo))
@@ -231,14 +245,14 @@ func mountItems(m *oas.Mux, s ItemsService, e Failures, g SecuritySchemas) {
 		BodyRequired: true,
 		ContentType:  "application/json",
 		Method:       "POST",
-		Name:         "PostItems",
+		Name:         OperationPostItems,
 		Pattern:      "/items",
 		Tags:         []string{"items"},
 	}, (*PostItemsRequest).parse, s.PostItems, oas.Fails(400).Body("application/json", e, Failures.Echo))
 	oas.Handle(m, oas.Operation{
 		Audience: oas.CompanyInternal,
 		Method:   "DELETE",
-		Name:     "DeleteItemsID",
+		Name:     OperationDeleteItemsID,
 		Pattern:  "/items/{id}",
 		Security: [][]oas.SecurityScheme{{SecuritySchemeBearer}, {SecuritySchemeSession}},
 		Tags:     []string{"items"},
@@ -253,14 +267,14 @@ func mountItems(m *oas.Mux, s ItemsService, e Failures, g SecuritySchemas) {
 		Audience:    oas.CompanyInternal,
 		ContentType: "application/json",
 		Method:      "PUT",
-		Name:        "PutItemsID",
+		Name:        OperationPutItemsID,
 		Pattern:     "/items/{id}",
 		Tags:        []string{"items"},
 	}, (*PutItemsIDRequest).parse, s.PutItemsID, oas.Fails(400).Body("application/json", e, Failures.Echo))
 	oas.Handle(m, oas.Operation{
 		Audience: oas.CompanyInternal,
 		Method:   "GET",
-		Name:     "GetItemsIdRev",
+		Name:     OperationGetItemsIdRev,
 		Pattern:  "/items/{id}/{rev}",
 		Tags:     []string{"items"},
 	}, (*GetItemsIdRevRequest).parse, s.GetItemsIdRev, oas.Fails(400).Body("application/json", e, Failures.Echo))
@@ -293,14 +307,14 @@ func mountShelves(m *oas.Mux, s ShelvesService, e Failures) {
 	oas.Handle(m, oas.Operation{
 		Audience: oas.CompanyInternal,
 		Method:   "GET",
-		Name:     "GetShelves",
+		Name:     OperationGetShelves,
 		Pattern:  "/shelves",
 		Tags:     []string{"shelves"},
 	}, (*GetShelvesRequest).parse, s.GetShelves, oas.Fails(500).Body("application/json", e, Failures.Echo))
 	oas.Handle(m, oas.Operation{
 		Audience: oas.CompanyInternal,
 		Method:   "GET",
-		Name:     "GetShelvesID",
+		Name:     OperationGetShelvesID,
 		Pattern:  "/shelves/{id}",
 		Tags:     []string{"shelves"},
 	}, (*GetShelvesIDRequest).parse, s.GetShelvesID, oas.Fails(404).Body("application/json", e, Failures.Echo)).

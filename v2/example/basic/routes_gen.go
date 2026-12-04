@@ -44,6 +44,17 @@ type Failures interface {
 	GenericResponse(ctx context.Context, op oas.Operation, f oas.Failure) GenericResponse
 }
 
+// The names of the operations, as Operation.Name holds them.
+const (
+	OperationPostBearerEndpoint        = "PostBearerEndpoint"
+	OperationPostCallbacksCallbackType = "PostCallbacksCallbackType"
+	OperationGetSecureEndpoint         = "GetSecureEndpoint"
+	OperationGetSemiSecureEndpoint     = "GetSemiSecureEndpoint"
+	OperationPostTransaction           = "PostTransaction"
+	OperationPutTransaction            = "PutTransaction"
+	OperationDeleteTransactionsUUID    = "DeleteTransactionsUUID"
+)
+
 const (
 	SecuritySchemeApiKeyAuth oas.SecurityScheme = "ApiKeyAuth"
 	SecuritySchemeBasic      oas.SecurityScheme = "Basic"
@@ -115,7 +126,7 @@ func mountAuth(m *oas.Mux, s AuthService, e Failures, g SecuritySchemas) {
 	oas.Handle(m, oas.Operation{
 		Audience: oas.CompanyInternal,
 		Method:   "POST",
-		Name:     "PostBearerEndpoint",
+		Name:     OperationPostBearerEndpoint,
 		Pattern:  "/bearer-endpoint",
 		Security: [][]oas.SecurityScheme{{SecuritySchemeBearer}},
 		Tags:     []string{"auth"},
@@ -126,7 +137,7 @@ func mountAuth(m *oas.Mux, s AuthService, e Failures, g SecuritySchemas) {
 	oas.Handle(m, oas.Operation{
 		Audience: oas.CompanyInternal,
 		Method:   "GET",
-		Name:     "GetSecureEndpoint",
+		Name:     OperationGetSecureEndpoint,
 		Pattern:  "/secure-endpoint",
 		Security: [][]oas.SecurityScheme{{SecuritySchemeApiKeyAuth}},
 		Tags:     []string{"auth"},
@@ -137,7 +148,7 @@ func mountAuth(m *oas.Mux, s AuthService, e Failures, g SecuritySchemas) {
 	oas.Handle(m, oas.Operation{
 		Audience:          oas.CompanyInternal,
 		Method:            "GET",
-		Name:              "GetSemiSecureEndpoint",
+		Name:              OperationGetSemiSecureEndpoint,
 		Pattern:           "/semi-secure-endpoint",
 		Security:          [][]oas.SecurityScheme{{SecuritySchemeApiKeyAuth}},
 		SkipSecurityCheck: true,
@@ -180,7 +191,7 @@ func mountCallbacks(m *oas.Mux, s CallbacksService, e Failures, g SecuritySchema
 		BodyRequired: true,
 		ContentType:  "application/octet-stream",
 		Method:       "POST",
-		Name:         "PostCallbacksCallbackType",
+		Name:         OperationPostCallbacksCallbackType,
 		Pattern:      "/callbacks/{callbackType}",
 		Security:     [][]oas.SecurityScheme{{SecuritySchemeCookie}},
 		Tags:         []string{"callbacks"},
@@ -223,7 +234,7 @@ func mountTransactions(m *oas.Mux, s TransactionsService, e Failures, g Security
 		Audience:    oas.CompanyInternal,
 		ContentType: "application/json",
 		Method:      "POST",
-		Name:        "PostTransaction",
+		Name:        OperationPostTransaction,
 		Pattern:     "/transaction",
 		Tags:        []string{"transactions"},
 	}, (*PostTransactionRequest).parse, s.PostTransaction, oas.Fails(400).Body("application/json", e, Failures.GenericResponse), oas.Fails(500).Body("application/json", e, Failures.GenericResponse))
@@ -231,14 +242,14 @@ func mountTransactions(m *oas.Mux, s TransactionsService, e Failures, g Security
 		Audience:    oas.CompanyInternal,
 		ContentType: "application/json",
 		Method:      "PUT",
-		Name:        "PutTransaction",
+		Name:        OperationPutTransaction,
 		Pattern:     "/transaction",
 		Tags:        []string{"transactions"},
 	}, (*PutTransactionRequest).parse, s.PutTransaction, oas.Fails(400).Body("application/json", e, Failures.GenericResponse), oas.Fails(500).Body("application/json", e, Failures.GenericResponse))
 	oas.Handle(m, oas.Operation{
 		Audience: oas.CompanyInternal,
 		Method:   "DELETE",
-		Name:     "DeleteTransactionsUUID",
+		Name:     OperationDeleteTransactionsUUID,
 		Pattern:  "/transactions/{uuid}",
 		Security: [][]oas.SecurityScheme{{SecuritySchemeBearer}, {SecuritySchemeCookie}},
 		Tags:     []string{"transactions"},

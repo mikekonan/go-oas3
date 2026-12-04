@@ -415,7 +415,7 @@ func TestUndeclaredStatus(t *testing.T) {
 	req.Header.Set("Content-Type", "application/json")
 	router.ServeHTTP(w, req)
 
-	if w.Code != http.StatusInternalServerError || got.Status != http.StatusNotFound || got.Op == nil || got.Op.Name != "PostBooksApplicationJson" {
+	if w.Code != http.StatusInternalServerError || got.Status != http.StatusNotFound || got.Op == nil || got.Op.Name != OperationPostBooksApplicationJson {
 		t.Fatalf("status %d, event %+v", w.Code, got)
 	}
 }

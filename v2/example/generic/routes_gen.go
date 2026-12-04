@@ -36,6 +36,17 @@ type Failures interface {
 	ErrorBody(ctx context.Context, op oas.Operation, f oas.Failure) ErrorBody
 }
 
+// The names of the operations, as Operation.Name holds them.
+const (
+	OperationPostClassicWidgets = "PostClassicWidgets"
+	OperationPostWidgets        = "PostWidgets"
+	OperationGetWidgetsEcho     = "GetWidgetsEcho"
+	OperationGetWidgetsList     = "GetWidgetsList"
+	OperationGetWidgetsMulti    = "GetWidgetsMulti"
+	OperationGetWidgetsRedirect = "GetWidgetsRedirect"
+	OperationGetWidgetsSecure   = "GetWidgetsSecure"
+)
+
 const (
 	SecuritySchemeBearer oas.SecurityScheme = "Bearer"
 )
@@ -93,7 +104,7 @@ func mountWidgets(m *oas.Mux, s WidgetsService, e Failures, g SecuritySchemas) {
 		BodyRequired: true,
 		ContentType:  "application/json",
 		Method:       "POST",
-		Name:         "PostClassicWidgets",
+		Name:         OperationPostClassicWidgets,
 		Pattern:      "/classic-widgets",
 		Tags:         []string{"widgets"},
 	}, (*PostClassicWidgetsRequest).parse, s.PostClassicWidgets, oas.Fails(400).Body("application/json", e, Failures.ErrorBody), oas.Fails(500).Body("application/json", e, Failures.ErrorBody))
@@ -102,7 +113,7 @@ func mountWidgets(m *oas.Mux, s WidgetsService, e Failures, g SecuritySchemas) {
 		BodyRequired: true,
 		ContentType:  "application/json",
 		Method:       "POST",
-		Name:         "PostWidgets",
+		Name:         OperationPostWidgets,
 		Pattern:      "/widgets",
 		Tags:         []string{"widgets"},
 	}, (*PostWidgetsRequest).parse, s.PostWidgets, oas.Fails(400).Body("application/json", e, Failures.ErrorBody), oas.Fails(500).Body("application/json", e, Failures.ErrorBody)).
@@ -110,7 +121,7 @@ func mountWidgets(m *oas.Mux, s WidgetsService, e Failures, g SecuritySchemas) {
 	oas.Handle(m, oas.Operation{
 		Audience: oas.CompanyInternal,
 		Method:   "GET",
-		Name:     "GetWidgetsEcho",
+		Name:     OperationGetWidgetsEcho,
 		Pattern:  "/widgets/echo",
 		Tags:     []string{"widgets"},
 	}, (*GetWidgetsEchoRequest).parse, s.GetWidgetsEcho).
@@ -118,7 +129,7 @@ func mountWidgets(m *oas.Mux, s WidgetsService, e Failures, g SecuritySchemas) {
 	oas.Handle(m, oas.Operation{
 		Audience: oas.CompanyInternal,
 		Method:   "GET",
-		Name:     "GetWidgetsList",
+		Name:     OperationGetWidgetsList,
 		Pattern:  "/widgets/list",
 		Tags:     []string{"widgets"},
 	}, (*GetWidgetsListRequest).parse, s.GetWidgetsList, oas.Fails(400).Body("application/json", e, Failures.ErrorBody)).
@@ -126,7 +137,7 @@ func mountWidgets(m *oas.Mux, s WidgetsService, e Failures, g SecuritySchemas) {
 	oas.Handle(m, oas.Operation{
 		Audience: oas.CompanyInternal,
 		Method:   "GET",
-		Name:     "GetWidgetsMulti",
+		Name:     OperationGetWidgetsMulti,
 		Pattern:  "/widgets/multi",
 		Tags:     []string{"widgets"},
 	}, (*GetWidgetsMultiRequest).parse, s.GetWidgetsMulti).
@@ -134,7 +145,7 @@ func mountWidgets(m *oas.Mux, s WidgetsService, e Failures, g SecuritySchemas) {
 	oas.Handle(m, oas.Operation{
 		Audience: oas.CompanyInternal,
 		Method:   "GET",
-		Name:     "GetWidgetsRedirect",
+		Name:     OperationGetWidgetsRedirect,
 		Pattern:  "/widgets/redirect",
 		Tags:     []string{"widgets"},
 	}, (*GetWidgetsRedirectRequest).parse, s.GetWidgetsRedirect, oas.Fails(500).Body("application/json", e, Failures.ErrorBody)).
@@ -142,7 +153,7 @@ func mountWidgets(m *oas.Mux, s WidgetsService, e Failures, g SecuritySchemas) {
 	oas.Handle(m, oas.Operation{
 		Audience: oas.CompanyInternal,
 		Method:   "GET",
-		Name:     "GetWidgetsSecure",
+		Name:     OperationGetWidgetsSecure,
 		Pattern:  "/widgets/secure",
 		Security: [][]oas.SecurityScheme{{SecuritySchemeBearer}},
 		Tags:     []string{"widgets"},

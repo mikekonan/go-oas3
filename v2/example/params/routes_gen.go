@@ -50,6 +50,19 @@ type Failures interface {
 	Problem(ctx context.Context, op oas.Operation, f oas.Failure) Problem
 }
 
+// The names of the operations, as Operation.Name holds them.
+const (
+	OperationGetBooks                 = "GetBooks"
+	OperationPostBooksApplicationJson = "PostBooksApplicationJson"
+	OperationPostBooksApplicationXml  = "PostBooksApplicationXml"
+	OperationGetBooksID               = "GetBooksID"
+	OperationPostFormats              = "PostFormats"
+	OperationPostMembersMember        = "PostMembersMember"
+	OperationGetRacks                 = "GetRacks"
+	OperationGetShelvesShelf          = "GetShelvesShelf"
+	OperationPutShelvesShelf          = "PutShelvesShelf"
+)
+
 // Transforms are the transforms that x-log and x-trace name. Each one turns
 // a field into the value that goes out.
 type Transforms interface {
@@ -119,7 +132,7 @@ func mountBooks(m *oas.Mux, s BooksService, e Failures) {
 		Audience:   oas.CompanyInternal,
 		Extensions: map[string]json.RawMessage{"x-owner": json.RawMessage("{\"team\":\"shelf\"}"), "x-rate-limit": json.RawMessage("10")},
 		Method:     "GET",
-		Name:       "GetBooks",
+		Name:       OperationGetBooks,
 		Pattern:    "/books",
 		Tags:       []string{"books"},
 	}, (*GetBooksRequest).parse, s.GetBooks, oas.Fails(0).Body("application/json", e, Failures.Problem))
@@ -128,7 +141,7 @@ func mountBooks(m *oas.Mux, s BooksService, e Failures) {
 		BodyRequired: true,
 		ContentType:  "application/json",
 		Method:       "POST",
-		Name:         "PostBooksApplicationJson",
+		Name:         OperationPostBooksApplicationJson,
 		Pattern:      "/books",
 		Tags:         []string{"books"},
 	}, (*PostBooksApplicationJsonRequest).parse, s.PostBooksApplicationJson)
@@ -137,14 +150,14 @@ func mountBooks(m *oas.Mux, s BooksService, e Failures) {
 		BodyRequired: true,
 		ContentType:  "application/xml",
 		Method:       "POST",
-		Name:         "PostBooksApplicationXml",
+		Name:         OperationPostBooksApplicationXml,
 		Pattern:      "/books",
 		Tags:         []string{"books"},
 	}, (*PostBooksApplicationXmlRequest).parse, s.PostBooksApplicationXml)
 	oas.Handle(m, oas.Operation{
 		Audience: oas.ExternalPublic,
 		Method:   "GET",
-		Name:     "GetBooksID",
+		Name:     OperationGetBooksID,
 		Pattern:  "/books/{id}",
 		Tags:     []string{"books"},
 	}, (*GetBooksIDRequest).parse, s.GetBooksID, oas.Fails(400).Body("application/json", e, Failures.Problem), oas.Fails(404).Body("application/json", e, Failures.Problem))
@@ -153,14 +166,14 @@ func mountBooks(m *oas.Mux, s BooksService, e Failures) {
 		BodyRequired: true,
 		ContentType:  "application/json",
 		Method:       "POST",
-		Name:         "PostFormats",
+		Name:         OperationPostFormats,
 		Pattern:      "/formats",
 		Tags:         []string{"books"},
 	}, (*PostFormatsRequest).parse, s.PostFormats, oas.Fails(400))
 	oas.Handle(m, oas.Operation{
 		Audience: oas.CompanyInternal,
 		Method:   "GET",
-		Name:     "GetRacks",
+		Name:     OperationGetRacks,
 		Pattern:  "/racks",
 		Tags:     []string{"books"},
 	}, (*GetRacksRequest).parse, s.GetRacks, oas.Fails(0).Body("application/json", e, Failures.Problem))
@@ -194,7 +207,7 @@ func mountMembers(m *oas.Mux, s MembersService, e Failures, t Transforms) {
 		BodyRequired: true,
 		ContentType:  "application/json",
 		Method:       "POST",
-		Name:         "PostMembersMember",
+		Name:         OperationPostMembersMember,
 		Pattern:      "/members/{member}",
 		Tags:         []string{"members"},
 	}, (*PostMembersMemberRequest).parse, s.PostMembersMember, oas.Fails(404).Body("application/json", e, Failures.Problem)).
@@ -277,7 +290,7 @@ func mountShelves(m *oas.Mux, s ShelvesService, e Failures, g SecuritySchemas) {
 	oas.Handle(m, oas.Operation{
 		Audience: oas.CompanyInternal,
 		Method:   "GET",
-		Name:     "GetShelvesShelf",
+		Name:     OperationGetShelvesShelf,
 		Pattern:  "/shelves/{shelf}",
 		Security: [][]oas.SecurityScheme{{SecuritySchemeToken}},
 		Tags:     []string{"shelves"},
@@ -290,7 +303,7 @@ func mountShelves(m *oas.Mux, s ShelvesService, e Failures, g SecuritySchemas) {
 		BodyRequired: true,
 		ContentType:  "application/json",
 		Method:       "PUT",
-		Name:         "PutShelvesShelf",
+		Name:         OperationPutShelvesShelf,
 		Pattern:      "/shelves/{shelf}",
 		Scopes:       map[oas.SecurityScheme][]string{SecuritySchemeToken: {"shelves:write"}},
 		Security:     [][]oas.SecurityScheme{{SecuritySchemeToken}, {SecuritySchemeSession}},

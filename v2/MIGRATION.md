@@ -142,16 +142,20 @@ bad requests reach the service, and `x-audience` is optional.
     one the client gets. It fills `Message` and may clear `Field`; the mux
     fills neither. `In` and `Field` locate a value that failed: the
     parameter, or the path of the first field that broke a rule, such as
-    `size.width` in the body or `x-tags.0` for an item of a header list. It may also change the status to any one from 400 to
-    599, such as 404 for a caller who must not learn that the resource
-    exists. A status the operation does not declare goes out without a
-    body, and the observer gets `EventUndeclared`. A status outside 400-599
-    is not a failure and gives 500.
+    `size.width` in the body or `x-tags.0` for an item of a header list.
+    It may also change the status to any one from 400 to 599, such as
+    404 for a caller who must not learn that the resource exists. A status
+    the operation does not declare goes out without a body, and the
+    observer gets `EventUndeclared`. A status outside 400-599 is not a
+    failure and gives 500.
   - There is one more method per error body type of the spec, not per
     operation. A body type without a method does not compile.
   - `x-audience` is plain data in `op.Audience`. The mux has no rule about
     it; `Respond` may read it, for example to show the cause inside the
     company and the status text outside it.
+  - `op.Name` is one of the `Operation<Name>` constants of the package,
+    such as `OperationGetBooks`. Compare it with the constant, so a typo
+    does not compile.
   - `<Tag>Handler` sends failures without a body and answers with the first
     failure.
 - A request whose parameters do not parse still meets its guards, but the

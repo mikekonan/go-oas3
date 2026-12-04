@@ -104,6 +104,10 @@ func (generator *Generator) routes(swagger *openapi3.T) jen.Code {
 		generator.failuresInterface(bodies),
 	}
 
+	if generator.typed() {
+		code = append(code, generator.operationNames(ops))
+	}
+
 	if len(generator.steps) > 0 {
 		code = append(code, generator.stepsCode())
 	}
@@ -500,9 +504,28 @@ func (generator *Generator) requireUsed(ops []operation) []jen.Code {
 	return out
 }
 
+// operationNames are the constants of Operation.Name, so a policy that
+// compares names does not compile with a typo.
+func (generator *Generator) operationNames(ops []operation) jen.Code {
+	var defs []jen.Code
+	for _, o := range ops {
+		for _, v := range generator.variants(o) {
+			generator.declare("Operation"+v.name, "the name of operation "+v.name)
+			defs = append(defs, jen.Id("Operation"+v.name).Op("=").Lit(v.name))
+		}
+	}
+
+	return jen.Comment("The names of the operations, as Operation.Name holds them.").Line().Const().Defs(defs...)
+}
+
 func (generator *Generator) operationLiteral(o operation, v variant) jen.Code {
+	name := jen.Lit(v.name)
+	if generator.typed() {
+		name = jen.Id("Operation" + v.name)
+	}
+
 	fields := jen.Dict{
-		jen.Id("Name"):    jen.Lit(v.name),
+		jen.Id("Name"):    name,
 		jen.Id("Method"):  jen.Lit(o.method),
 		jen.Id("Pattern"): jen.Lit(o.path),
 	}

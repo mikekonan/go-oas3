@@ -32,6 +32,11 @@ type Failures interface {
 	oas.FailureResponder
 }
 
+// The names of the operations, as Operation.Name holds them.
+const (
+	OperationGetTest = "GetTest"
+)
+
 type DefaultService interface {
 	GetTest(ctx context.Context, req GetTestRequest) GetTestResponse
 }
@@ -58,7 +63,7 @@ func mountDefault(m *oas.Mux, s DefaultService) {
 	oas.Handle(m, oas.Operation{
 		Audience:  oas.CompanyInternal,
 		Method:    "GET",
-		Name:      "GetTest",
+		Name:      OperationGetTest,
 		NoContent: true,
 		Pattern:   "/test",
 	}, (*GetTestRequest).parse, s.GetTest)

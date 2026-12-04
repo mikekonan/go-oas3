@@ -45,6 +45,15 @@ type Failures interface {
 	Problem(ctx context.Context, op oas.Operation, f oas.Failure) Problem
 }
 
+// The names of the operations, as Operation.Name holds them.
+const (
+	OperationGetBooksID      = "GetBooksID"
+	OperationGetHealth       = "GetHealth"
+	OperationPostLoans       = "PostLoans"
+	OperationPostRenewals    = "PostRenewals"
+	OperationPutShelvesShelf = "PutShelvesShelf"
+)
+
 // Steps has the code of each step of x-go-steps and of each group of
 // x-go-idempotency. It is written once and runs on every operation that
 // lists it.
@@ -152,7 +161,7 @@ func mountBooks(m *oas.Mux, s BooksService, e Failures, g SecuritySchemas, st St
 	oas.Handle(m, oas.Operation{
 		Audience: oas.CompanyInternal,
 		Method:   "GET",
-		Name:     "GetBooksID",
+		Name:     OperationGetBooksID,
 		Pattern:  "/books/{id}",
 		Security: [][]oas.SecurityScheme{{SecuritySchemeToken}},
 		Tags:     []string{"books"},
@@ -195,7 +204,7 @@ func mountHealth(m *oas.Mux, s HealthService, e Failures, st Steps) {
 	oas.Handle(m, oas.Operation{
 		Audience:  oas.CompanyInternal,
 		Method:    "GET",
-		Name:      "GetHealth",
+		Name:      OperationGetHealth,
 		NoContent: true,
 		Pattern:   "/health",
 		Tags:      []string{"health"},
@@ -242,7 +251,7 @@ func mountLoans(m *oas.Mux, s LoansService, e Failures, g SecuritySchemas, st St
 		BodyRequired: true,
 		ContentType:  "application/json",
 		Method:       "POST",
-		Name:         "PostLoans",
+		Name:         OperationPostLoans,
 		Pattern:      "/loans",
 		Security:     [][]oas.SecurityScheme{{SecuritySchemeToken}},
 		Tags:         []string{"loans"},
@@ -262,7 +271,7 @@ func mountLoans(m *oas.Mux, s LoansService, e Failures, g SecuritySchemas, st St
 		BodyRequired: true,
 		ContentType:  "application/json",
 		Method:       "POST",
-		Name:         "PostRenewals",
+		Name:         OperationPostRenewals,
 		Pattern:      "/renewals",
 		Security:     [][]oas.SecurityScheme{{SecuritySchemeToken}},
 		Tags:         []string{"loans"},
@@ -312,7 +321,7 @@ func mountShelves(m *oas.Mux, s ShelvesService, e Failures, g SecuritySchemas, s
 	oas.Handle(m, oas.Operation{
 		Audience: oas.CompanyInternal,
 		Method:   "PUT",
-		Name:     "PutShelvesShelf",
+		Name:     OperationPutShelvesShelf,
 		Pattern:  "/shelves/{shelf}",
 		Security: [][]oas.SecurityScheme{{SecuritySchemeToken}},
 		Tags:     []string{"shelves"},

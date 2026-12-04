@@ -32,6 +32,11 @@ type Failures interface {
 	oas.FailureResponder
 }
 
+// The names of the operations, as Operation.Name holds them.
+const (
+	OperationPostTest = "PostTest"
+)
+
 type DefaultService interface {
 	PostTest(ctx context.Context, req PostTestRequest) PostTestResponse
 }
@@ -59,7 +64,7 @@ func mountDefault(m *oas.Mux, s DefaultService) {
 		Audience:    oas.CompanyInternal,
 		ContentType: "application/json",
 		Method:      "POST",
-		Name:        "PostTest",
+		Name:        OperationPostTest,
 		NoContent:   true,
 		Pattern:     "/test",
 	}, (*PostTestRequest).parse, s.PostTest)
