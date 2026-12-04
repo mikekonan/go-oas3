@@ -127,7 +127,7 @@ func TestStepsAroundHandler(t *testing.T) {
 			[]string{"trail PutShelvesShelf", "trail done 500"}, "Hold",
 		},
 		{
-			"finish fails, later finishers see the failure", http.MethodPut, "/shelves/stuck", "t-alice", 500, `{"error":"step Hold: shelf is stuck"}`,
+			"finish fails, later finishers see the failure", http.MethodPut, "/shelves/stuck", "t-alice", 500, `{"error":"shelf is stuck"}`,
 			[]string{"trail PutShelvesShelf", "hold shelves/stuck by alice", "release shelves/stuck at 200", "trail done 500"}, "Hold",
 		},
 		{

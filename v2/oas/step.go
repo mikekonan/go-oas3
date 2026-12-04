@@ -136,12 +136,7 @@ func (r *Route[P]) Step[In any, R any](name string, at Point, args []string, s S
 		}}
 		if finisher != nil {
 			p.finish = func(ctx context.Context, out *Outgoing) error {
-				err := finisher.Finish(ctx, res, out)
-				if err != nil {
-					err = fmt.Errorf("step %s: %w", name, err)
-				}
-
-				return err
+				return finisher.Finish(ctx, res, out)
 			}
 			p.step = name
 		}
