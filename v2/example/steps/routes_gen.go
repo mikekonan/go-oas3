@@ -350,7 +350,7 @@ func (r *GetBooksIDRequest) GetID() int {
 }
 
 type GetBooksIDRequestPath struct {
-	ID int
+	ID int `json:"id"`
 }
 
 func (path GetBooksIDRequestPath) GetID() int {
@@ -519,7 +519,7 @@ func (r *PutShelvesShelfRequest) SecurityToken() (Reader, bool) {
 }
 
 type PutShelvesShelfRequestPath struct {
-	Shelf string
+	Shelf string `json:"shelf"`
 }
 
 func (path PutShelvesShelfRequestPath) GetShelf() string {
@@ -532,7 +532,7 @@ func (path PutShelvesShelfRequestPath) Validate() error {
 }
 
 type PutShelvesShelfRequestQuery struct {
-	Labels []string
+	Labels []string `json:"labels"`
 }
 
 func (query PutShelvesShelfRequestQuery) GetLabels() []string {

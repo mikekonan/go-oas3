@@ -861,6 +861,10 @@ unless the item says otherwise.
   generation, also with `-compat`; v1 compiled it at start and panicked.
   An optional parameter that is not sent, or sent empty, is not matched:
   v1 matched `""` against `x-go-regex`, so such a request failed.
+- A failed rule of a parameter names the parameter as the spec does:
+  `page: cannot be blank`. v1 named a query, path or cookie parameter by
+  its Go field, `Page`, which the client does not know. Every field of a
+  parameter struct has a `json` tag with the name of the parameter.
 - A required string, a list item and a sent `x-go-pointer` value fail at
   `""` when `pattern` or `x-go-regex` does not match `""`. v1 skipped the
   match for `""`, so `""` passed `^[A-Z]{3}$`.

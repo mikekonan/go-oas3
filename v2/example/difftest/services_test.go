@@ -1,11 +1,13 @@
 package difftest
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"example/difftest/v2new"
 
@@ -16,13 +18,45 @@ var errBadCredential = errors.New("bad credential")
 
 // seen is the parsed request as the handler got it. Both versions must
 // produce the same JSON, so a difference in parsing shows up in the body.
+// The keys are lower case: v2 tags every parameter with its name, v1 only
+// headers, and a tag is not parsing.
 func seen(parts ...any) string {
 	b, err := json.Marshal(parts)
 	if err != nil {
 		return "marshal: " + err.Error()
 	}
 
+	var v any
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.UseNumber()
+	if err := d.Decode(&v); err != nil {
+		return "unmarshal: " + err.Error()
+	}
+
+	b, err = json.Marshal(lowerKeys(v))
+	if err != nil {
+		return "marshal: " + err.Error()
+	}
+
 	return string(b)
+}
+
+func lowerKeys(v any) any {
+	switch v := v.(type) {
+	case map[string]any:
+		out := make(map[string]any, len(v))
+		for k, x := range v {
+			out[strings.ToLower(k)] = lowerKeys(x)
+		}
+
+		return out
+	case []any:
+		for i, x := range v {
+			v[i] = lowerKeys(x)
+		}
+	}
+
+	return v
 }
 
 func errText(err error) string {

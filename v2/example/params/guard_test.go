@@ -66,7 +66,7 @@ func TestGuardOfScheme(t *testing.T) {
 		{"write", http.MethodPut, "/shelves/aa", "t-alice", "", 200, "put alice", true},
 		{"session branch", http.MethodPut, "/shelves/aa", "t-bob", "s1", 200, "put session", true},
 		{"no credentials, bad shelf", http.MethodGet, "/shelves/a", "", "", 401, `{"error":"no credentials"}`, false},
-		{"bad shelf from the path parameters", http.MethodPut, "/shelves/a", "t-alice", "", 400, `{"error":"Shelf: the length must be no less than 2."}`, false},
+		{"bad shelf from the path parameters", http.MethodPut, "/shelves/a", "t-alice", "", 400, `{"error":"shelf: the length must be no less than 2."}`, false},
 	} {
 		t.Run(sc.name, func(t *testing.T) {
 			resp, body, obs := sc.serve(t)

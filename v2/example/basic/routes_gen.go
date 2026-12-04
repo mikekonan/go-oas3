@@ -290,7 +290,7 @@ func (h PostCallbacksCallbackType307Headers) Apply(dst http.Header) {
 }
 
 type PostCallbacksCallbackTypeRequestPath struct {
-	CallbackType string
+	CallbackType string `json:"callbackType"`
 }
 
 func (path PostCallbacksCallbackTypeRequestPath) GetCallbackType() string {
@@ -302,7 +302,7 @@ func (path PostCallbacksCallbackTypeRequestPath) Validate() error {
 }
 
 type PostCallbacksCallbackTypeRequestQuery struct {
-	HasSmth bool
+	HasSmth bool `json:"hasSmth"`
 }
 
 func (query PostCallbacksCallbackTypeRequestQuery) GetHasSmth() bool {
@@ -483,7 +483,7 @@ func (header DeleteTransactionsUUIDRequestHeader) Validate() error {
 }
 
 type DeleteTransactionsUUIDRequestPath struct {
-	UUID string
+	UUID string `json:"uuid"`
 }
 
 func (path DeleteTransactionsUUIDRequestPath) GetUUID() string {
@@ -495,8 +495,8 @@ func (path DeleteTransactionsUUIDRequestPath) Validate() error {
 }
 
 type DeleteTransactionsUUIDRequestQuery struct {
-	RegexParam string
-	TimeParam  time.Time
+	RegexParam string    `json:"regexParam"`
+	TimeParam  time.Time `json:"timeParam"`
 }
 
 func (query DeleteTransactionsUUIDRequestQuery) GetRegexParam() string {

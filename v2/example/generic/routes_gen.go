@@ -227,7 +227,7 @@ var (
 )
 
 type GetWidgetsListRequestQuery struct {
-	Sort GetWidgetsListQuerySortEnum
+	Sort GetWidgetsListQuerySortEnum `json:"sort" xml:"sort"`
 }
 
 func (query GetWidgetsListRequestQuery) GetSort() GetWidgetsListQuerySortEnum {

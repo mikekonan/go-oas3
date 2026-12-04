@@ -321,20 +321,20 @@ func (header GetBooksRequestHeader) Validate() error {
 }
 
 type GetBooksRequestQuery struct {
-	Count   Count
-	Flag    bool
-	Ids     []int
-	Isbn    string
-	Isbns   Isbns
-	Kind    Kind
-	Kinds   []Kind
-	Names   []string
-	Note    *string
-	Page    int
-	Ratio   float64
-	Shelved *Shelved
-	Since   string
-	Wait    time.Duration
+	Count   Count         `json:"count" xml:"count"`
+	Flag    bool          `json:"flag" xml:"flag"`
+	Ids     []int         `json:"ids" xml:"ids"`
+	Isbn    string        `json:"isbn" xml:"isbn"`
+	Isbns   Isbns         `json:"isbns" xml:"isbns"`
+	Kind    Kind          `json:"kind" xml:"kind"`
+	Kinds   []Kind        `json:"kinds" xml:"kinds"`
+	Names   []string      `json:"names" xml:"names"`
+	Note    *string       `json:"note" xml:"note"`
+	Page    int           `json:"page" xml:"page"`
+	Ratio   float64       `json:"ratio" xml:"ratio"`
+	Shelved *Shelved      `json:"shelved" xml:"shelved"`
+	Since   string        `json:"since" xml:"since"`
+	Wait    time.Duration `json:"wait" xml:"wait"`
 }
 
 func (query GetBooksRequestQuery) GetCount() Count {
@@ -471,7 +471,7 @@ var (
 )
 
 type GetBooksIDRequestPath struct {
-	ID int
+	ID int `json:"id" xml:"id"`
 }
 
 func (path GetBooksIDRequestPath) GetID() int {
@@ -533,10 +533,10 @@ func (h PostFormats200Headers) Apply(dst http.Header) {
 }
 
 type PostFormatsRequestQuery struct {
-	Currency PostFormatsQueryCurrencyEnum
-	Formats  []PostFormatsQueryFormatsItem
-	Land     PostFormatsQueryLandEnum
-	Lands    []countries.Alpha3Code
+	Currency PostFormatsQueryCurrencyEnum  `json:"currency" xml:"currency"`
+	Formats  []PostFormatsQueryFormatsItem `json:"formats" xml:"formats"`
+	Land     PostFormatsQueryLandEnum      `json:"land" xml:"land"`
+	Lands    []countries.Alpha3Code        `json:"lands" xml:"lands"`
 }
 
 func (query PostFormatsRequestQuery) GetCurrency() PostFormatsQueryCurrencyEnum {
@@ -599,7 +599,7 @@ func (header PostMembersMemberRequestHeader) Validate() error {
 }
 
 type PostMembersMemberRequestPath struct {
-	Member string
+	Member string `json:"member" xml:"member"`
 }
 
 func (path PostMembersMemberRequestPath) GetMember() string {
@@ -611,7 +611,7 @@ func (path PostMembersMemberRequestPath) Validate() error {
 }
 
 type PostMembersMemberRequestQuery struct {
-	Note string
+	Note string `json:"note" xml:"note"`
 }
 
 func (query PostMembersMemberRequestQuery) GetNote() string {
@@ -654,9 +654,9 @@ var (
 )
 
 type GetRacksRequestQuery struct {
-	Aisle string
-	Kind  GetRacksQueryKindEnum
-	Lot   string
+	Aisle string                `json:"aisle" xml:"aisle"`
+	Kind  GetRacksQueryKindEnum `json:"kind" xml:"kind"`
+	Lot   string                `json:"lot" xml:"lot"`
 }
 
 func (query GetRacksRequestQuery) GetAisle() string {
@@ -720,7 +720,7 @@ func (r *GetShelvesShelfRequest) GetShelf() string {
 }
 
 type GetShelvesShelfRequestPath struct {
-	Shelf string
+	Shelf string `json:"shelf" xml:"shelf"`
 }
 
 func (path GetShelvesShelfRequestPath) GetShelf() string {
@@ -777,7 +777,7 @@ func (r *PutShelvesShelfRequest) GetShelf() string {
 }
 
 type PutShelvesShelfRequestPath struct {
-	Shelf string
+	Shelf string `json:"shelf" xml:"shelf"`
 }
 
 func (path PutShelvesShelfRequestPath) GetShelf() string {

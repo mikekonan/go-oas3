@@ -875,8 +875,9 @@ func (generator *Generator) paramGroupStruct(opName string, groupName string, g 
 		typeName := generator.paramTypeName(opName, p)
 		field := jen.Id(pName)
 		generator.typee.fillGoType(field, "", typeName, p.Schema, false, false)
-		// The json tag makes ozzo-validation name the header as sent.
-		if p.In == "header" && (len(p.Schema.Value.Enum) == 0 || p.Schema.Ref == "") {
+		// The json tag makes ozzo-validation name the parameter as sent.
+		// v1 tagged only headers, so -compat does too.
+		if generator.typed() || p.In == "header" && (len(p.Schema.Value.Enum) == 0 || p.Schema.Ref == "") {
 			generator.typee.fillTags(field, p.Schema, p.Name, false)
 		}
 

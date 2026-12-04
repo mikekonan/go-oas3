@@ -350,7 +350,7 @@ func (h PostBlobsName307Headers) Apply(dst http.Header) {
 }
 
 type PostBlobsNameRequestPath struct {
-	Name string
+	Name string `json:"name" xml:"name"`
 }
 
 func (path PostBlobsNameRequestPath) GetName() string {
@@ -421,7 +421,7 @@ func (r *DeleteItemsIDRequest) GetID() string {
 }
 
 type DeleteItemsIDRequestPath struct {
-	ID string
+	ID string `json:"id" xml:"id"`
 }
 
 func (path DeleteItemsIDRequestPath) GetID() string {
@@ -456,7 +456,7 @@ var (
 )
 
 type PutItemsIDRequestPath struct {
-	ID string
+	ID string `json:"id" xml:"id"`
 }
 
 func (path PutItemsIDRequestPath) GetID() string {
@@ -507,8 +507,8 @@ func (header GetItemsIdRevRequestHeader) Validate() error {
 }
 
 type GetItemsIdRevRequestPath struct {
-	ID  string
-	Rev int
+	ID  string `json:"id" xml:"id"`
+	Rev int    `json:"rev" xml:"rev"`
 }
 
 func (path GetItemsIdRevRequestPath) GetID() string {
@@ -525,12 +525,12 @@ func (path GetItemsIdRevRequestPath) Validate() error {
 }
 
 type GetItemsIdRevRequestQuery struct {
-	Active bool
-	Kind   Kind
-	Limit  int
-	Name   string
-	Ref    uuid.UUID
-	Since  time.Time
+	Active bool      `json:"active" xml:"active"`
+	Kind   Kind      `json:"kind" xml:"kind"`
+	Limit  int       `json:"limit" xml:"limit"`
+	Name   string    `json:"name" xml:"name"`
+	Ref    uuid.UUID `json:"ref" xml:"ref"`
+	Since  time.Time `json:"since" xml:"since"`
 }
 
 func (query GetItemsIdRevRequestQuery) GetActive() bool {
@@ -637,7 +637,7 @@ var (
 )
 
 type GetShelvesRequestQuery struct {
-	Format string
+	Format string `json:"format" xml:"format"`
 }
 
 func (query GetShelvesRequestQuery) GetFormat() string {
@@ -677,7 +677,7 @@ func (h GetShelvesID200Headers) Apply(dst http.Header) {
 }
 
 type GetShelvesIDRequestPath struct {
-	ID int
+	ID int `json:"id" xml:"id"`
 }
 
 func (path GetShelvesIDRequestPath) GetID() int {
