@@ -137,7 +137,9 @@ bad requests reach the service, and `x-audience` is optional.
 
   - `Respond` gets every failure of the request in order and returns the
     one the client gets. It fills `Message` and may clear `Field`; the mux
-    fills neither. It may also change the status to any one from 400 to
+    fills neither. `In` and `Field` locate a value that failed: the
+    parameter, or the path of the first field that broke a rule, such as
+    `size.width` in the body or `x-tags.0` for an item of a header list. It may also change the status to any one from 400 to
     599, such as 404 for a caller who must not learn that the resource
     exists. A status the operation does not declare goes out without a
     body, and the observer gets `EventUndeclared`. A status outside 400-599

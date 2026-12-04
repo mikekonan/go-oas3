@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/mail"
 	"net/url"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -859,7 +860,7 @@ func (p *Parser) Validate[T any](in In, dst *T, validate func() error) {
 		err := validate()
 		switch {
 		case err != nil:
-			p.fail(Event{Kind: EventValidationFailed, In: in}, validationFailed(in), err)
+			p.fail(Event{Kind: EventValidationFailed, In: in, Field: errField(err)}, validationFailed(in), err)
 		case in != InBody:
 			p.c.emit(Event{Kind: EventPartParsed, In: in})
 		}
@@ -1052,6 +1053,24 @@ func (p *Parser) fail(e Event, t ResultType, err error) {
 	p.meta.ProcessingResult = RequestProcessingResult{err: err, typ: t, field: e.Field}
 	e.Result = p.meta.ProcessingResult
 	p.c.emit(e)
+}
+
+// errField is the path of the first field in an error that maps field
+// names to errors, as the Validate methods of the generated code return:
+// "size.width". It is "" for any other error.
+func errField(err error) string {
+	var path []string
+	for v := reflect.ValueOf(err); v.Kind() == reflect.Map && v.Type().Key().Kind() == reflect.String && v.Len() > 0; {
+		keys := v.MapKeys()
+		k := slices.MinFunc(keys, func(a, b reflect.Value) int { return strings.Compare(a.String(), b.String()) })
+		path = append(path, k.String())
+		v = v.MapIndex(k)
+		if v.Kind() == reflect.Interface {
+			v = v.Elem()
+		}
+	}
+
+	return strings.Join(path, ".")
 }
 
 // hideValue is hideValue, but -compat keeps the text of v1, which a v1

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/mikekonan/go-oas3/v2/oas"
@@ -105,5 +106,27 @@ func TestAudienceOfOperation(t *testing.T) {
 	obs := failCase{path: "/books/x", status: 400, body: `{"error":"Bad Request"}`}.run(t)
 	if e, _ := obs.kind(oas.EventFailed); e.Err == nil || e.Err.Error() == "Bad Request" {
 		t.Fatalf("event %+v", e)
+	}
+}
+
+// TestRuleNamesField: a value that breaks a rule names its field, also
+// deep in the body, so Respond need not read the error of the validator.
+func TestRuleNamesField(t *testing.T) {
+	obs := &observed{}
+	srv := newServer(t, oas.Observe(obs))
+	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/books", strings.NewReader(`{"copies":1,"size":{"width":-1}}`))
+	req.Header.Set("Content-Type", "application/json")
+	do(t, req)
+	if e, _ := obs.kind(oas.EventValidationFailed); e.In != oas.InBody || e.Field != "size.width" {
+		t.Fatalf("body event %+v", e)
+	}
+
+	obs = &observed{}
+	srv = newServer(t, oas.Observe(obs))
+	req, _ = http.NewRequest(http.MethodGet, srv.URL+"/books?names=a&x-tags=1", nil)
+	req.Header.Set("X-Tags", "BAD")
+	do(t, req)
+	if e, _ := obs.kind(oas.EventValidationFailed); e.In != oas.InHeader || e.Field != "x-tags.0" {
+		t.Fatalf("header event %+v", e)
 	}
 }

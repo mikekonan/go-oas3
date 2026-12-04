@@ -57,7 +57,9 @@ type Failure struct {
 	// FailureResponder fills it.
 	Message string
 	// In and Field locate a parameter that failed to parse; In is InBody
-	// for the body. Both are zero for other failures.
+	// for the body. For a broken rule Field is the path of the first field
+	// that broke one, such as size.width in the body, or x-tags.0 for an
+	// item of a list. Both are zero for other failures.
 	In    In
 	Field string
 	// Err is the cause.

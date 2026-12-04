@@ -75,6 +75,8 @@ type Event struct {
 	// In is the request part for parse, validation and part-parsed events.
 	In In
 	// Field is the parameter name, or the security scheme for scheme events.
+	// For a broken rule it is the path of the first field that broke one,
+	// such as size.width in the body, or x-tags.0 for an item of a list.
 	Field string
 	// Result is set for parse, validation and security failures.
 	Result RequestProcessingResult
