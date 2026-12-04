@@ -210,10 +210,10 @@ func BodyLimit(n int64) Option {
 // The decoder of a type that holds itself, such as a tree, reads the rest
 // of a JSON body again at each level, and the check of uniqueItems or of
 // the required keys of a map encodes the whole list or map again at each
-// level, so without a limit one deep body costs seconds of CPU. A typed
-// guard runs after the body is decoded, so the cost comes before the token
-// check. Within the depth a large body nested deep still costs work per
-// level, so BodyLimit bounds the weight of the body as well.
+// level, so without a limit one deep body costs seconds of CPU. The
+// guards run before the body is read, so only a request they let in can
+// cost that. Within the depth a large body nested deep still costs work
+// per level, so BodyLimit bounds the weight of the body as well.
 func BodyDepth(n int) Option {
 	return func(m *Mux) {
 		m.bodyDepth = n
