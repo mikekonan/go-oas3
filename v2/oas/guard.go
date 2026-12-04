@@ -197,8 +197,14 @@ func (r *Route[P]) secure(c *call, req P) (map[SecurityScheme]string, error) {
 		return results, nil
 	}
 
+	// A branch without all its credentials fails anyway, so none of its
+	// guards runs: a guard may ask a database.
 	failure := errNoCredentials
 	for _, branch := range c.op.Security {
+		if !r.carries(c, branch) {
+			continue
+		}
+
 		passes, err := r.branch(c, req, branch)
 		if err == nil {
 			results := make(map[SecurityScheme]string, len(passes))

@@ -480,6 +480,34 @@ func TestCustomIsChecked(t *testing.T) {
 	}
 }
 
+// TestCheckBranchWithoutCredentials: in a branch of CheckFunc schemes, a
+// missing credential fails the branch before any check runs.
+func TestCheckBranchWithoutCredentials(t *testing.T) {
+	calls := 0
+	count := func(_ *http.Request, _ oas.SecurityScheme, _ string, _ string) error {
+		calls++
+
+		return nil
+	}
+
+	mux := http.NewServeMux()
+	m := oas.NewMux(stdRouter{mux}, (*http.Request).PathValue, nil)
+	m.Scheme("Bearer", oas.HTTPAuth("Authorization", "Bearer "), count)
+	m.Scheme("Key", oas.APIKeyHeader("X-Key"), count)
+	op := putOp
+	op.Security = [][]oas.SecurityScheme{{"Bearer", "Key"}}
+	oas.Handle(m, op, (*putRequest).parse, func(_ context.Context, req putRequest) putResponse { return echo(req) })
+	if err := m.Done(); err != nil {
+		t.Fatal(err)
+	}
+
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, goodRequest())
+	if w.Code < 400 || calls != 0 {
+		t.Fatalf("status %d, checks %d", w.Code, calls)
+	}
+}
+
 func TestReplyDoesNotShareState(t *testing.T) {
 	a := put200.Headers(rateHeaders{Limit: 1}).Body(thingBody{"a"})
 	b := put200.Headers(rateHeaders{Limit: 2}).Body(thingBody{"b"})

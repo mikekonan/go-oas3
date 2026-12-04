@@ -125,15 +125,23 @@ func checkSecurity(c *call, branches [][]scheme, skip bool) (map[SecurityScheme]
 }
 
 // checkBranch keeps its own results, so a branch that fails half way does
-// not leak its credentials into the request.
+// not leak its credentials into the request. A branch without all its
+// credentials fails before any check runs.
 func checkBranch(c *call, branch []scheme) (map[SecurityScheme]string, bool) {
-	var results map[SecurityScheme]string
-	for _, s := range branch {
+	type sent struct{ name, value string }
+	creds := make([]sent, len(branch))
+	for i, s := range branch {
 		name, value, ok := s.extract(c.r)
 		if !ok {
 			return nil, false
 		}
 
+		creds[i] = sent{name, value}
+	}
+
+	var results map[SecurityScheme]string
+	for i, s := range branch {
+		name, value := creds[i].name, creds[i].value
 		if err := s.check(c.r, s.name, name, value); err != nil {
 			c.emit(Event{
 				Kind:   EventSchemeFailed,

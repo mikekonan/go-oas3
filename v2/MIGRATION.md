@@ -191,7 +191,12 @@ Check(ctx context.Context, in In, cred oas.Credential) (Who, error)
   of another branch is known to the handler; a caller without them, or
   with bad ones, comes in as anonymous, and the field stays nil.
 - Guards check the parsed parameters, so the security hooks come after the hooks of the parameters.
-  The first branch whose guards all pass lets the request in.
+  The first branch whose guards all pass lets the request in. A branch
+  without all its credentials runs none of its guards, so a guard that
+  asks a database is not asked for a branch that fails anyway. The same
+  holds for the `CheckFunc` of each scheme with `-compat`; v1 ran the
+  check of the first scheme of a branch before it saw that the second one
+  was not sent.
 - The body is read and decoded only after the guards let the request in.
   So a caller without a good credential cannot make the service read,
   check or decode a large body, and the client of a body with

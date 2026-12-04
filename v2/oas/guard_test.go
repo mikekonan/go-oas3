@@ -397,6 +397,21 @@ func (s readSpy) Read(p []byte) (int, error) {
 	return s.r.Read(p)
 }
 
+// TestBranchWithoutCredentials: a branch whose credentials are not all
+// sent runs none of its guards; the next branch lets the request in.
+func TestBranchWithoutCredentials(t *testing.T) {
+	var seen signed
+	g := defaultGuards()
+	g.bearer = signature[bearerInput]{keys: map[string]string{"k1": "alice"}, scopes: []string{"things:write"}, seen: &seen}
+	w, got, _ := signCase{guards: g}.serve(t, signedRequest("k1", func(r *http.Request) {
+		r.Header.Del("X-Key")
+		r.AddCookie(&http.Cookie{Name: "sid", Value: "s1"})
+	}))
+	if w.Code != 200 || got == nil || got.Security.Session == nil || seen != nil {
+		t.Fatalf("status %d, served %v, bearer guard ran %v", w.Code, got != nil, seen != nil)
+	}
+}
+
 // TestParseAndGuard: a request that does not parse still meets its
 // guards, and the responder gets both failures in order. It decides which
 // one the client sees.
