@@ -111,7 +111,7 @@ func BooksHandler(impl BooksService, r chi.Router, hooks *oas.Hooks) http.Handle
 }
 
 func mountBooks(m *oas.Mux, s BooksService, e Failures) {
-	if !m.Require("Books", s != nil) {
+	if !m.Service("Books", s != nil) {
 		return
 	}
 
@@ -185,7 +185,7 @@ func MembersHandler(impl MembersService, r chi.Router, hooks *oas.Hooks, transfo
 }
 
 func mountMembers(m *oas.Mux, s MembersService, e Failures, t Transforms) {
-	if !m.Require("Members", s != nil) || !m.Require("Transforms", t != nil) {
+	if !m.Service("Members", s != nil) || !m.Require("Transforms", t != nil) {
 		return
 	}
 
@@ -267,7 +267,7 @@ func ShelvesHandler(impl ShelvesService, r chi.Router, hooks *oas.Hooks, securit
 }
 
 func mountShelves(m *oas.Mux, s ShelvesService, e Failures, g SecuritySchemas) {
-	if !m.Require("Shelves", s != nil) {
+	if !m.Service("Shelves", s != nil) {
 		return
 	}
 

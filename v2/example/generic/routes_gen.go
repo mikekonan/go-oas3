@@ -82,7 +82,7 @@ func WidgetsHandler(impl WidgetsService, r chi.Router, hooks *oas.Hooks, securit
 }
 
 func mountWidgets(m *oas.Mux, s WidgetsService, e Failures, g SecuritySchemas) {
-	if !m.Require("Widgets", s != nil) {
+	if !m.Service("Widgets", s != nil) {
 		return
 	}
 

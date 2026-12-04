@@ -94,7 +94,7 @@ func AuthHandler(impl AuthService, r chi.Router, hooks *oas.Hooks, securitySchem
 }
 
 func mountAuth(m *oas.Mux, s AuthService, e Failures) {
-	if !m.Require("Auth", s != nil) {
+	if !m.Service("Auth", s != nil) {
 		return
 	}
 
@@ -144,7 +144,7 @@ func BlobsHandler(impl BlobsService, r chi.Router, hooks *oas.Hooks) http.Handle
 }
 
 func mountBlobs(m *oas.Mux, s BlobsService, e Failures) {
-	if !m.Require("Blobs", s != nil) {
+	if !m.Service("Blobs", s != nil) {
 		return
 	}
 
@@ -183,7 +183,7 @@ func ItemsHandler(impl ItemsService, r chi.Router, hooks *oas.Hooks, securitySch
 }
 
 func mountItems(m *oas.Mux, s ItemsService, e Failures) {
-	if !m.Require("Items", s != nil) {
+	if !m.Service("Items", s != nil) {
 		return
 	}
 
@@ -241,7 +241,7 @@ func ShelvesHandler(impl ShelvesService, r chi.Router, hooks *oas.Hooks) http.Ha
 }
 
 func mountShelves(m *oas.Mux, s ShelvesService, e Failures) {
-	if !m.Require("Shelves", s != nil) {
+	if !m.Service("Shelves", s != nil) {
 		return
 	}
 

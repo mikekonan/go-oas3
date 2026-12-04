@@ -77,13 +77,15 @@ type Mux struct {
 	classifier Classifier
 	pass       map[string]bool
 	passAll    bool
-	schemes    map[SecurityScheme]scheme
-	tracer     Tracer
-	bodyLimit  int64
-	bodyDepth  int
-	laxBody    bool
-	routes     []*route
-	errs       []error
+	// skip has the services that Skip names, true once Mount checked one.
+	skip      map[string]bool
+	schemes   map[SecurityScheme]scheme
+	tracer    Tracer
+	bodyLimit int64
+	bodyDepth int
+	laxBody   bool
+	routes    []*route
+	errs      []error
 }
 
 type route struct {
@@ -154,7 +156,7 @@ const (
 // failed requests; nil answers with the first failure as it is, which only
 // suits handlers that send failures without a body.
 func NewMux(r Router, path PathFunc, failures FailureResponder, opts ...Option) *Mux {
-	m := &Mux{router: r, path: path, failures: failures, schemes: map[SecurityScheme]scheme{}, pass: map[string]bool{}, bodyLimit: defaultBodyLimit, bodyDepth: defaultBodyDepth}
+	m := &Mux{router: r, path: path, failures: failures, schemes: map[SecurityScheme]scheme{}, pass: map[string]bool{}, skip: map[string]bool{}, bodyLimit: defaultBodyLimit, bodyDepth: defaultBodyDepth}
 	for _, opt := range opts {
 		opt(m)
 	}
@@ -170,6 +172,20 @@ func Observe(observers ...Observer) Option {
 			if o != nil {
 				m.observers = append(m.observers, o)
 			}
+		}
+	}
+}
+
+// Skip leaves out the services of the named tags: Mount does not require
+// them, nor the guards and steps that only their operations run, and
+// registers none of their routes. The handlers of another version may serve
+// those routes on the same router while a spec moves one tag at a time. A
+// name that is not a service of the spec, or a service that is set, is an
+// error of Mount: the list stays what is left to move.
+func Skip(services ...string) Option {
+	return func(m *Mux) {
+		for _, s := range services {
+			m.skip[s] = false
 		}
 	}
 }
@@ -247,6 +263,20 @@ func (m *Mux) Require(name string, ok bool) bool {
 	return ok
 }
 
+// Service is Require for the service of a tag, which Skip may leave out.
+func (m *Mux) Service(name string, ok bool) bool {
+	if _, skipped := m.skip[name]; !skipped {
+		return m.Require(name, ok)
+	}
+
+	m.skip[name] = true
+	if ok {
+		m.errs = append(m.errs, fmt.Errorf("Skip: service %s is set", name))
+	}
+
+	return false
+}
+
 // Done checks the operations and registers them. Nothing is registered
 // when there is an error.
 func (m *Mux) Done() error {
@@ -264,6 +294,12 @@ func (m *Mux) Done() error {
 	for _, name := range slices.Sorted(maps.Keys(m.pass)) {
 		if !slices.ContainsFunc(m.routes, func(rt *route) bool { return rt.op.Name == name }) {
 			m.errs = append(m.errs, fmt.Errorf("PassBadRequests: operation %s is not in the spec", name))
+		}
+	}
+
+	for _, name := range slices.Sorted(maps.Keys(m.skip)) {
+		if !m.skip[name] {
+			m.errs = append(m.errs, fmt.Errorf("Skip: service %s is not in the spec", name))
 		}
 	}
 

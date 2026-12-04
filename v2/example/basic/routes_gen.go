@@ -105,7 +105,7 @@ func AuthHandler(impl AuthService, r chi.Router, hooks *oas.Hooks, securitySchem
 }
 
 func mountAuth(m *oas.Mux, s AuthService, e Failures, g SecuritySchemas) {
-	if !m.Require("Auth", s != nil) {
+	if !m.Service("Auth", s != nil) {
 		return
 	}
 
@@ -168,7 +168,7 @@ func CallbacksHandler(impl CallbacksService, r chi.Router, hooks *oas.Hooks, sec
 }
 
 func mountCallbacks(m *oas.Mux, s CallbacksService, e Failures, g SecuritySchemas) {
-	if !m.Require("Callbacks", s != nil) {
+	if !m.Service("Callbacks", s != nil) {
 		return
 	}
 
@@ -212,7 +212,7 @@ func TransactionsHandler(impl TransactionsService, r chi.Router, hooks *oas.Hook
 }
 
 func mountTransactions(m *oas.Mux, s TransactionsService, e Failures, g SecuritySchemas) {
-	if !m.Require("Transactions", s != nil) {
+	if !m.Service("Transactions", s != nil) {
 		return
 	}
 

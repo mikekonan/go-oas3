@@ -421,7 +421,7 @@ func (generator *Generator) service(swagger *openapi3.T, tag string, ops []opera
 		mountParams = append(mountParams, jen.Id("g").Id("SecuritySchemas"))
 	}
 
-	require := jen.Op("!").Id("m").Dot("Require").Call(jen.Lit(tag), jen.Id("s").Op("!=").Nil())
+	require := jen.Op("!").Id("m").Dot("Service").Call(jen.Lit(tag), jen.Id("s").Op("!=").Nil())
 	if transformed {
 		params = append(params, jen.Id("transforms").Id("Transforms"))
 		mountArgs = append(mountArgs, jen.Id("transforms"))

@@ -51,7 +51,7 @@ func DefaultHandler(impl DefaultService, r chi.Router, hooks *oas.Hooks) http.Ha
 }
 
 func mountDefault(m *oas.Mux, s DefaultService) {
-	if !m.Require("Default", s != nil) {
+	if !m.Service("Default", s != nil) {
 		return
 	}
 

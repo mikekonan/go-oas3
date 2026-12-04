@@ -64,7 +64,7 @@ func ParcelsHandler(impl ParcelsService, r chi.Router, hooks *oas.Hooks) http.Ha
 }
 
 func mountParcels(m *oas.Mux, s ParcelsService) {
-	if !m.Require("Parcels", s != nil) {
+	if !m.Service("Parcels", s != nil) {
 		return
 	}
 

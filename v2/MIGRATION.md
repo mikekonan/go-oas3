@@ -94,6 +94,7 @@ Tests can read a response without reflect: `Status()`, `ContentType()`,
 | one `<Tag>Handler(impl, r, hooks, securitySchemas)` call per tag | `Mount(r, Services{...}, failures, oas.Observe(hooks))` once; it returns an error when a service is missing |
 | `hooks *Hooks` | `hooks *oas.Hooks`, the same 24 fields |
 | `<Tag>Handler` with a nil service fails on the first request | `<Tag>Handler` still exists and panics at start |
+| a spec moves to new code one handler at a time | `Mount(..., oas.Skip("Loans"))` leaves the Loans routes to the v1 `LoansHandler` on the same router |
 | `SecuritySchemas` is generated for every spec | only when the spec declares security schemes |
 
 `Mount` accepts any router with `Method(method, pattern string, h http.Handler)`;
