@@ -918,9 +918,14 @@ unless the item says otherwise.
   service. `-compat` keeps v1.
 - A list with `uniqueItems: true` turns away a request that has the same
   item twice, also in a parameter or in a list inside a list. Items are
-  compared by their JSON form, so two objects with the same fields are
-  the same item. A list with `x-go-type` is the service's own type and is
-  not checked. v1 let the repeated item in.
+  compared as the service gets them, by the JSON form of the decoded
+  value, so two objects with the same fields are the same item. So are two
+  items that differ only where the Go type cannot tell them apart: a
+  property that is absent or zero, absent or `null`, absent or at its
+  default, a key that the type does not have, or two numbers that one
+  `float64` holds. The service never gets two items that look the same. A
+  list with `x-go-type` is the service's own type and is not checked. v1
+  let the repeated item in.
 - A number or an integer with `multipleOf` turns away a value that is not
   a multiple of it. The value and the base are divided as the decimals
   they are written as, so `0.3` is a multiple of `0.1`. A `multipleOf` of
