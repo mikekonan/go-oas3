@@ -622,6 +622,7 @@ func (body MarkedTag) Validate() error {
 }
 
 type Member struct {
+	Card     uuid.UUID         `json:"card" xml:"card"`
 	Email    string            `json:"email" xml:"email"`
 	Name     string            `json:"name" xml:"name"`
 	Notes    map[string]string `json:"notes,omitzero" xml:"notes,omitempty"`
@@ -642,7 +643,7 @@ func (body *Member) UnmarshalJSON(data []byte) error {
 	}
 
 	if err := cmp.Or(
-		oas.Keys(data, 0, -1, false, "email", "name", "notes", "password"),
+		oas.Keys(data, 0, -1, false, "card", "email", "name", "notes", "password"),
 		oas.Take(value.Email, &value.plain.Email, errEmailIsRequired),
 		oas.Take(value.Name, &value.plain.Name, errNameIsRequired),
 	); err != nil {
@@ -658,6 +659,7 @@ func (body *Member) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 	type plain Member
 	type member struct {
 		plain
+		Card     []uuid.UUID         `xml:"card"`
 		Notes    []map[string]string `xml:"notes"`
 		Password []string            `xml:"password"`
 		Email    []string            `xml:"email"`
@@ -670,6 +672,7 @@ func (body *Member) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 	}
 
 	if err := cmp.Or(
+		oas.Once(value.Card, &value.plain.Card, "card", nil),
 		oas.Once(value.Notes, &value.plain.Notes, "notes", nil),
 		oas.Once(value.Password, &value.plain.Password, "password", nil),
 		oas.Once(value.Email, &value.plain.Email, "email", errEmailIsRequired),

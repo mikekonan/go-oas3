@@ -415,6 +415,13 @@ x-log:                        # the whole spec
   a field of the request body at any depth (`body.email`), the whole `body`
   or `headers`, `response.headers`, `response.body`, or a field of a
   response body (`response.body.op`).
+- A field that is not required and has its zero value goes out as absent:
+  an empty string, 0, an empty list, or the zero value of an `x-go-type`,
+  such as a uuid of zeros. A request that left the field out sent nothing.
+- Inside an object of an `x-go-type`, a field is read by the name and type
+  its schema gives. When the Go type names it otherwise, or has a method in
+  its place, the generated code does not compile: log that value in the
+  handler.
 - Flags: `value` (`{max, mask}` cut and mask a string), `length`, `count`
   (items of a list, keys of a map), `hash` (the first 8 bytes of SHA-256),
   `present`, and `transform: <name>`. Each flag takes `{key: ...}`. The

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	chi "github.com/go-chi/chi/v5"
 	validation "github.com/go-ozzo/ozzo-validation/v4"
+	uuid "github.com/google/uuid"
 	oas "github.com/mikekonan/go-oas3/v2/oas"
 	countries "github.com/mikekonan/go-types/v2/country"
 	currency "github.com/mikekonan/go-types/v2/currency"
@@ -217,6 +218,10 @@ func mountMembers(m *oas.Mux, s MembersService, e Failures, t Transforms) {
 				return b, b != nil
 			},
 				oas.Length[[]byte]("bodyLen", oas.LogFinal|oas.TraceAttr)),
+			oas.OnBody(func(r *PostMembersMemberRequest) (uuid.UUID, bool) {
+				return r.Body.Card, oas.NotZero(r.Body.Card)
+			},
+				oas.Whole[uuid.UUID]("card", oas.LogEvery)),
 			oas.OnBody(func(r *PostMembersMemberRequest) (string, bool) {
 				return r.Body.Email, true
 			},

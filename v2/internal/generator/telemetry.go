@@ -563,6 +563,8 @@ func (generator *Generator) leaf(path string, name string, ref *openapi3.SchemaR
 		ok = expr.Clone()
 	case n.kind == "any":
 		ok = expr.Clone().Op("!=").Nil()
+	case n.kind == "custom":
+		ok = jen.Qual(oasPkg, "NotZero").Call(expr.Clone())
 	}
 
 	n.get = append(n.get, jen.Return(expr, ok))

@@ -646,6 +646,10 @@ components:
           additionalProperties:
             type: string
           x-log: {transform: keys}
+        card:
+          type: string
+          format: uuid
+          x-log: {value: true}
     Seen:
       type: object
       properties:
