@@ -741,6 +741,14 @@ unless the item says otherwise.
   `EventUndeclared`. With `-compat` the response goes out as in v1; the
   observer still gets `EventUndeclared`, the v1 hooks do not.
 
+- Without `-compat` the request check parses the text of a string of
+  `format: date` (`2006-01-02`), `date-time` (RFC 3339), `email` (an
+  address without a display name) and `uri` (an absolute URI). The value
+  stays a string. A required value fails at `""`, and an optional property
+  or response header at `""` is left out of the response. v1 took any text.
+  Other formats, such as `hostname`, are not checked, and a format with
+  `x-go-type` is left to that type.
+
 - `pattern` is checked, as `x-go-regex` is. v1 ignored it. When both are
   set, `x-go-regex` wins. A regular expression that Go cannot compile stops
   generation, also with `-compat`; v1 compiled it at start and panicked.

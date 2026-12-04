@@ -400,6 +400,7 @@ func (query GetBooksRequestQuery) Validate() error {
 		validation.Field(&query.Names, validation.Each(validation.Required, validation.RuneLength(2, 0))),
 		validation.Field(&query.Page, validation.Required, validation.Min(1)),
 		validation.Field(&query.Ratio, validation.Min(0.5)),
+		validation.Field(&query.Since, validation.Skip.When(query.Since == ""), validation.Date(time.RFC3339)),
 		validation.Field(&query.Wait, validation.Skip.When(reflect.ValueOf(query.Wait).IsZero())))
 }
 

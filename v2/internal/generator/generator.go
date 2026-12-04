@@ -484,6 +484,10 @@ func (generator *Generator) emptyFails(v *openapi3.Schema, minLength int) bool {
 		return true
 	}
 
+	if generator.formatRule(v) != nil {
+		return true
+	}
+
 	re, err := regexp.Compile(generator.pattern(v))
 
 	return generator.typed() && err == nil && !re.MatchString("")
@@ -599,7 +603,8 @@ func (generator *Generator) stringRules(field *jen.Statement, v *openapi3.Schema
 
 	regex := generator.regex(v)
 	enum := generator.formatEnum(v)
-	if v.MaxLength == nil && v.MinLength == 0 && regex == nil && enum == nil {
+	format := generator.formatRule(v)
+	if v.MaxLength == nil && v.MinLength == 0 && regex == nil && enum == nil && format == nil {
 		return nil
 	}
 
@@ -643,7 +648,36 @@ func (generator *Generator) stringRules(field *jen.Statement, v *openapi3.Schema
 		rules = append(rules, enum)
 	}
 
+	if format != nil {
+		rules = append(rules, format)
+	}
+
 	return rules
+}
+
+// checkedFormats are the string formats whose text the request check
+// parses. Other formats, such as hostname, are not checked.
+var checkedFormats = []string{"date", "date-time", "email", "uri"}
+
+// formatRule checks the text of a checked format. The value stays a
+// string. v1 took any text, so -compat does too.
+func (generator *Generator) formatRule(v *openapi3.Schema) jen.Code {
+	if !generator.typed() || generator.typee.hasXGoType(v) {
+		return nil
+	}
+
+	switch v.Format {
+	case "date":
+		return jen.Qual(ozzoPkg, "Date").Call(jen.Qual("time", "DateOnly"))
+	case "date-time":
+		return jen.Qual(ozzoPkg, "Date").Call(jen.Qual("time", "RFC3339"))
+	case "email":
+		return jen.Qual(ozzoPkg, "NewStringRule").Call(jen.Qual(oasPkg, "IsEmail"), jen.Lit("must be a valid email address"))
+	case "uri":
+		return jen.Qual(ozzoPkg, "NewStringRule").Call(jen.Qual(oasPkg, "IsURI"), jen.Lit("must be a valid URI"))
+	default:
+		return nil
+	}
 }
 
 // formatEnum is the In rule of an enum whose format gives it a type of
@@ -1502,7 +1536,7 @@ func zeroInvalidAt(v *openapi3.Schema, depth int) bool {
 		return !slices.Contains(v.Enum, any(""))
 	case isSchemaType(v.Type, "string"):
 		// The zero of uuid.UUID goes out as a full UUID of zeros.
-		return v.Format != "uuid" && (v.MinLength > 0 || !matchesEmpty(cmp.Or(getXGoRegexFromSchema(v), v.Pattern)))
+		return v.Format != "uuid" && (v.MinLength > 0 || slices.Contains(checkedFormats, v.Format) || !matchesEmpty(cmp.Or(getXGoRegexFromSchema(v), v.Pattern)))
 	case isSchemaType(v.Type, "array"):
 		return v.MinItems > 0
 	case isSchemaType(v.Type, "object"):

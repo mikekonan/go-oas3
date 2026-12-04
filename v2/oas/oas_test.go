@@ -884,3 +884,27 @@ func TestIntRange(t *testing.T) {
 		t.Fatalf("128 into int8: got %v, want a range error", err)
 	}
 }
+
+// TestFormats: the checks of format email and uri.
+func TestFormats(t *testing.T) {
+	cases := []struct {
+		check func(string) bool
+		text  string
+		want  bool
+	}{
+		{oas.IsEmail, "a@b.org", true},
+		{oas.IsEmail, "a.b", false},
+		{oas.IsEmail, "Ann <a@b.org>", false},
+		{oas.IsEmail, "<a@b.org>", false},
+		{oas.IsURI, "https://a.org/b?c=d", true},
+		{oas.IsURI, "urn:isbn:0451450523", true},
+		{oas.IsURI, "/b/c", false},
+		{oas.IsURI, "https://a.org/b c", false},
+	}
+
+	for _, c := range cases {
+		if got := c.check(c.text); got != c.want {
+			t.Errorf("%q: got %v, want %v", c.text, got, c.want)
+		}
+	}
+}

@@ -10,6 +10,7 @@ import (
 	"math"
 	"math/big"
 	"net/http"
+	"net/mail"
 	"net/url"
 	"regexp"
 	"slices"
@@ -118,6 +119,22 @@ func OneOf[E comparable](v E, err error, values ...E) error {
 	}
 
 	return err
+}
+
+// IsEmail is the check of format email: an address such as a@b.org,
+// without a display name or angle brackets.
+func IsEmail(s string) bool {
+	a, err := mail.ParseAddress(s)
+
+	return err == nil && a.Name == "" && a.Address == s
+}
+
+// IsURI is the check of format uri: an absolute URI, with a scheme and
+// without spaces.
+func IsURI(s string) bool {
+	u, err := url.Parse(s)
+
+	return err == nil && u.Scheme != "" && !strings.ContainsAny(s, " \t\r\n")
 }
 
 // Unique is the check of uniqueItems: no two items of the list are the

@@ -409,7 +409,7 @@ func (body *Label) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 
 func (body Label) Validate() error {
 	return validation.ValidateStruct(&body,
-		validation.Field(&body.Mails, validation.Each(validation.RuneLength(0, 5))),
+		validation.Field(&body.Mails, validation.Each(validation.Required, validation.RuneLength(0, 5), validation.NewStringRule(oas.IsEmail, "must be a valid email address"))),
 		validation.Field(&body.None, validation.Skip.When(body.None == ""), validation.Empty),
 		validation.Field(&body.Note, validation.NilOrNotEmpty, validation.RuneLength(2, 0)),
 		validation.Field(&body.Stamp, validation.RuneLength(4, 9)),
@@ -477,7 +477,8 @@ func (body *Member) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 }
 
 func (body Member) Validate() error {
-	return nil
+	return validation.ValidateStruct(&body,
+		validation.Field(&body.Email, validation.Required, validation.NewStringRule(oas.IsEmail, "must be a valid email address")))
 }
 
 type Note struct {
