@@ -3,9 +3,11 @@ package configurator
 import (
 	"context"
 	"fmt"
+	"go/token"
 	"net/http"
 	"os"
 	"path"
+	"path/filepath"
 	"strings"
 
 	"github.com/heetch/confita"
@@ -98,6 +100,14 @@ func (configurator *Configurator) LoadFlags() (err error) {
 		configurator.config.ComponentsPath = configurator.config.Path
 	} else if configurator.config.ComponentsPath, err = configurator.concatPaths(configurator.config.ComponentsPath); err != nil {
 		return err
+	}
+
+	// The package is named after its directory, so the name of the
+	// directory must be a Go name: my-pkg made files that do not parse.
+	for _, dir := range []string{configurator.config.Path, configurator.config.ComponentsPath} {
+		if name := filepath.Base(dir); !token.IsIdentifier(name) {
+			return fmt.Errorf("%s: the package is named after the directory, and %q is not a Go name", dir, name)
+		}
 	}
 
 	return nil

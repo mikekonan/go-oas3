@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -1550,13 +1551,9 @@ func (generator *Generator) generateExternalTypeAlias(name string, schema *opena
 	return typeAlias
 }
 
+// trimPackagePath is the package name: the name of the directory.
 func (generator *Generator) trimPackagePath(from string) string {
-	index := strings.LastIndex(from, "/")
-	if index < 0 {
-		return from
-	}
-
-	return from[index+1:]
+	return filepath.Base(from)
 }
 
 // zeroInvalid tells whether v rejects the zero value of its Go type, so a

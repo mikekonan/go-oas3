@@ -37,7 +37,7 @@ when you change it.
 | Flag | Meaning |
 |---|---|
 | `-swagger-addr` | the spec: a file or a URL; `swagger.yaml` by default |
-| `-package`, `-path` | the package name and the directory of the routes; required |
+| `-package`, `-path` | the package name and the directory of the routes; required. The package is named after the directory, so the directory needs a Go name |
 | `-componentsPackage`, `-componentsPath` | where the schema types go; the same as `-package` and `-path` by default |
 | `-authorization`, `-a` | `key:value,key:value` headers for a remote spec |
 | `-compat` | answer on the wire as v1.0.81 did |
