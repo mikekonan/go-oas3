@@ -36,8 +36,11 @@ type RequestMeta struct {
 	// ProcessingResult says whether parsing passed, and if not, where and
 	// why it stopped.
 	ProcessingResult RequestProcessingResult
-	// SecurityCheckResults holds the credentials of the security branch
-	// that passed.
+	// SecurityCheckResults holds the credentials that passed their guards:
+	// those of the security branch that let the request in, or with
+	// x-go-skip-security-check each one whose guard passed. With -compat
+	// and x-go-skip-security-check nothing is checked, as in v1, and it
+	// holds every credential sent.
 	SecurityCheckResults map[SecurityScheme]string
 
 	raw  *http.Request
@@ -627,7 +630,8 @@ func (m RequestMeta) GetProcessingResult() RequestProcessingResult {
 	return m.ProcessingResult
 }
 
-// GetSecurityCheckResults are the credentials that passed.
+// GetSecurityCheckResults are the credentials that passed, see
+// SecurityCheckResults.
 func (m RequestMeta) GetSecurityCheckResults() map[SecurityScheme]string {
 	return m.SecurityCheckResults
 }

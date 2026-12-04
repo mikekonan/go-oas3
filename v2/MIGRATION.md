@@ -195,6 +195,9 @@ Check(ctx context.Context, in In, cred oas.Credential) (Who, error)
   passed, as in v1.
 - With `x-go-skip-security-check` the guards still run, but a failure
   only goes to the observer, and every `req.Security` field is a pointer.
+  `req.SecurityCheckResults` keeps the credentials whose guard passed. v1
+  checked nothing then and kept every credential sent, so a handler could
+  take a rejected one for a good one; `-compat` still does that.
 - `security` at the root of the spec applies to every operation without its
   own `security`. `security: []` marks an operation as open. Generation
   stops when an `external-partner` or `external-public` operation has no

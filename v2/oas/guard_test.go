@@ -440,8 +440,14 @@ func TestBranches(t *testing.T) {
 		op := signOp
 		op.SkipSecurityCheck = true
 		w, got, _ := signCase{op: op}.serve(t, signedRequest("k1", badKey, func(r *http.Request) { r.Header.Del("Authorization") }))
-		if w.Code != 200 || got.Security.Bearer != nil || got.Security.Key != nil {
-			t.Fatalf("status %d, security %+v", w.Code, got.Security)
+		// The rejected key is not among the results either.
+		if w.Code != 200 || got.Security.Bearer != nil || got.Security.Key != nil || len(got.SecurityCheckResults) != 0 {
+			t.Fatalf("status %d, security %+v, results %v", w.Code, got.Security, got.SecurityCheckResults)
+		}
+
+		_, got, _ = signCase{op: op}.serve(t, signedRequest("k1"))
+		if got.SecurityCheckResults["Key"] != "good" {
+			t.Fatalf("results %v", got.SecurityCheckResults)
 		}
 	})
 }

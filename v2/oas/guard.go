@@ -174,23 +174,26 @@ func (r *Route[P]) carries(c *call, branch []SecurityScheme) bool {
 // a branch that fails half way stores nothing. The error is the first one a
 // guard returned. With SkipSecurityCheck every guard runs on its own and a
 // failure only goes to the observer. The results are the credentials for
-// SecurityCheckResults, as v1 kept them: those of the branch that passed,
-// or every one present with SkipSecurityCheck.
+// SecurityCheckResults that passed their guards: those of the branch that
+// passed, or with SkipSecurityCheck each one whose guard passed. A handler
+// that skips the check must not take a rejected credential for a good one.
 func (r *Route[P]) secure(c *call, req P) (map[SecurityScheme]string, error) {
 	if len(r.guards) == 0 {
 		return nil, nil
 	}
 
 	if c.op.SkipSecurityCheck {
+		results := map[SecurityScheme]string{}
 		for _, g := range r.guards {
 			if p, err := r.check(c, req, g.scheme); err == nil {
 				c.keep(p)
+				results[p.scheme] = p.value
 			}
 		}
 
 		c.emit(Event{Kind: EventSecurityPassed})
 
-		return collectCredentials(c.r, c.rt.branches), nil
+		return results, nil
 	}
 
 	failure := errNoCredentials
