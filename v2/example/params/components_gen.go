@@ -487,6 +487,60 @@ func (body Label) Validate() error {
 		validation.Field(&body.Code, validation.Required, validation.RuneLength(2, 0)))
 }
 
+type MarkedTag struct {
+	ID   string `json:"id" xml:"id"`
+	Name string `json:"name" xml:"name"`
+}
+
+func (body *MarkedTag) UnmarshalJSON(data []byte) error {
+	type plain MarkedTag
+	type markedTag struct {
+		plain
+	}
+
+	var value markedTag
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if err := oas.Keys(data, 0, -1, false, "id", "name"); err != nil {
+		return err
+	}
+
+	*body = MarkedTag(value.plain)
+
+	return nil
+}
+
+func (body *MarkedTag) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	type plain MarkedTag
+	type markedTag struct {
+		plain
+		Name []string `xml:"name"`
+		ID   []string `xml:"id"`
+	}
+
+	var value markedTag
+	if err := d.DecodeElement(&value, &start); err != nil {
+		return err
+	}
+
+	if err := cmp.Or(
+		oas.Once(value.Name, &value.plain.Name, "name", nil),
+		oas.Once(value.ID, &value.plain.ID, "id", nil),
+	); err != nil {
+		return err
+	}
+
+	*body = MarkedTag(value.plain)
+
+	return nil
+}
+
+func (body MarkedTag) Validate() error {
+	return nil
+}
+
 type Member struct {
 	Email    string            `json:"email" xml:"email"`
 	Name     string            `json:"name" xml:"name"`
@@ -1072,6 +1126,217 @@ func (body *Slot) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 }
 
 func (body Slot) Validate() error {
+	return nil
+}
+
+type Stamp struct {
+	ID string `json:"id" xml:"id"`
+}
+
+func (body *Stamp) UnmarshalJSON(data []byte) error {
+	type plain Stamp
+	type stamp struct {
+		plain
+	}
+
+	var value stamp
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if err := oas.Keys(data, 0, -1, false, "id"); err != nil {
+		return err
+	}
+
+	*body = Stamp(value.plain)
+
+	return nil
+}
+
+func (body *Stamp) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	type plain Stamp
+	type stamp struct {
+		plain
+		ID []string `xml:"id"`
+	}
+
+	var value stamp
+	if err := d.DecodeElement(&value, &start); err != nil {
+		return err
+	}
+
+	if err := oas.Once(value.ID, &value.plain.ID, "id", nil); err != nil {
+		return err
+	}
+
+	*body = Stamp(value.plain)
+
+	return nil
+}
+
+func (body Stamp) Validate() error {
+	return nil
+}
+
+type StampedTag struct {
+	ID   string `json:"id" xml:"id"`
+	Name string `json:"name" xml:"name"`
+}
+
+func (body *StampedTag) UnmarshalJSON(data []byte) error {
+	type plain StampedTag
+	type stampedTag struct {
+		plain
+	}
+
+	var value stampedTag
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if err := oas.Keys(data, 0, -1, false, "id", "name"); err != nil {
+		return err
+	}
+
+	*body = StampedTag(value.plain)
+
+	return nil
+}
+
+func (body *StampedTag) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	type plain StampedTag
+	type stampedTag struct {
+		plain
+		Name []string `xml:"name"`
+		ID   []string `xml:"id"`
+	}
+
+	var value stampedTag
+	if err := d.DecodeElement(&value, &start); err != nil {
+		return err
+	}
+
+	if err := cmp.Or(
+		oas.Once(value.Name, &value.plain.Name, "name", nil),
+		oas.Once(value.ID, &value.plain.ID, "id", nil),
+	); err != nil {
+		return err
+	}
+
+	*body = StampedTag(value.plain)
+
+	return nil
+}
+
+func (body StampedTag) Validate() error {
+	return nil
+}
+
+type Tag struct {
+	ID   string `json:"id" xml:"id"`
+	Name string `json:"name" xml:"name"`
+}
+
+func (body *Tag) UnmarshalJSON(data []byte) error {
+	type plain Tag
+	type tag struct {
+		plain
+	}
+
+	var value tag
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if err := oas.Keys(data, 0, -1, false, "id", "name"); err != nil {
+		return err
+	}
+
+	*body = Tag(value.plain)
+
+	return nil
+}
+
+func (body *Tag) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	type plain Tag
+	type tag struct {
+		plain
+		ID   []string `xml:"id"`
+		Name []string `xml:"name"`
+	}
+
+	var value tag
+	if err := d.DecodeElement(&value, &start); err != nil {
+		return err
+	}
+
+	if err := cmp.Or(
+		oas.Once(value.ID, &value.plain.ID, "id", nil),
+		oas.Once(value.Name, &value.plain.Name, "name", nil),
+	); err != nil {
+		return err
+	}
+
+	*body = Tag(value.plain)
+
+	return nil
+}
+
+func (body Tag) Validate() error {
+	return nil
+}
+
+type TagStamped struct {
+	ID   string `json:"id" xml:"id"`
+	Name string `json:"name" xml:"name"`
+}
+
+func (body *TagStamped) UnmarshalJSON(data []byte) error {
+	type plain TagStamped
+	type tagStamped struct {
+		plain
+	}
+
+	var value tagStamped
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+
+	if err := oas.Keys(data, 0, -1, false, "id", "name"); err != nil {
+		return err
+	}
+
+	*body = TagStamped(value.plain)
+
+	return nil
+}
+
+func (body *TagStamped) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	type plain TagStamped
+	type tagStamped struct {
+		plain
+		Name []string `xml:"name"`
+		ID   []string `xml:"id"`
+	}
+
+	var value tagStamped
+	if err := d.DecodeElement(&value, &start); err != nil {
+		return err
+	}
+
+	if err := cmp.Or(
+		oas.Once(value.Name, &value.plain.Name, "name", nil),
+		oas.Once(value.ID, &value.plain.ID, "id", nil),
+	); err != nil {
+		return err
+	}
+
+	*body = TagStamped(value.plain)
+
+	return nil
+}
+
+func (body TagStamped) Validate() error {
 	return nil
 }
 

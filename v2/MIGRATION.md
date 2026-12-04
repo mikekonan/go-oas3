@@ -891,7 +891,9 @@ unless the item says otherwise.
   when it is sent. Its field keeps no `omitempty`, so a response always
   has it. A value that a client sends still reaches the service: a
   service that must not take it from a client clears it. v1 turned away a
-  request without it.
+  request without it. When one part of an `allOf` marks a property
+  `readOnly`, it is `readOnly` in the merged type, whichever part comes
+  first and also when that part says nothing else about it.
 - A property with `writeOnly: true`, such as a password, never goes out in
   a response. The type gets a `MarshalJSON`, and a `MarshalXML` with XML
   bodies, that leave it out. The service still gets it from a request.

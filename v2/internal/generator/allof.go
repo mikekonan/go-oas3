@@ -268,10 +268,11 @@ func (generator *Generator) bothParts(a *openapi3.SchemaRef, b *openapi3.SchemaR
 	return withMarks(keep, other.Value), nil
 }
 
-// withMarks is ref with the writeOnly, the XML name and the extensions of
-// other, so a secret stays a secret for the logs, an element keeps its
-// name and x-log stays. Those of ref win. A copy has no $ref, so its Go
-// type is its own.
+// withMarks is ref with the readOnly, the writeOnly, the XML name and the
+// extensions of other, so a value that the server sets is not asked of a
+// request, a secret stays a secret for the logs, an element keeps its name
+// and x-log stays. Those of ref win. A copy has no $ref, so its Go type is
+// its own.
 func withMarks(ref *openapi3.SchemaRef, other *openapi3.Schema) *openapi3.SchemaRef {
 	s := ref.Value
 	ext := maps.Clone(other.Extensions)
@@ -280,12 +281,12 @@ func withMarks(ref *openapi3.SchemaRef, other *openapi3.Schema) *openapi3.Schema
 	}
 
 	maps.Copy(ext, s.Extensions)
-	if (s.WriteOnly || !other.WriteOnly) && (s.XML != nil || other.XML == nil) && len(ext) == len(s.Extensions) {
+	if (s.ReadOnly || !other.ReadOnly) && (s.WriteOnly || !other.WriteOnly) && (s.XML != nil || other.XML == nil) && len(ext) == len(s.Extensions) {
 		return ref
 	}
 
 	c := *s
-	c.WriteOnly, c.Extensions = s.WriteOnly || other.WriteOnly, ext
+	c.ReadOnly, c.WriteOnly, c.Extensions = s.ReadOnly || other.ReadOnly, s.WriteOnly || other.WriteOnly, ext
 	if c.XML == nil {
 		c.XML = other.XML
 	}

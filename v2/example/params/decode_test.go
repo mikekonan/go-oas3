@@ -168,6 +168,25 @@ func TestPackAllOf(t *testing.T) {
 	}
 }
 
+// TestAllOfReadOnly: a property that one part of an allOf marks readOnly
+// is readOnly in the merged type, whichever part comes first, so a request
+// may leave it off.
+func TestAllOfReadOnly(t *testing.T) {
+	for name, v := range map[string]interface {
+		json.Unmarshaler
+		Validate() error
+	}{"stamp first": &StampedTag{}, "stamp last": &TagStamped{}, "mark only": &MarkedTag{}} {
+		err := v.UnmarshalJSON([]byte(`{"name":"x"}`))
+		if err == nil {
+			err = v.Validate()
+		}
+
+		if err != nil {
+			t.Errorf("%s: got %v", name, err)
+		}
+	}
+}
+
 // TestCardReadOnly: a request may leave a required readOnly property off,
 // its rules still hold when it is sent, and a response always has it.
 func TestCardReadOnly(t *testing.T) {

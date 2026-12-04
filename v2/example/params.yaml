@@ -701,6 +701,33 @@ components:
           minLength: 3
         title:
           type: string
+    Stamp:
+      type: object
+      required: [id]
+      properties:
+        id: {type: string, readOnly: true}
+    Tag:
+      type: object
+      properties:
+        id: {type: string}
+        name: {type: string}
+    StampedTag:
+      description: the readOnly of one part holds, whichever part comes first
+      allOf:
+        - $ref: '#/components/schemas/Stamp'
+        - $ref: '#/components/schemas/Tag'
+    TagStamped:
+      allOf:
+        - $ref: '#/components/schemas/Tag'
+        - $ref: '#/components/schemas/Stamp'
+    MarkedTag:
+      description: a part may only mark a property readOnly
+      allOf:
+        - $ref: '#/components/schemas/Tag'
+        - type: object
+          required: [id]
+          properties:
+            id: {readOnly: true}
     Pack:
       description: an allOf of a $ref and an object in place
       allOf:
