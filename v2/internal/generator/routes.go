@@ -1015,6 +1015,9 @@ func (generator *Generator) parseParam(p *openapi3.Parameter) jen.Code {
 	// Values that cannot be empty skip an empty optional parameter; strings
 	// and integers are converted even when empty and fail only when
 	// required, as in v1. A pointer stays nil when the parameter is absent.
+	// A converter may take "", as an x-go-type-string-parse may, so
+	// without -compat a required parameter is checked whatever converts it.
+	// v1 left that to the converter.
 	var checks []jen.Code
 	text, hasDefault, _ := generator.paramDefault(p)
 	switch {
@@ -1022,7 +1025,7 @@ func (generator *Generator) parseParam(p *openapi3.Parameter) jen.Code {
 		checks = append(checks, jen.Qual(oasPkg, "OrDefault").Call(jen.Lit(text)))
 	case !p.Required && (skipEmpty || pointer):
 		checks = append(checks, jen.Qual(oasPkg, "Optional"))
-	case p.Required && !skipEmpty:
+	case p.Required && (!skipEmpty || generator.typed()):
 		checks = append(checks, jen.Qual(oasPkg, "Required"))
 	}
 

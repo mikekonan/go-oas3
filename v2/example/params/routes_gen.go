@@ -13,6 +13,7 @@ import (
 	cast "github.com/spf13/cast"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"reflect"
 	"time"
 )
@@ -163,7 +164,7 @@ func mountBooks(m *oas.Mux, s BooksService, e Failures) {
 		Name:     "GetRacks",
 		Pattern:  "/racks",
 		Tags:     []string{"books"},
-	}, (*GetRacksRequest).parse, s.GetRacks)
+	}, (*GetRacksRequest).parse, s.GetRacks, oas.Fails(0).Body("application/json", e, Failures.Problem))
 }
 
 type MembersService interface {
@@ -420,7 +421,7 @@ func (r *GetBooksRequest) parse(p *oas.Parser) {
 	p.Query("since", &r.Query.Since, oas.Str)
 	p.Ptr(oas.InQuery, "note", &r.Query.Note, oas.Str, oas.Optional)
 	p.Query("kind", &r.Query.Kind, oas.Enum, oas.Optional)
-	p.Query("page", &r.Query.Page, oas.Int)
+	p.Query("page", &r.Query.Page, oas.Int, oas.Required)
 	p.Query("isbn", &r.Query.Isbn, oas.Str, oas.Optional, oas.Match(oas.Regexp("^[0-9]{10}$")))
 	p.Query("count", &r.Query.Count, oas.Int, oas.Optional, oas.NonZero)
 	p.Ptr(oas.InQuery, "shelved", &r.Query.Shelved, oas.Bool, oas.Optional)
@@ -487,7 +488,7 @@ type GetBooksIDRequest struct {
 }
 
 func (r *GetBooksIDRequest) parse(p *oas.Parser) {
-	p.Path("id", &r.Path.ID, oas.Int)
+	p.Path("id", &r.Path.ID, oas.Int, oas.Required)
 	p.Validate(oas.InPath, &r.Path, r.Path.Validate)
 }
 
@@ -644,18 +645,24 @@ type opGetRacks struct{}
 type GetRacksResponse = oas.Response[opGetRacks]
 
 var (
-	GetRacks200 = oas.NotNull(oas.Reply[oas.Content[opGetRacks, GetRacks200ApplicationJson]](200, "application/json"), "[]")
-	GetRacks201 = oas.NotNull(oas.Reply[oas.Content[opGetRacks, GetRacks201ApplicationJson]](201, "application/json"), "{}")
-	GetRacks203 = oas.Reply[oas.Content[opGetRacks, GetRacks203ApplicationJson]](203, "application/json")
-	GetRacks304 = oas.Reply[oas.Response[opGetRacks]](304, "")
+	GetRacks200     = oas.NotNull(oas.Reply[oas.Content[opGetRacks, GetRacks200ApplicationJson]](200, "application/json"), "[]")
+	GetRacks201     = oas.NotNull(oas.Reply[oas.Content[opGetRacks, GetRacks201ApplicationJson]](201, "application/json"), "{}")
+	GetRacks203     = oas.Reply[oas.Content[opGetRacks, GetRacks203ApplicationJson]](203, "application/json")
+	GetRacks304     = oas.Reply[oas.Response[opGetRacks]](304, "")
+	GetRacksDefault = oas.Default[oas.AnyStatus[oas.Content[opGetRacks, Problem]]]("application/json", 200, 201, 203, 304)
 )
 
 type GetRacksRequestQuery struct {
 	Kind GetRacksQueryKindEnum
+	Lot  string
 }
 
 func (query GetRacksRequestQuery) GetKind() GetRacksQueryKindEnum {
 	return query.Kind
+}
+
+func (query GetRacksRequestQuery) GetLot() string {
+	return query.Lot
 }
 
 func (query GetRacksRequestQuery) Validate() error {
@@ -668,7 +675,10 @@ type GetRacksRequest struct {
 }
 
 func (r *GetRacksRequest) parse(p *oas.Parser) {
-	p.Query("kind", &r.Query.Kind, oas.Enum)
+	p.Query("kind", &r.Query.Kind, oas.Enum, oas.Required)
+	p.Query("lot", &r.Query.Lot, func(raw string) (string, error) {
+		return url.PathUnescape(raw)
+	}, oas.Required)
 	p.Validate(oas.InQuery, &r.Query, r.Query.Validate)
 }
 

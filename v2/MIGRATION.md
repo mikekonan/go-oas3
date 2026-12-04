@@ -875,6 +875,11 @@ unless the item says otherwise.
   `minimum: 1`: the parser knows that it was sent. An optional property of
   the body without `x-go-pointer` still passes at `0`: in the struct, zero
   and "not set" look the same.
+- A required parameter fails when it is absent or empty, whatever converts
+  it. v1 left that to the converter, so an `x-go-type-string-parse` that
+  takes `""`, such as `net/url.PathUnescape`, or a string `x-go-type` with
+  an enum let a request without the parameter reach the handler.
+  `-compat` keeps v1.
 - The extensions that name Go code take names only, also with `-compat`.
   `x-go-type` is `path/to/pkg.Type` or a type of predeclared names such as
   `[]byte`; `x-go-type-string-parse` is `path/to/pkg.Func` or `Func`; the

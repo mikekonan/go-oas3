@@ -374,7 +374,7 @@ type GetBooksIDRequest struct {
 }
 
 func (r *GetBooksIDRequest) parse(p *oas.Parser) {
-	p.Path("id", &r.Path.ID, oas.Int)
+	p.Path("id", &r.Path.ID, oas.Int, oas.Required)
 	p.Validate(oas.InPath, &r.Path, r.Path.Validate)
 }
 

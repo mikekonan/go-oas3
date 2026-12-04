@@ -276,6 +276,13 @@ paths:
           schema:
             type: string
             enum: [list, map, maybe, same]
+        - in: query
+          name: lot
+          required: true
+          schema:
+            type: string
+            x-go-type: string
+            x-go-type-string-parse: net/url.PathUnescape
       responses:
         "200":
           description: a list
@@ -308,6 +315,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Rack"
+        default:
+          description: problem
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /shelves/{shelf}:
     # A parameter of the path: both operations get it.
     parameters:

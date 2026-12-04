@@ -576,11 +576,11 @@ func (r *GetItemsIdRevRequest) parse(p *oas.Parser) {
 	p.Header("x-count", &r.Header.XCount, oas.Int, oas.Optional)
 	p.Validate(oas.InHeader, &r.Header, r.Header.Validate)
 	p.Path("id", &r.Path.ID, oas.Str, oas.Required, oas.Match(oas.Regexp("^[a-z0-9-]+$")))
-	p.Path("rev", &r.Path.Rev, oas.Int)
+	p.Path("rev", &r.Path.Rev, oas.Int, oas.Required)
 	p.Validate(oas.InPath, &r.Path, r.Path.Validate)
-	p.Query("limit", &r.Query.Limit, oas.Int)
+	p.Query("limit", &r.Query.Limit, oas.Int, oas.Required)
 	p.Query("name", &r.Query.Name, oas.Str)
-	p.Query("kind", &r.Query.Kind, oas.Enum)
+	p.Query("kind", &r.Query.Kind, oas.Enum, oas.Required)
 	p.Query("since", &r.Query.Since, func(raw string) (time.Time, error) {
 		return cast.ToTimeE(raw)
 	}, oas.Optional)
@@ -694,6 +694,6 @@ type GetShelvesIDRequest struct {
 }
 
 func (r *GetShelvesIDRequest) parse(p *oas.Parser) {
-	p.Path("id", &r.Path.ID, oas.Int)
+	p.Path("id", &r.Path.ID, oas.Int, oas.Required)
 	p.Validate(oas.InPath, &r.Path, r.Path.Validate)
 }

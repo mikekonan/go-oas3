@@ -67,7 +67,7 @@ func do(t *testing.T, req *http.Request) (int, string) {
 func TestEmptyBody(t *testing.T) {
 	srv := newServer(t)
 	for kind, want := range map[string]string{"list": "[]", "map": "{}", "maybe": "null"} {
-		req, _ := http.NewRequest(http.MethodGet, srv.URL+"/racks?kind="+kind, nil)
+		req, _ := http.NewRequest(http.MethodGet, srv.URL+"/racks?lot=a&kind="+kind, nil)
 		if _, body := do(t, req); body != want {
 			t.Errorf("%s: got %s, want %s", kind, body, want)
 		}
@@ -77,7 +77,7 @@ func TestEmptyBody(t *testing.T) {
 // TestNoBody: a 304 that declares content goes out without a body and
 // without a Content-Type.
 func TestNoBody(t *testing.T) {
-	req, _ := http.NewRequest(http.MethodGet, newServer(t).URL+"/racks?kind=same", nil)
+	req, _ := http.NewRequest(http.MethodGet, newServer(t).URL+"/racks?lot=a&kind=same", nil)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -86,6 +86,15 @@ func TestNoBody(t *testing.T) {
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusNotModified || resp.Header.Get("Content-Type") != "" {
 		t.Errorf("got %d %q, want 304 without Content-Type", resp.StatusCode, resp.Header.Get("Content-Type"))
+	}
+}
+
+// TestRequiredParsed: a required parameter fails when it is absent, also
+// when its x-go-type-string-parse takes "".
+func TestRequiredParsed(t *testing.T) {
+	req, _ := http.NewRequest(http.MethodGet, newServer(t).URL+"/racks?kind=list", nil)
+	if status, body := do(t, req); status != http.StatusBadRequest || !strings.Contains(body, "lot is empty") {
+		t.Errorf("got %d %s, want 400 with lot is empty", status, body)
 	}
 }
 
