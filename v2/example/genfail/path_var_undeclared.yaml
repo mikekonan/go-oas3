@@ -1,5 +1,6 @@
 # category: path-template
-# want: GET /parcels/\{id\}: \{id\} of the path is not declared: add a parameter in: path named id
+# The OpenAPI validation finds it before the checks of the generator.
+# want: GET /parcels/\{id\} must define exactly all path parameters \(missing: \[id\]\)
 openapi: 3.0.0
 info:
   title: genfail

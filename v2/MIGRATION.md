@@ -625,6 +625,16 @@ behaviour.
 These change what the server accepts and sends. `-compat` turns them off,
 unless the item says otherwise.
 
+- The spec must pass the OpenAPI validation of kin-openapi; examples,
+  defaults and patterns are left to the checks below. v1 did not validate
+  the spec, and kin-openapi keeps a key that OpenAPI does not have as an
+  extension, so the rule was lost without a word: `security` on a path
+  item, or `securty`, left the operation open, and `const` did not check
+  anything. Such a key now stops generation, and so does a keyword beside
+  a `$ref`, which OpenAPI 3.0 ignores; a `description` or a `summary` there
+  passes. Put `security` on the operation or at the root.
+- Only OpenAPI 3.0 is read. 3.1 reads `exclusiveMinimum`, `nullable` and
+  the keywords beside a `$ref` in another way, and v1 read it as 3.0.
 - An `x-go-*` extension other than `x-go-omitempty`, and `x-log` or
   `x-trace`, written beside a `$ref` stops generation. OpenAPI ignores
   what stands beside a `$ref`, and so did v1, so the mark was lost: a field

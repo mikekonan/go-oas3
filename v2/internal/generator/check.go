@@ -1,6 +1,7 @@
 package generator
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"math"
@@ -35,6 +36,25 @@ var audiences = []string{"component-internal", "business-unit-internal", "compan
 // spec has none, and parameter schemas without the allOf around a $ref.
 // Generate needs a spec that Check passed.
 func (generator *Generator) Check(swagger *openapi3.T) error {
+	// kin-openapi keeps a key that it does not know as an extension, so a
+	// rule in the wrong place, such as security on a path item, or with a
+	// typo was lost without a word, and the operation was open. Validate
+	// fails on such a key; a description or a summary beside a $ref is only
+	// text. Examples are not read, and the other checks read defaults and
+	// patterns themselves. OpenAPI 3.1 reads some keywords of 3.0 in
+	// another way, so it stops too.
+	if generator.typed() {
+		if !strings.HasPrefix(swagger.OpenAPI, "3.0.") {
+			return fmt.Errorf("openapi %q: only OpenAPI 3.0 is read", swagger.OpenAPI)
+		}
+
+		err := swagger.Validate(context.Background(), openapi3.DisableExamplesValidation(), openapi3.DisableSchemaDefaultsValidation(),
+			openapi3.DisableSchemaPatternValidation(), openapi3.AllowExtensionsWithRef(), openapi3.AllowExtraSiblingFields("description", "summary"))
+		if err != nil {
+			return fmt.Errorf("the spec is not valid OpenAPI: %w", err)
+		}
+	}
+
 	if swagger.Components == nil {
 		swagger.Components = &openapi3.Components{}
 	}

@@ -261,8 +261,6 @@ components:
     Basic:
       type: http
       scheme: bearer
-      name: Authorization
-      in: header
   parameters:
     Fingerprint:
       description: Fingerprint

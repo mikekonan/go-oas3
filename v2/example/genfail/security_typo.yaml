@@ -1,0 +1,14 @@
+# category: security
+# A typo of security was kept as an extension, so the operation was open.
+# want: the spec is not valid OpenAPI: .*extra sibling fields: \[securty\]
+openapi: 3.0.3
+info: {title: t, version: 1.0.0, x-audience: company-internal}
+paths:
+  /pallets:
+    post:
+      securty: [{Token: []}]
+      responses:
+        "204": {description: kept}
+components:
+  securitySchemes:
+    Token: {type: http, scheme: bearer}

@@ -1,0 +1,11 @@
+# category: spec-shape
+# OpenAPI 3.1 reads exclusiveMinimum, nullable and the keywords beside a
+# $ref in another way than 3.0.
+# want: openapi "3.1.0": only OpenAPI 3.0 is read
+openapi: 3.1.0
+info: {title: t, version: 1.0.0, x-audience: company-internal}
+paths:
+  /pallets:
+    get:
+      responses:
+        "204": {description: found}
