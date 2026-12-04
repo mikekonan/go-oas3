@@ -9,6 +9,10 @@ import (
 
 var spec = []byte("{\"components\":{\"schemas\":{\"ArrayTestRequest\":{\"properties\":{\"emptyAllowedArray\":{\"items\":{\"type\":\"string\"},\"maxItems\":3,\"type\":\"array\"},\"objectArray\":{\"items\":{\"$ref\":\"#/components/schemas/NestedObject\"},\"type\":\"array\"},\"optionalMinArray\":{\"items\":{\"type\":\"string\"},\"minItems\":2,\"type\":\"array\"},\"optionalStringArray\":{\"items\":{\"minLength\":1,\"type\":\"string\"},\"maxItems\":5,\"type\":\"array\"},\"requiredIntArray\":{\"items\":{\"maximum\":100,\"minimum\":1,\"type\":\"integer\"},\"minItems\":2,\"type\":\"array\"},\"requiredStringArray\":{\"items\":{\"maxLength\":50,\"minLength\":2,\"type\":\"string\"},\"maxItems\":10,\"minItems\":1,\"type\":\"array\"}},\"required\":[\"requiredStringArray\",\"requiredIntArray\"],\"type\":\"object\"},\"NestedObject\":{\"properties\":{\"id\":{\"type\":\"string\"},\"name\":{\"type\":\"string\"}},\"required\":[\"id\"],\"type\":\"object\"}}},\"info\":{\"title\":\"Array Test API\",\"version\":\"1.0.0\",\"x-audience\":\"company-internal\"},\"openapi\":\"3.0.0\",\"paths\":{\"/test\":{\"post\":{\"requestBody\":{\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ArrayTestRequest\"}}}},\"responses\":{\"200\":{\"description\":\"OK\"}}}}}}")
 
+// Spec serves the spec as it is written, with the x-go-* keys that name the
+// Go packages of the service.
+//
+// Deprecated: serve SpecFor to the readers of the spec.
 func Spec(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Add("Content-Type", "application/json")
 	w.Write(spec)

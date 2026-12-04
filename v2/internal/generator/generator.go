@@ -1480,8 +1480,17 @@ func (generator *Generator) specCode(swagger *openapi3.T) jen.Code {
 		panic(err)
 	}
 
+	doc := jen.Null()
+	if generator.typed() {
+		doc = jen.Comment("Spec serves the spec as it is written, with the x-go-* keys that name the").Line().
+			Comment("Go packages of the service.").Line().
+			Comment("").Line().
+			Comment("Deprecated: serve SpecFor to the readers of the spec.").Line()
+	}
+
 	return jen.Var().Id("spec").Op("=").Index().Id("byte").Call(jen.Lit(minifiedJson)).
 		Line().Line().
+		Add(doc).
 		Func().Id("Spec").Params(
 		jen.Id("w").Qual("net/http",
 			"ResponseWriter"),

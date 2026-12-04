@@ -9,6 +9,10 @@ import (
 
 var spec = []byte("{\"components\":{\"schemas\":{\"TestArray\":{\"items\":{\"type\":\"string\"},\"maxItems\":3,\"minItems\":1,\"type\":\"array\"}}},\"info\":{\"title\":\"Minimal Array Test\",\"version\":\"1.0.0\",\"x-audience\":\"company-internal\"},\"openapi\":\"3.0.0\",\"paths\":{\"/test\":{\"get\":{\"responses\":{\"200\":{\"description\":\"OK\"}}}}}}")
 
+// Spec serves the spec as it is written, with the x-go-* keys that name the
+// Go packages of the service.
+//
+// Deprecated: serve SpecFor to the readers of the spec.
 func Spec(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Add("Content-Type", "application/json")
 	w.Write(spec)
