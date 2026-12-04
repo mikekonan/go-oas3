@@ -99,6 +99,12 @@ func (t tokens) Finish(_ context.Context, r Reader, out *oas.Outgoing) error {
 	return out.Set("x-sign", sign(r.Name, out.Body))
 }
 
+// parseAisle reads the aisle of /racks. x-go-type-string-parse names it
+// without a package, as a function of this package.
+func parseAisle(raw string) (string, error) {
+	return strings.ToUpper(raw), nil
+}
+
 func sign(name string, body []byte) string {
 	sum := sha256.Sum256(append([]byte(name+":"), body...))
 

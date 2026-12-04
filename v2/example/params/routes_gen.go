@@ -653,8 +653,13 @@ var (
 )
 
 type GetRacksRequestQuery struct {
-	Kind GetRacksQueryKindEnum
-	Lot  string
+	Aisle string
+	Kind  GetRacksQueryKindEnum
+	Lot   string
+}
+
+func (query GetRacksRequestQuery) GetAisle() string {
+	return query.Aisle
 }
 
 func (query GetRacksRequestQuery) GetKind() GetRacksQueryKindEnum {
@@ -679,6 +684,9 @@ func (r *GetRacksRequest) parse(p *oas.Parser) {
 	p.Query("lot", &r.Query.Lot, func(raw string) (string, error) {
 		return url.PathUnescape(raw)
 	}, oas.Required)
+	p.Query("aisle", &r.Query.Aisle, func(raw string) (string, error) {
+		return parseAisle(raw)
+	}, oas.Optional)
 	p.Validate(oas.InQuery, &r.Query, r.Query.Validate)
 }
 

@@ -283,6 +283,12 @@ paths:
             type: string
             x-go-type: string
             x-go-type-string-parse: net/url.PathUnescape
+        - in: query
+          name: aisle
+          schema:
+            type: string
+            x-go-type: string
+            x-go-type-string-parse: parseAisle
       responses:
         "200":
           description: a list

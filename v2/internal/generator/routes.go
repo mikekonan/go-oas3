@@ -1067,9 +1067,14 @@ func (generator *Generator) valueConv(name string, ref *openapi3.SchemaRef) (jen
 		// cast.ToTimeE does, so it is called the way v1 called it.
 		fieldType := jen.Null()
 		generator.typee.fillValueType(fieldType, "", generator.normalizer.normalize(name), ref, false)
+		parse := jen.Qual(pkg, fn)
+		if pkg == "" {
+			// A function of the generated package.
+			parse = jen.Id(fn)
+		}
 
 		return jen.Func().Params(jen.Id("raw").String()).Params(fieldType, jen.Error()).
-			Block(jen.Return(jen.Qual(pkg, fn).Call(jen.Id("raw")))), true
+			Block(jen.Return(parse.Call(jen.Id("raw")))), true
 	}
 
 	if generator.typee.isCustomType(schema) {
