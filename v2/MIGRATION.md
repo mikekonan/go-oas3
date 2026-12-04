@@ -776,7 +776,9 @@ unless the item says otherwise.
   such as `text/*`. A response without a body sends no `Content-Type`.
   Anything else gives the client 500 and the observer
   `EventUndeclared`. With `-compat` the response goes out as in v1; the
-  observer still gets `EventUndeclared`, the v1 hooks do not.
+  observer still gets `EventUndeclared`, the v1 hooks do not. A free
+  response without `Status` gives 500 and `EventUndeclared` in both
+  modes; v1 panicked on the status 0.
 
 - Without `-compat` the request check parses the text of a string of
   `format: date` (`2006-01-02`), `date-time` (RFC 3339), `email` (an
@@ -956,6 +958,10 @@ unless the item says otherwise.
 - A parameter of `format: byte`, `binary` or `json` stops generation,
   unless `x-go-type-string-parse` names its parser: v1 did not read such a
   parameter at all, so the field stayed empty, even when it was required.
+- Without `-compat` a response header of `format: byte`, or a list of
+  them, stops generation: the header is written by `cast.ToString`, which
+  does not write base64. Drop the format and set the base64 text. v1
+  wrote the bytes as they are.
 - `x-go-type-string-parse` reads the text of a parameter of any type, so
   a `type: integer` parameter can be a struct in Go. v1 called it for
   `type: string` only and wrote code that did not compile for the others.

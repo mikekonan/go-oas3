@@ -364,9 +364,11 @@ type ResponseBuilder[K any] struct {
 	r reply
 }
 
-// NewResponse starts a free response with the JSON content type.
+// NewResponse starts a free response with the JSON content type. It has no
+// status until Status sets one: without it the client gets 500 and the
+// observer EventUndeclared, also with -compat, where v1 panicked.
 func NewResponse[K any]() ResponseBuilder[K] {
-	return ResponseBuilder[K]{r: reply{ct: "application/json", set: true, custom: true}}
+	return ResponseBuilder[K]{r: reply{ct: "application/json", set: true, custom: true, undeclared: true}}
 }
 
 // Status sets the status. A code that is not an HTTP status gives the

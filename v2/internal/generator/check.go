@@ -225,6 +225,8 @@ func (generator *Generator) paramValueRules(ops []operation) []error {
 				case strings.EqualFold(name, "set-cookie"), strings.EqualFold(name, "content-encoding"):
 				case !generator.headerValue(h.Value.Schema.Value, true):
 					errs = append(errs, fmt.Errorf("%s %s: response %s: header %s: a header is a string, a number, a boolean or a list of them", o.method, o.path, status, name))
+				case generator.byteValue(h.Value.Schema.Value):
+					errs = append(errs, fmt.Errorf("%s %s: response %s: header %s: format byte is not written to a header as base64: drop the format and set the base64 text", o.method, o.path, status, name))
 				}
 			}
 		}
@@ -262,6 +264,16 @@ func (generator *Generator) paramRule(p *openapi3.Parameter) error {
 	_, _, err := generator.paramDefault(p)
 
 	return err
+}
+
+// byteValue: s, or each item of it, is format byte. cast.ToString writes the
+// bytes of such a value, or nothing for oas.Base64, but not base64.
+func (generator *Generator) byteValue(s *openapi3.Schema) bool {
+	if isSchemaType(s.Type, "array") && s.Items != nil && s.Items.Value != nil {
+		s = s.Items.Value
+	}
+
+	return isSchemaType(s.Type, "string") && s.Format == "byte" && !generator.typee.hasXGoType(s)
 }
 
 // defaultStyle is the style of a parameter in: in that declares none.

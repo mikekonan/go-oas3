@@ -373,8 +373,14 @@ func TestRespond(t *testing.T) {
 			return oas.NewResponse[opPut]().Status(418).TextHtml().Body(42).Header("X-A", "b").Build()
 		}, 418, "42", [2]string{"X-A", "b"}, "WriteCompleted:2"},
 		{"free octet of a named type", func(putRequest) putResponse {
-			return oas.NewResponse[opPut]().ApplicationOctetStream().Body(named("x")).Build()
+			return oas.NewResponse[opPut]().Status(200).ApplicationOctetStream().Body(named("x")).Build()
 		}, 500, "internal server error\n", [2]string{}, "MarshalFailed:application/octet-stream body is not bytes or a string"},
+		{"free response without a status", func(putRequest) putResponse {
+			return oas.NewResponse[opPut]().TextHtml().Body("x").Build()
+		}, 500, "internal server error\n", [2]string{}, "MarshalFailed:status 0 is not declared"},
+		{"free octet of format byte", func(putRequest) putResponse {
+			return oas.NewResponse[opPut]().Status(200).ApplicationOctetStream().Body(oas.Base64("x")).Build()
+		}, 200, "x", [2]string{"Content-Type", "application/octet-stream"}, "WriteCompleted:1"},
 	}
 
 	for _, tt := range tests {

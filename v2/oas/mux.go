@@ -876,7 +876,7 @@ func encodeBody(x reply, lax bool) ([]byte, error) {
 		return encodeV1(x.ct, x.body)
 	}
 
-	if b, ok := x.body.([]byte); ok && x.asIs {
+	if b, ok := bytesOf(x.body); ok && x.asIs {
 		return b, nil
 	}
 
@@ -893,7 +893,7 @@ func encodeBody(x reply, lax bool) ([]byte, error) {
 		return xml.Marshal(x.body)
 	}
 
-	if b, ok := x.body.([]byte); ok {
+	if b, ok := bytesOf(x.body); ok {
 		return b, nil
 	}
 
@@ -906,6 +906,18 @@ func encodeBody(x reply, lax bool) ([]byte, error) {
 	}
 
 	return nil, fmt.Errorf("%s body is not bytes or a string", x.ct)
+}
+
+// bytesOf is the body as bytes when it is bytes: a []byte, or a Base64,
+// which a value of format byte is in a spec with XML.
+func bytesOf(body any) ([]byte, bool) {
+	if b, ok := body.(Base64); ok {
+		return b, true
+	}
+
+	b, ok := body.([]byte)
+
+	return b, ok
 }
 
 // wireType is the Content-Type of the response. A range such as */* is not
