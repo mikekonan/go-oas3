@@ -516,6 +516,7 @@ components:
           additionalProperties: {type: string, maxLength: 3}
         weight: {type: number, multipleOf: 0.1}
         stock: {type: integer, multipleOf: 5}
+        mark: {type: string, pattern: '^[A-Z]{2}$'}
         isbn: {type: string, x-go-type: Isbn}
         related:
           type: array

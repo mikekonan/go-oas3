@@ -1502,7 +1502,7 @@ func zeroInvalidAt(v *openapi3.Schema, depth int) bool {
 		return !slices.Contains(v.Enum, any(""))
 	case isSchemaType(v.Type, "string"):
 		// The zero of uuid.UUID goes out as a full UUID of zeros.
-		return v.MinLength > 0 && v.Format != "uuid"
+		return v.Format != "uuid" && (v.MinLength > 0 || !matchesEmpty(cmp.Or(getXGoRegexFromSchema(v), v.Pattern)))
 	case isSchemaType(v.Type, "array"):
 		return v.MinItems > 0
 	case isSchemaType(v.Type, "object"):
@@ -1514,6 +1514,14 @@ func zeroInvalidAt(v *openapi3.Schema, depth int) bool {
 	default:
 		return excludesZero(v)
 	}
+}
+
+// matchesEmpty: "" matches the expression, or there is none. An expression
+// that Go cannot compile stops generation elsewhere.
+func matchesEmpty(expr string) bool {
+	re, err := regexp.Compile(expr)
+
+	return err != nil || re.MatchString("")
 }
 
 // excludesZero tells whether the numeric bounds of v reject zero.

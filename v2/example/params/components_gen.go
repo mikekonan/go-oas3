@@ -54,6 +54,7 @@ type Book struct {
 	Isbn     Isbn               `json:"isbn" xml:"isbn"`
 	Labels   map[string]string  `json:"labels,omitzero" xml:"labels,omitempty"`
 	Lang     string             `json:"lang" xml:"lang"`
+	Mark     string             `json:"mark,omitzero" xml:"mark,omitempty"`
 	None     []string           `json:"none,omitzero" xml:"none,omitempty"`
 	Pages    []int              `json:"pages,omitzero" xml:"pages,omitempty"`
 	Related  []Isbn             `json:"related,omitzero" xml:"related,omitempty"`
@@ -80,7 +81,7 @@ func (body *Book) UnmarshalJSON(data []byte) error {
 	}
 
 	if err := cmp.Or(
-		oas.Keys(data, 0, -1, false, "attrs", "author", "byLang", "codes", "copies", "editions", "isbn", "labels", "lang", "none", "pages", "related", "secret", "series", "sets", "shelves", "stock", "title", "weight"),
+		oas.Keys(data, 0, -1, false, "attrs", "author", "byLang", "codes", "copies", "editions", "isbn", "labels", "lang", "mark", "none", "pages", "related", "secret", "series", "sets", "shelves", "stock", "title", "weight"),
 		oas.Take(value.Copies, &value.plain.Copies, errCopiesIsRequired),
 	); err != nil {
 		return err
@@ -160,6 +161,7 @@ func (body Book) Validate() error {
 		validation.Field(&body.Editions, validation.By(oas.Unique)),
 		validation.Field(&body.Isbn, validation.Skip.When(reflect.ValueOf(body.Isbn).IsZero())),
 		validation.Field(&body.Labels, validation.Skip.When(body.Labels == nil), validation.Required, validation.Length(1, 2), validation.Each(validation.RuneLength(0, 3))),
+		validation.Field(&body.Mark, validation.Skip.When(body.Mark == ""), validation.Match(oas.Regexp("^[A-Z]{2}$"))),
 		validation.Field(&body.None, validation.Empty),
 		validation.Field(&body.Pages, validation.Each(validation.Required, validation.Min(1))),
 		validation.Field(&body.Related),

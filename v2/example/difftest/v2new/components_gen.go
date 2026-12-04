@@ -58,7 +58,7 @@ type Flag = bool
 
 type NewItem struct {
 	Attrs map[string]string `json:"attrs,omitzero" xml:"attrs,omitempty"`
-	Code  string            `json:"code" xml:"code"`
+	Code  string            `json:"code,omitzero" xml:"code,omitempty"`
 	Count int               `json:"count,omitzero" xml:"count,omitempty"`
 	ID    uuid.UUID         `json:"id" xml:"id"`
 	Kind  Kind              `json:"kind" xml:"kind"`

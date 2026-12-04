@@ -34,7 +34,7 @@ type CreateTransactionRequest struct {
 	Description   string               `json:"Description"`
 	Details       *string              `json:"Details,omitempty"`
 	Email         email.Email          `json:"Email"`
-	RegexParam    string               `json:"RegexParam"`
+	RegexParam    string               `json:"RegexParam,omitzero"`
 	Title         string               `json:"Title,omitzero"`
 	TransactionID uuid.UUID            `json:"TransactionID"`
 }
