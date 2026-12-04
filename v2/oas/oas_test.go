@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 	"testing/iotest"
+	"time"
 
 	"github.com/mikekonan/go-oas3/v2/oas"
 )
@@ -908,6 +909,63 @@ func TestParseErrorHidesValue(t *testing.T) {
 			}
 
 			mux.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/p"+tt.query, nil))
+			if got == nil || got.Error() != tt.want {
+				t.Fatalf("got %v, want %s", got, tt.want)
+			}
+		})
+	}
+}
+
+type codeBody struct {
+	Code int       `json:"code" xml:"code"`
+	At   time.Time `json:"at" xml:"at"`
+}
+
+type codeRequest struct {
+	oas.Request[opPut]
+	Body codeBody
+}
+
+// TestBodyErrorHidesValue: the text of a body that did not decode does not
+// show the value of the field, which may be writeOnly.
+func TestBodyErrorHidesValue(t *testing.T) {
+	const at = `parsing time "..." as "2006-01-02T15:04:05Z07:00": cannot parse "..." as "2006"`
+	tests := []struct {
+		ct   string
+		body string
+		want string
+	}{
+		{"application/json", `{"code":98765432109876543210}`, "json: cannot unmarshal number into Go struct field codeBody.code of type int"},
+		{"application/json", `{"code":4711.5}`, "json: cannot unmarshal number into Go struct field codeBody.code of type int"},
+		{"application/json", `{"at":"s3cret"}`, at},
+		{"application/xml", `<a><code>4711x</code></a>`, `strconv.ParseInt: parsing "...": invalid syntax`},
+		{"application/xml", `<a><at>s3cret</at></a>`, at},
+	}
+	for _, tt := range tests {
+		t.Run(tt.body, func(t *testing.T) {
+			var got error
+			mux := http.NewServeMux()
+			m := oas.NewMux(stdRouter{mux}, (*http.Request).PathValue, nil, oas.Observe(oas.ObserverFunc(func(_ context.Context, e oas.Event) {
+				if e.Kind == oas.EventParseFailed {
+					got = e.Result.Err()
+				}
+			})))
+			decode := oas.JSON[codeBody]
+			if tt.ct == "application/xml" {
+				decode = oas.XML[codeBody]
+			}
+
+			op := oas.Operation{Name: "Post", Method: http.MethodPost, Pattern: "/p", ContentType: tt.ct}
+			oas.Handle(m, op, func(r *codeRequest, p *oas.Parser) { p.Body(&r.Body, decode) }, func(context.Context, codeRequest) putResponse {
+				return oas.NewResponse[opPut]().Status(204).Build()
+			}).Free()
+			if err := m.Done(); err != nil {
+				t.Fatal(err)
+			}
+
+			r := httptest.NewRequest(http.MethodPost, "/p", strings.NewReader(tt.body))
+			r.Header.Set("Content-Type", tt.ct)
+			mux.ServeHTTP(httptest.NewRecorder(), r)
 			if got == nil || got.Error() != tt.want {
 				t.Fatalf("got %v, want %s", got, tt.want)
 			}

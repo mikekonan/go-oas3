@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Conv turns the raw text of a parameter into its Go value.
@@ -76,10 +77,10 @@ var (
 // defaultText is how OrDefault hands its text to set.
 type defaultText string
 
-// valueError is a parameter that did not convert, with a text that does
-// not show the value. The value may be a credential or a value that x-log
-// masks, and the text reaches the log line of the request. Unwrap gives
-// the cause as the converter returned it.
+// valueError is a parameter or a body that did not convert, with a text
+// that does not show the value. The value may be a credential or a value
+// that x-log masks, and the text reaches the log line of the request.
+// Unwrap gives the cause as the converter returned it.
 type valueError struct {
 	text string
 	err  error
@@ -824,7 +825,7 @@ func (p *Parser) Body[B any](dst *B, decode Decoder[B]) {
 	}
 
 	if err != nil {
-		p.fail(Event{Kind: EventParseFailed, In: InBody}, BodyUnmarshalFailed, err)
+		p.fail(Event{Kind: EventParseFailed, In: InBody}, BodyUnmarshalFailed, p.hideBody(err))
 
 		return
 	}
@@ -972,6 +973,37 @@ func (p *Parser) hideValue(raw string, err error) error {
 	}
 
 	return hideValue(raw, err)
+}
+
+// hideBody is hideValue for a body that did not decode: the texts of
+// encoding/json, strconv and time get the value of the field cut out. A
+// field may be writeOnly, or one that x-log masks. A decoder of an
+// x-go-type of your own keeps its text. -compat keeps the text of v1.
+func (p *Parser) hideBody(err error) error {
+	if p.c.m.laxBody {
+		return err
+	}
+
+	text := err.Error()
+	if e, ok := errors.AsType[*json.UnmarshalTypeError](err); ok {
+		safe := *e
+		safe.Value, _, _ = strings.Cut(e.Value, " ")
+		text = strings.Replace(text, e.Error(), safe.Error(), 1)
+	}
+
+	if e, ok := errors.AsType[*strconv.NumError](err); ok {
+		safe := *e
+		safe.Num = "..."
+		text = strings.Replace(text, e.Error(), safe.Error(), 1)
+	}
+
+	if e, ok := errors.AsType[*time.ParseError](err); ok {
+		safe := *e
+		safe.Value, safe.ValueElem = "...", "..."
+		text = strings.Replace(text, e.Error(), safe.Error(), 1)
+	}
+
+	return &valueError{text: text, err: err}
 }
 
 // hideValue takes raw out of the text of err: strconv names the function

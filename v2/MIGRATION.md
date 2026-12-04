@@ -443,6 +443,11 @@ The runtime needs no logging or tracing library:
   the line: `strconv.Atoi: invalid syntax`, or the text of the converter
   with the value cut out as `...`. `errors.Unwrap` gives the cause as the
   converter returned it. `-compat` keeps the text of v1.
+- The same holds for a body that does not decode, where a field may be
+  `writeOnly`: the texts of `encoding/json`, `strconv` and `time` lose the
+  value, as in `json: cannot unmarshal number into Go struct field
+  Locker.code of type int`. A decoder of an `x-go-type` of your own keeps
+  its text, so keep values out of it.
 - `oas.Trace(tracer)` starts a span per request. `oas.Tracer` and `oas.Span`
   are two small interfaces for an adapter. The span name is the method and
   the pattern, never the values of the path. The span ends with the
