@@ -600,13 +600,17 @@ func TestRequestBody(t *testing.T) {
 }
 
 // TestJSONShape: a JSON body nested deeper than the limit fails before it
-// is decoded; brackets in strings do not count. A key sent twice in one
-// object fails too, as readers differ on which value wins; a lax mux
-// keeps the last one, as encoding/json does.
+// is decoded; brackets in strings do not count. A body within the depth
+// whose bytes, counted once per object around them, weigh more than 8
+// times the body limit fails too. A key sent twice in one object fails,
+// as readers differ on which value wins; a lax mux keeps the last one, as
+// encoding/json does.
 func TestJSONShape(t *testing.T) {
 	nested := func(title string, depth int) string {
 		return `{"title":` + title + `,"x":` + strings.Repeat("[", depth-1) + strings.Repeat("]", depth-1) + "}"
 	}
+	// 33 objects in 199 bytes weigh 3366.
+	chain := strings.Repeat(`{"a":`, 33) + "1" + strings.Repeat("}", 33)
 	tests := []struct {
 		name string
 		opts []oas.Option
@@ -618,6 +622,9 @@ func TestJSONShape(t *testing.T) {
 		{"brackets in a string", nil, nested(`"\\\"[[{{"`, 64), "<nil>"},
 		{"own limit", []oas.Option{oas.JSONDepth(2)}, nested(`"t"`, 3), "the body is nested more than 2 levels deep"},
 		{"no limit", []oas.Option{oas.JSONDepth(0)}, nested(`"t"`, 500), "<nil>"},
+		{"too heavy", []oas.Option{oas.BodyLimit(200)}, chain, "the body nests too much data: 3366 bytes counted once per object around them, more than 1600"},
+		{"heavy, no body limit", []oas.Option{oas.BodyLimit(0)}, chain, "<nil>"},
+		{"heavy array", []oas.Option{oas.BodyLimit(200)}, `{"x":` + strings.Repeat("[", 60) + strings.Repeat("]", 60) + "}", "<nil>"},
 		{"key twice", nil, `{"title":"t","title":"u"}`, `an object in the body has the key "title" twice`},
 		{"key twice, escaped", nil, `{"title":"t","\u0074itle":"u"}`, `an object in the body has the key "title" twice`},
 		{"key twice, nested", nil, `{"title":"t","x":[{"a":1},{"b":{"c":2,"c":3}}]}`, `an object in the body has the key "c" twice`},

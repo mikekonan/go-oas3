@@ -136,9 +136,11 @@ var (
 
 // defaultBodyLimit is the size of a request body that BodyLimit does not
 // change, and defaultJSONDepth the nesting that JSONDepth does not change.
+// A JSON body may weigh jsonWeight times the body limit, see nesting.
 const (
 	defaultBodyLimit = 10 << 20
 	defaultJSONDepth = 64
+	jsonWeight       = 8
 )
 
 // NewMux starts a mux on r. path reads path parameters. failures answers
@@ -185,7 +187,9 @@ func RouteBy(pick func(op Operation) Router) Option {
 // limit. The default is 10 MiB. The mux reads the body before security,
 // because a guard may sign it, so without a limit anyone can make the
 // service hold any amount of data. A larger body fails as Invalid; its
-// error is *http.MaxBytesError.
+// error is *http.MaxBytesError. A JSON body also fails when its bytes,
+// each counted once for every object around it, come to more than 8 times
+// the limit: see JSONDepth.
 func BodyLimit(n int64) Option {
 	return func(m *Mux) {
 		m.bodyLimit = n
@@ -198,6 +202,8 @@ func BodyLimit(n int64) Option {
 // itself, such as a tree, reads the rest of the body again at each level,
 // so without a limit one deep body costs seconds of CPU. A typed guard
 // runs after the body is decoded, so the cost comes before the token check.
+// Within the depth a large body nested deep still costs a decode per
+// level, so BodyLimit bounds the weight of the body as well.
 func JSONDepth(n int) Option {
 	return func(m *Mux) {
 		m.jsonDepth = n
@@ -392,6 +398,12 @@ func (m *Mux) readBody(c *call, op *Operation) (body []byte, bodyErr error) {
 	c.r.Body = io.NopCloser(bytes.NewReader(data))
 	want, got := op.ContentType, c.r.Header.Get("Content-Type")
 	readJSON := media.Of(want) == media.JSON && !op.BodyAsIs
+	var deepest int
+	var weight int64
+	if readJSON {
+		deepest, weight = nesting(data)
+	}
+
 	switch {
 	case err != nil:
 		bodyErr = err
@@ -399,8 +411,10 @@ func (m *Mux) readBody(c *call, op *Operation) (body []byte, bodyErr error) {
 		bodyErr = fmt.Errorf("content type %q is not %s", got, want)
 	case len(data) > 0 && !m.laxBody && readJSON && media.Of(got) != media.JSON:
 		bodyErr = fmt.Errorf("content type %q is not a JSON type", got)
-	case m.jsonDepth > 0 && readJSON && tooDeep(data, m.jsonDepth):
+	case m.jsonDepth > 0 && deepest > m.jsonDepth:
 		bodyErr = fmt.Errorf("the body is nested more than %d levels deep", m.jsonDepth)
+	case m.bodyLimit > 0 && weight > jsonWeight*m.bodyLimit:
+		bodyErr = fmt.Errorf("the body nests too much data: %d bytes counted once per object around them, more than %d", weight, jsonWeight*m.bodyLimit)
 	case !m.laxBody && readJSON:
 		if key, ok := repeatedKey(data); ok {
 			bodyErr = fmt.Errorf("an object in the body has the key %s twice", strconv.Quote(key))
@@ -410,11 +424,15 @@ func (m *Mux) readBody(c *call, op *Operation) (body []byte, bodyErr error) {
 	return data, bodyErr
 }
 
-// tooDeep: objects and arrays in the JSON text data nest more than limit
-// levels deep. data need not be valid: the decoder checks that.
-func tooDeep(data []byte, limit int) bool {
-	depth, inString, escaped := 0, false, false
+// nesting gives how deep objects and arrays nest in the JSON text data,
+// and its weight: each byte counted once for every object around it. The
+// decoder of a type with its own UnmarshalJSON reads the bytes of its
+// object again, so the weight is about the work of decoding data. data
+// need not be valid: the decoder checks that.
+func nesting(data []byte) (deepest int, weight int64) {
+	depth, objects, inString, escaped := 0, 0, false, false
 	for _, b := range data {
+		weight += int64(objects)
 		if inString {
 			switch {
 			case escaped:
@@ -431,17 +449,22 @@ func tooDeep(data []byte, limit int) bool {
 		switch b {
 		case '"':
 			inString = true
-		case '{', '[':
+		case '{':
+			objects++
 			depth++
-			if depth > limit {
-				return true
-			}
-		case '}', ']':
-			depth--
+		case '[':
+			depth++
+		case '}':
+			objects = max(objects-1, 0)
+			depth = max(depth-1, 0)
+		case ']':
+			depth = max(depth-1, 0)
 		}
+
+		deepest = max(deepest, depth)
 	}
 
-	return false
+	return deepest, weight
 }
 
 // repeatedKey finds a key that one object in the JSON text data has twice.

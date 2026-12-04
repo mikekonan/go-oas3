@@ -695,6 +695,13 @@ unless the item says otherwise.
   The decoder of a type that holds itself, such as a tree, reads the rest
   of the body again at each level, so without a limit one deep body can
   hold a CPU for seconds.
+- Within that depth a large body nested deep still costs one decode per
+  level. So a JSON body also fails before it is decoded when its bytes,
+  each counted once for every object around it, come to more than 8 times
+  the body limit. A flat body of the full limit passes, and so does a body
+  of 1 MiB nested 64 objects deep. The decode of the heaviest body that
+  passes costs about three times that of a flat body of the same size.
+  `oas.BodyLimit(0)` turns this check off with the size limit.
 - A JSON request body in which one object has the same key twice fails as
   a bad request: `{"a":1,"a":2}`, also when one of the keys is written
   with escapes. The same key in two different objects is fine. v1 kept
