@@ -740,7 +740,10 @@ func (c *call) respond(w http.ResponseWriter, x reply) {
 
 	c.emit(Event{Kind: EventHandled})
 
-	if c.op.NoContent {
+	// HTTP has no body on 204 and 304: net/http fails the write, and a
+	// Content-Type would name a body that is not there.
+	if c.op.NoContent || x.status == http.StatusNoContent || x.status == http.StatusNotModified {
+		x.body = nil
 		if !c.finished(w, x, nil) {
 			return
 		}

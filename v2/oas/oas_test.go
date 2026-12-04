@@ -363,6 +363,8 @@ func TestRespond(t *testing.T) {
 			"internal server error\n", [2]string{}, "MarshalFailed:status 202 is not declared"},
 		{"default with no status", func(req putRequest) putResponse { return putOther.Status(42).Body(req.Body) }, 500,
 			"internal server error\n", [2]string{}, "MarshalFailed:status 42 is not declared"},
+		{"default with 204 and a body", func(req putRequest) putResponse { return putOther.Status(204).Body(req.Body) }, 204,
+			"", [2]string{"Content-Type", ""}, "ServiceCompleted"},
 		// net/http would send 103 before the response and then 200.
 		{"default with a 1xx", func(req putRequest) putResponse { return putOther.Status(103).Body(req.Body) }, 500,
 			"internal server error\n", [2]string{}, "MarshalFailed:status 103 is not declared"},

@@ -807,7 +807,9 @@ unless the item says otherwise.
   The content such a status declares is left out, so its reply variable is
   a plain response with no `Body` step and no `Content-Type`. v1 gave it a
   body that never went out and a `Content-Type` on `204`. The served spec
-  keeps the content. With `-compat` the reply is as in v1.
+  keeps the content. With `-compat` the reply is as in v1. A `default` or
+  free response with `204` or `304` goes out without its body and without
+  `Content-Type`, in both modes.
 
 - A response header is a string, a number, a boolean or a list of them;
   another schema, such as an object, stops generation. v1 sent an empty
