@@ -119,7 +119,7 @@ func (s StatusSpec) Cookies() StatusSpec {
 // field of req.Steps for its result, nil when the spec gives it no type.
 func (r *Route[P]) Step[In any, R any](name string, at Point, args []string, s Step[In, R], bind func(req P) (In, *R)) *Route[P] {
 	finisher, _ := s.(Finisher[R])
-	r.steps = append(r.steps, routeStep[P]{name: name, at: at, run: func(ctx context.Context, req P) (pass, error) {
+	r.addStep(routeStep[P]{name: name, at: at, run: func(ctx context.Context, req P) (pass, error) {
 		in, dst := bind(req)
 		res, err := s.Before(ctx, in, args)
 		if err != nil {
@@ -166,6 +166,13 @@ func (r *Route[P]) Free() *Route[P] {
 	r.rt.free = true
 
 	return r
+}
+
+// addStep adds a step and its name, which Mount checks against
+// PassBadRequests.
+func (r *Route[P]) addStep(s routeStep[P]) {
+	r.steps = append(r.steps, s)
+	r.rt.steps = append(r.rt.steps, s.name)
 }
 
 // steps runs the steps of one point. It is false when a step ended the

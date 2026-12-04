@@ -201,7 +201,7 @@ func TestStepAnswers(t *testing.T) {
 	}{
 		{"miss", "/books/3", "t-alice", 200, "miss", `{"hold":"","key":"book-3","op":"get 3"}`, 1, ""},
 		{"hit", "/books/3", "t-alice", 200, "hit", `{"hold":"","key":"book-3","op":"get 3"}`, 1, ""},
-		{"hit skips the guard", "/books/3", "t-eve", 200, "hit", `{"hold":"","key":"book-3","op":"get 3"}`, 1, ""},
+		{"hit skips the guard: a wrong token gets it", "/books/3", "t-eve", 200, "hit", `{"hold":"","key":"book-3","op":"get 3"}`, 1, ""},
 		{"404 is not kept", "/books/404", "t-alice", 404, "", `{"error":"no such book"}`, 2, ""},
 		{"404 again", "/books/404", "t-alice", 404, "", `{"error":"no such book"}`, 3, ""},
 		{"undeclared status", "/books/8", "t-alice", 500, "", "internal server error", 3, ""},
@@ -245,6 +245,23 @@ func TestStepsRequired(t *testing.T) {
 	}, failures{})
 	if err == nil || !strings.Contains(err.Error(), "Steps.Hold") || !strings.Contains(err.Error(), "Steps.Cache") ||
 		!strings.Contains(err.Error(), "Steps.Loans.Key") || !strings.Contains(err.Error(), "Steps.Loans.Store") {
+		t.Fatalf("mount: %v", err)
+	}
+}
+
+// TestPassWithSteps: a bad request that PassBadRequests passes would reach
+// the handler without the steps, so Mount refuses it for an operation with
+// steps.
+func TestPassWithSteps(t *testing.T) {
+	err := Mount(chi.NewRouter(), Services{
+		SecuritySchemas: SecuritySchemas{Token: tokens},
+		Steps:           Steps{Trail: trail{j: &journal{}}, Hold: &hold{j: &journal{}}, Note: note{}, Cache: &cache{}, Loans: loans(&memStore{})},
+		Books:           booksService{calls: &atomic.Int32{}},
+		Loans:           loansService{calls: &atomic.Int32{}},
+		Health:          healthService{},
+		Shelves:         shelvesService{},
+	}, failures{}, oas.PassBadRequests("GetBooksID"))
+	if err == nil || !strings.Contains(err.Error(), "PassBadRequests: operation GetBooksID has steps (Cache)") {
 		t.Fatalf("mount: %v", err)
 	}
 }

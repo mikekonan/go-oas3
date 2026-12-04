@@ -87,9 +87,12 @@ type Mux struct {
 }
 
 type route struct {
-	op       Operation
-	fails    []FailStatus
-	pass     bool
+	op    Operation
+	fails []FailStatus
+	pass  bool
+	// steps are the names of the steps of the route, which do not run on a
+	// request that does not parse.
+	steps    []string
 	branches [][]scheme
 	// answers are the statuses the steps and the free response of the
 	// route may answer with.
@@ -243,6 +246,12 @@ func (m *Mux) Done() error {
 	for _, rt := range m.routes {
 		m.resolve(rt)
 		rt.pass = m.passAll || m.pass[rt.op.Name]
+		// A passed bad request would reach the handler without the steps,
+		// such as a check of access or idempotency.
+		if rt.pass && len(rt.steps) > 0 {
+			m.errs = append(m.errs, fmt.Errorf("PassBadRequests: operation %s has steps (%s), which do not run on a bad request: name the operations without steps",
+				rt.op.Name, strings.Join(rt.steps, ", ")))
+		}
 	}
 
 	for _, name := range slices.Sorted(maps.Keys(m.pass)) {

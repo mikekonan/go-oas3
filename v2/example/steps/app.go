@@ -79,7 +79,8 @@ type (
 	// got, which changes nothing for the handler.
 	note struct{}
 	// cache answers a book it has seen without the guard and the handler: it
-	// runs before security.
+	// runs before security, so a wrong token gets the book too. Keep there
+	// only what anyone may see.
 	cache struct {
 		mu   sync.Mutex
 		seen map[string]entry

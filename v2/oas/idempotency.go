@@ -98,7 +98,7 @@ type report struct {
 // Idempotent binds a group of x-go-idempotency. busy and mismatch are the
 // statuses the spec chose for the operation.
 func (r *Route[P]) Idempotent[In Input](name string, g Idempotency[In], busy int, mismatch int, bind func(req P) In) *Route[P] {
-	r.steps = append(r.steps, routeStep[P]{name: name, at: AfterSecurity, run: func(ctx context.Context, req P) (pass, error) {
+	r.addStep(routeStep[P]{name: name, at: AfterSecurity, run: func(ctx context.Context, req P) (pass, error) {
 		return g.before(ctx, name, bind(req), busy, mismatch)
 	}})
 

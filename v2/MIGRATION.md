@@ -116,7 +116,8 @@ bad requests reach the service, and `x-audience` is optional.
   the operation declares none of them, the client gets 500 and the observer
   an `EventUndeclared` event. `oas.PassBadRequests("GetItems")` passes the
   bad requests of one operation to the service, as v1 did; without names it
-  passes all of them.
+  passes all of them. `Mount` fails when it would pass the bad requests of
+  an operation with steps, as the steps do not run on them, see below.
 - A service returns an error with `req.Fail(err)`. The classifier of the
   service, set once with `oas.Classify`, tells the class of the error, and
   the class picks the status in the same way. An error that the classifier
@@ -260,14 +261,17 @@ Before(ctx context.Context, in In, args []string) (R, error)
   - `return zero, oas.Answer(status, header, body)`: the step answers
     instead of the handler. The status, the headers and the `Content-Type`
     must be ones the operation declares, otherwise the client gets 500.
-    An answer at `beforeSecurity` goes out without the guards, so use that
-    point only for data that any caller with credentials may see.
+    An answer at `beforeSecurity` goes out without the guards: a request
+    with any value in the credential slot, also a wrong one, gets it. So
+    use that point only for data that anyone may see.
 - A step that also implements `oas.Finisher[R]` sees the response, as a
   guard does. `Finish` runs once for each `Before` that passed, the last
   step first. It runs on failures too, and also when the response is a
   plain 500 or the handler panics; then it can only clean up.
-- A request that does not parse runs no steps, also under
-  `oas.PassBadRequests`. A request that a guard rejects runs no
+- A request that does not parse runs no steps. So `Mount` fails when
+  `oas.PassBadRequests` names an operation with steps, or names none and
+  the spec has one: the handler would get the bad request without its
+  steps, such as a check of access. A request that a guard rejects runs no
   `afterSecurity` steps.
 - Generation stops when an operation lists a step that `components`
   does not declare, lists a step twice, or turns off with `false` a step
@@ -639,8 +643,10 @@ unless the item says otherwise.
     the name of the root element; a type without it writes its Go name and
     reads any root. Without `-compat` an inline body that merges one `$ref`
     with more, such as `allOf: [$ref: Line]` beside `required: [unit]`, has
-    the root element of that `$ref`: its `xml.name`, else its Go name. v1
-    wrote the name of the body type, such as `PostLines200TextXml`.
+    the root element of that `$ref`: its `xml.name`, else its Go name. It
+    checks that name, as a type with `xml.name` does, also where a body of
+    the `$ref` alone reads any root. v1 wrote the name of the body type,
+    such as `PostLines200TextXml`.
     A required element is checked, as a required JSON key
     is. An XML body with a string schema goes as it is. Elements go out in
     the order of the property names, see below for the ones that may be
