@@ -1,0 +1,11 @@
+# category: spec-shape
+# The first tag names the service of the operation.
+# want: GET /parcels: tag: "" gives the Go name "", which is not an exported Go name
+openapi: 3.0.3
+info: {title: t, version: 1.0.0, x-audience: company-internal}
+paths:
+  /parcels:
+    get:
+      tags: [""]
+      responses:
+        "204": {description: none}

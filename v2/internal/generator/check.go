@@ -293,14 +293,22 @@ func (generator *Generator) headerValue(s *openapi3.Schema, list bool) bool {
 // backslash or another such character, and a comma starts the options.
 func (generator *Generator) nameRules(swagger *openapi3.T, ops []operation) []error {
 	var errs []error
+	exported := func(where string, name string, goName string) bool {
+		if first, _ := utf8.DecodeRuneInString(goName); !unicode.IsUpper(first) {
+			errs = append(errs, fmt.Errorf("%s: %q gives the Go name %q, which is not an exported Go name", where, name, goName))
+
+			return false
+		}
+
+		return true
+	}
+
 	fields := func(where string, names []string, keys bool) {
 		seen := map[string]string{}
 		for _, name := range names {
 			field := generator.normalizer.normalize(name)
-			first, _ := utf8.DecodeRuneInString(field)
 			switch {
-			case !unicode.IsUpper(first):
-				errs = append(errs, fmt.Errorf("%s: %q gives the Go name %q, which is not an exported Go name", where, name, field))
+			case !exported(where, name, field):
 			case field == "Validate" || field == "UnmarshalJSON":
 				errs = append(errs, fmt.Errorf("%s: %q gives the Go name %s, which is a method of the generated type", where, name, field))
 			case seen[field] != "":
@@ -315,9 +323,35 @@ func (generator *Generator) nameRules(swagger *openapi3.T, ops []operation) []er
 		}
 	}
 
+	for _, name := range sortedMapKeys(swagger.Components.Schemas) {
+		exported("components.schemas", name, generator.normalizer.normalize(name))
+	}
+
 	for _, v := range eachSchema(swagger, ops) {
 		if v.fresh && len(v.ref.Value.Properties) > 0 {
 			fields(v.where, sortedMapKeys(v.ref.Value.Properties), true)
+		}
+	}
+
+	tags := map[string]bool{}
+	for _, o := range ops {
+		if len(o.op.Tags) > 0 && !tags[o.op.Tags[0]] {
+			tags[o.op.Tags[0]] = true
+			exported(fmt.Sprintf("%s %s: tag", o.method, o.path), o.op.Tags[0], o.tag)
+		}
+
+		if o.op.Responses == nil {
+			continue
+		}
+
+		for _, status := range sortedMapEntries(o.op.Responses.Map()) {
+			if status.Value == nil || status.Value.Value == nil {
+				continue
+			}
+
+			for _, name := range sortedMapKeys(status.Value.Value.Headers) {
+				exported(fmt.Sprintf("%s %s: response %s: header", o.method, o.path, status.Key), name, generator.normalizer.normalize(name))
+			}
 		}
 	}
 
