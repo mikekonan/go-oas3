@@ -393,7 +393,7 @@ func (query GetBooksRequestQuery) GetWait() time.Duration {
 
 func (query GetBooksRequestQuery) Validate() error {
 	return validation.ValidateStruct(&query,
-		validation.Field(&query.Count, validation.Min(1)),
+		validation.Field(&query.Count, validation.Min(1), validation.By(oas.MultipleOf("3"))),
 		validation.Field(&query.Ids, validation.By(oas.Unique), validation.Each(validation.Required, validation.Min(1))),
 		validation.Field(&query.Isbn, validation.Skip.When(query.Isbn == ""), validation.Match(oas.Regexp("^[0-9]{10}$"))),
 		validation.Field(&query.Isbns, validation.Skip.When(reflect.ValueOf(query.Isbns).IsZero())),

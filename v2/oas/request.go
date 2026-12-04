@@ -167,27 +167,22 @@ func Unique(list any) error {
 
 // MultipleOf is the check of multipleOf: the value divided by base is a
 // whole number. Both are compared as the decimals they are written as, so
-// 0.3 is a multiple of 0.1, which float64 division gets wrong. N is the Go
-// type of the value: int for an integer, float64 for a number. The value
-// may also come as a pointer, which passes when nil.
-func MultipleOf[N int | float64](base string) func(value any) error {
+// 0.3 is a multiple of 0.1, which float64 division gets wrong. The value is
+// read in its JSON form, so any number type passes, also a named type of a
+// schema such as Count, and so does a pointer to one. A nil pointer passes.
+func MultipleOf(base string) func(value any) error {
 	return func(value any) error {
-		n, ok := value.(N)
-		if p, isPointer := value.(*N); isPointer {
-			if p == nil {
-				return nil
-			}
-
-			n, ok = *p, true
+		text, err := json.Marshal(value)
+		if err != nil {
+			return fmt.Errorf("multipleOf cannot read a %T: %w", value, err)
 		}
 
-		if !ok {
-			return fmt.Errorf("multipleOf cannot check a %T", value)
+		if string(text) == "null" {
+			return nil
 		}
 
-		text := fmt.Sprint(n)
 		b, okBase := new(big.Rat).SetString(base)
-		r, okValue := new(big.Rat).SetString(text)
+		r, okValue := new(big.Rat).SetString(string(text))
 		if !okBase || !okValue || b.Sign() <= 0 {
 			return fmt.Errorf("multipleOf cannot divide %s by %s", text, base)
 		}

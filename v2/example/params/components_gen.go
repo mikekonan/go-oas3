@@ -51,6 +51,8 @@ type Book struct {
 	Codes    []string           `json:"codes,omitzero" xml:"codes,omitempty"`
 	Copies   int                `json:"copies" xml:"copies"`
 	Editions []Edition          `json:"editions,omitzero" xml:"editions,omitempty"`
+	Half     Half               `json:"half" xml:"half"`
+	Halves   []Half             `json:"halves,omitzero" xml:"halves,omitempty"`
 	Isbn     Isbn               `json:"isbn" xml:"isbn"`
 	Labels   map[string]string  `json:"labels,omitzero" xml:"labels,omitempty"`
 	Lang     string             `json:"lang" xml:"lang"`
@@ -81,7 +83,7 @@ func (body *Book) UnmarshalJSON(data []byte) error {
 	}
 
 	if err := cmp.Or(
-		oas.Keys(data, 0, -1, false, "attrs", "author", "byLang", "codes", "copies", "editions", "isbn", "labels", "lang", "mark", "none", "pages", "related", "secret", "series", "sets", "shelves", "stock", "title", "weight"),
+		oas.Keys(data, 0, -1, false, "attrs", "author", "byLang", "codes", "copies", "editions", "half", "halves", "isbn", "labels", "lang", "mark", "none", "pages", "related", "secret", "series", "sets", "shelves", "stock", "title", "weight"),
 		oas.Take(value.Copies, &value.plain.Copies, errCopiesIsRequired),
 	); err != nil {
 		return err
@@ -159,6 +161,8 @@ func (body Book) Validate() error {
 		validation.Field(&body.ByLang),
 		validation.Field(&body.Codes, validation.Each(validation.Required, validation.Match(oas.Regexp("^[A-Z]{3}$")))),
 		validation.Field(&body.Editions, validation.By(oas.Unique)),
+		validation.Field(&body.Half, validation.By(oas.MultipleOf("0.5"))),
+		validation.Field(&body.Halves, validation.Each(validation.By(oas.MultipleOf("0.5")))),
 		validation.Field(&body.Isbn, validation.Skip.When(reflect.ValueOf(body.Isbn).IsZero())),
 		validation.Field(&body.Labels, validation.Skip.When(body.Labels == nil), validation.Required, validation.Length(1, 2), validation.Each(validation.RuneLength(0, 3))),
 		validation.Field(&body.Mark, validation.Skip.When(body.Mark == ""), validation.Match(oas.Regexp("^[A-Z]{2}$"))),
@@ -168,9 +172,9 @@ func (body Book) Validate() error {
 		validation.Field(&body.Series, validation.Skip.When(reflect.ValueOf(body.Series).IsZero())),
 		validation.Field(&body.Sets, validation.Each()),
 		validation.Field(&body.Shelves, validation.Each(validation.Required, validation.Length(1, 0), validation.By(oas.Unique), validation.Each(validation.Required, validation.RuneLength(1, 0)))),
-		validation.Field(&body.Stock, validation.By(oas.MultipleOf[int]("5"))),
+		validation.Field(&body.Stock, validation.By(oas.MultipleOf("5"))),
 		validation.Field(&body.Title, validation.Skip.When(body.Title == ""), validation.RuneLength(2, 0), validation.Match(oas.Regexp("^[A-Z]"))),
-		validation.Field(&body.Weight, validation.By(oas.MultipleOf[float64]("0.1"))),
+		validation.Field(&body.Weight, validation.By(oas.MultipleOf("0.1"))),
 		validation.Field(&body.Copies, validation.Required, validation.Min(1)))
 }
 
@@ -348,6 +352,8 @@ func (body Edition) Validate() error {
 	return validation.ValidateStruct(&body,
 		validation.Field(&body.Year, validation.Required, validation.Min(1450)))
 }
+
+type Half float64
 
 type Label struct {
 	Code   *string        `json:"code" xml:"code"`

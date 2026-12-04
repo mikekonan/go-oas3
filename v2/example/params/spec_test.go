@@ -38,7 +38,7 @@ func TestSpecFor(t *testing.T) {
 			audience: oas.ComponentInternal,
 			show:     func(ext string) bool { return ext == "x-rate-limit" || ext == "x-go-type" },
 			ops:      all,
-			schemas:  []string{"Book", "Copy", "Count", "Edition", "Kind", "Member", "Problem", "Rack", "Seen", "Series", "Shelved", "Title"},
+			schemas:  []string{"Book", "Copy", "Count", "Edition", "Half", "Kind", "Member", "Problem", "Rack", "Seen", "Series", "Shelved", "Title"},
 			schemes:  []string{"Session", "Token"},
 			tags:     []string{"books", "shelves", "members"},
 			has:      []string{`"x-rate-limit"`, `"x-sign"`, `"x-trace":{"description":"a header`},
@@ -53,7 +53,7 @@ func TestSpecFor(t *testing.T) {
 		{
 			audience: oas.ExternalPartner,
 			ops:      []string{"get /books/{id}"},
-			schemas:  []string{"Book", "Edition", "Problem", "Series", "Title"},
+			schemas:  []string{"Book", "Edition", "Half", "Problem", "Series", "Title"},
 			tags:     []string{"books"},
 		},
 		{audience: oas.ExternalPublic, ops: []string{"get /books/{id}"}},

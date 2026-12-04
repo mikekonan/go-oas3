@@ -750,12 +750,8 @@ func (generator *Generator) multipleRule(v *openapi3.Schema) []jen.Code {
 	}
 
 	base := strconv.FormatFloat(*v.MultipleOf, 'g', -1, 64)
-	goType := jen.Float64()
-	if isSchemaType(v.Type, "integer") {
-		goType = jen.Int()
-	}
 
-	return []jen.Code{jen.Qual(ozzoPkg, "By").Call(jen.Qual(oasPkg, "MultipleOf").Types(goType).Call(jen.Lit(base)))}
+	return []jen.Code{jen.Qual(ozzoPkg, "By").Call(jen.Qual(oasPkg, "MultipleOf").Call(jen.Lit(base)))}
 }
 
 // bounds are the Min and Max rules of a number. The Go type of an int32 is

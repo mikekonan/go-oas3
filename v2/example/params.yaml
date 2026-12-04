@@ -459,6 +459,10 @@ components:
     Count:
       type: integer
       minimum: 1
+      multipleOf: 3
+    Half:
+      type: number
+      multipleOf: 0.5
     Shelved:
       type: boolean
       x-go-pointer: true
@@ -522,6 +526,10 @@ components:
           additionalProperties: {type: string, maxLength: 3}
         weight: {type: number, multipleOf: 0.1}
         stock: {type: integer, multipleOf: 5}
+        half: {$ref: '#/components/schemas/Half'}
+        halves:
+          type: array
+          items: {$ref: '#/components/schemas/Half'}
         mark: {type: string, pattern: '^[A-Z]{2}$'}
         isbn: {type: string, x-go-type: Isbn}
         related:
