@@ -206,6 +206,8 @@ components:
           type: string
           enum: [air, sea]
           xml: {attribute: true}
+        stamp: {type: string, format: byte, maxLength: 4}
+        sig: {type: string, format: byte, maxLength: 4, xml: {attribute: true}}
         seals:
           type: array
           items:

@@ -118,6 +118,14 @@ func TestMedia(t *testing.T) {
 		{"xml nested element twice", "POST", "/manifests", "text/xml", "<manifest><Ref>r1</Ref><line><qty>9</qty><qty>2</qty></line></manifest>", 400, "", ""},
 		{"xml object twice", "POST", "/manifests", "text/xml",
 			"<manifest><Ref>r1</Ref><carrier><name>c1</name></carrier><carrier><name>c2</name></carrier></manifest>", 400, "", ""},
+		// maxLength 4 counts the base64 text, so the value holds at most 3 bytes:
+		// the 4 bytes of the text itself would fail.
+		{"xml base64", "POST", "/manifests", "text/xml", `<manifest sig="aGk="><Ref>r1</Ref><stamp>aGk=</stamp></manifest>`,
+			200, "text/xml", `<manifest sig="aGk="><Ref>r1</Ref><stamp>aGk=</stamp></manifest>`},
+		{"xml base64 split into lines", "POST", "/manifests", "text/xml", "<manifest><Ref>r1</Ref><stamp>\n  aG\n  k=\n</stamp></manifest>",
+			200, "text/xml", "<manifest><Ref>r1</Ref><stamp>aGk=</stamp></manifest>"},
+		{"xml element not base64", "POST", "/manifests", "text/xml", "<manifest><Ref>r1</Ref><stamp>%%</stamp></manifest>", 400, "", ""},
+		{"xml attribute not base64", "POST", "/manifests", "text/xml", `<manifest sig="%%"><Ref>r1</Ref></manifest>`, 400, "", ""},
 		{"xml attribute twice", "POST", "/manifests", "text/xml", `<manifest mode="sea" mode="air"><Ref>r1</Ref></manifest>`, 400, "", ""},
 		{"text enum", "POST", "/grades", "text/plain", "high", 204, "", ""},
 		{"text off enum", "POST", "/grades", "text/plain", "mid", 400, "", ""},

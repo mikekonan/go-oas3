@@ -409,6 +409,12 @@ func (typ *Type) fillValueType(into *jen.Statement, parentTypeName string, typeN
 
 		switch schema.Format {
 		case "byte":
+			if typ.xml && !typ.config.Compat {
+				// encoding/xml takes the text of a []byte as it is.
+				into.Qual(oasPkg, "Base64")
+				return
+			}
+
 			into.Index().Byte()
 			return
 		case "binary":

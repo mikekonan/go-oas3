@@ -2,6 +2,7 @@ package oas
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"encoding/xml"
 	"errors"
@@ -296,6 +297,56 @@ func Attrs(start xml.StartElement) error {
 		seen[a.Name] = true
 	}
 
+	return nil
+}
+
+// Base64 is a value of format byte in a spec with XML. encoding/json reads
+// and writes a []byte as base64, as the format says, but encoding/xml takes
+// its text as it is. These methods make XML use base64 too; JSON does not
+// see them.
+type Base64 []byte
+
+// MarshalXML writes the element as base64.
+func (b Base64) MarshalXML(e *xml.Encoder, start xml.StartElement) error {
+	return e.EncodeElement(base64.StdEncoding.EncodeToString(b), start)
+}
+
+// UnmarshalXML reads the element as base64.
+func (b *Base64) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	var text string
+	if err := d.DecodeElement(&text, &start); err != nil {
+		return err
+	}
+
+	return b.decode(text)
+}
+
+// MarshalXMLAttr writes the attribute as base64.
+func (b Base64) MarshalXMLAttr(name xml.Name) (xml.Attr, error) {
+	return xml.Attr{Name: name, Value: base64.StdEncoding.EncodeToString(b)}, nil
+}
+
+// UnmarshalXMLAttr reads the attribute as base64.
+func (b *Base64) UnmarshalXMLAttr(attr xml.Attr) error {
+	return b.decode(attr.Value)
+}
+
+// decode skips XML whitespace, as XML Schema does in base64Binary, so a
+// value split into lines reads.
+func (b *Base64) decode(text string) error {
+	text = strings.Map(func(r rune) rune {
+		if r == ' ' || r == '\t' || r == '\r' || r == '\n' {
+			return -1
+		}
+
+		return r
+	}, text)
+	out, err := base64.StdEncoding.DecodeString(text)
+	if err != nil {
+		return fmt.Errorf("not base64: %w", err)
+	}
+
+	*b = out
 	return nil
 }
 

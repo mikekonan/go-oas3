@@ -395,7 +395,7 @@ type Label struct {
 	None   string         `json:"none" xml:"none"`
 	Note   *string        `json:"note,omitzero" xml:"note,omitempty"`
 	Shade  LabelShadeEnum `json:"shade,omitzero" xml:"shade,omitempty"`
-	Stamp  []byte         `json:"stamp,omitzero" xml:"stamp,omitempty"`
+	Stamp  oas.Base64     `json:"stamp,omitzero" xml:"stamp,omitempty"`
 	Tag    *string        `json:"tag,omitzero" xml:"tag,omitempty"`
 	Weight *int           `json:"weight,omitzero" xml:"weight,omitempty"`
 }
@@ -433,7 +433,7 @@ func (body *Label) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 		None   []string         `xml:"none"`
 		Note   []*string        `xml:"note"`
 		Shade  []LabelShadeEnum `xml:"shade"`
-		Stamp  [][]byte         `xml:"stamp"`
+		Stamp  []oas.Base64     `xml:"stamp"`
 		Tag    []*string        `xml:"tag"`
 		Weight []*int           `xml:"weight"`
 		Code   []*string        `xml:"code"`
@@ -769,7 +769,7 @@ func (body Problem) Validate() error {
 }
 
 type Rack struct {
-	Blob  []byte         `json:"blob" xml:"blob"`
+	Blob  oas.Base64     `json:"blob" xml:"blob"`
 	Extra []string       `json:"extra,omitzero" xml:"extra,omitempty"`
 	Notes []string       `json:"notes" xml:"notes"`
 	Sizes map[string]int `json:"sizes" xml:"sizes"`
@@ -780,7 +780,7 @@ func (body *Rack) UnmarshalJSON(data []byte) error {
 	type plain Rack
 	type rack struct {
 		plain
-		Blob  *[]byte         `json:"blob" xml:"blob"`
+		Blob  *oas.Base64     `json:"blob" xml:"blob"`
 		Notes *[]string       `json:"notes" xml:"notes"`
 		Sizes *map[string]int `json:"sizes" xml:"sizes"`
 		Tags  *[]string       `json:"tags" xml:"tags"`
@@ -810,7 +810,7 @@ func (body *Rack) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 	type plain Rack
 	type rack struct {
 		plain
-		Blob  [][]byte         `xml:"blob"`
+		Blob  []oas.Base64     `xml:"blob"`
 		Notes *[]string        `json:"notes" xml:"notes"`
 		Sizes []map[string]int `xml:"sizes"`
 		Tags  *[]string        `json:"tags" xml:"tags"`
@@ -838,7 +838,7 @@ func (body *Rack) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 func (body Rack) MarshalJSON() ([]byte, error) {
 	type plain Rack
 	if body.Blob == nil {
-		body.Blob = []byte{}
+		body.Blob = oas.Base64{}
 	}
 
 	if body.Sizes == nil {

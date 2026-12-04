@@ -721,6 +721,14 @@ unless the item says otherwise.
   repeat its items, and the wrapper of a list may still come twice: its
   items join. Elements and attributes match by their local name, as in
   v1: a namespace is not checked. With `-compat` the last one still wins.
+- A value of `format: byte` in XML is base64, as in JSON: the element
+  or attribute `aGk=` holds the bytes `hi`, and a value that is not
+  base64 fails as a bad request. Whitespace in it is skipped, as XML
+  Schema does, so a value split into lines reads. Without `-compat` such
+  a value has the type `oas.Base64` in a spec with XML; it is a `[]byte`
+  that encoding/xml reads and writes as base64, and JSON reads and writes
+  it as any `[]byte`. v1 read and wrote the text as it is, so `aGk=` held
+  the four bytes of the text, and a value of other bytes went out broken.
 
 - An optional property leaves a zero value that its schema does not allow off the wire:
   `null` for a nil list, map, pointer or value of any type, unless the

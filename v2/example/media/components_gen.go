@@ -113,6 +113,8 @@ type Manifest struct {
 	Lines   []Line           `json:"lines,omitempty" xml:"line,omitempty"`
 	Mode    ManifestModeEnum `json:"mode,omitzero" xml:"mode,attr,omitempty"`
 	Seals   []Seal           `json:"seals,omitempty" xml:"seal,omitempty"`
+	Sig     oas.Base64       `json:"sig,omitzero" xml:"sig,attr,omitempty"`
+	Stamp   oas.Base64       `json:"stamp,omitzero" xml:"stamp,omitempty"`
 	Stops   []string         `json:"stops,omitempty" xml:"stops>stop,omitempty"`
 	Token   string           `json:"token,omitzero" xml:"token,omitempty"`
 }
@@ -131,7 +133,7 @@ func (body *Manifest) UnmarshalJSON(data []byte) error {
 	}
 
 	if err := cmp.Or(
-		oas.Keys(data, 0, -1, false, "Ref", "carrier", "id", "lines", "mode", "seals", "stops", "token"),
+		oas.Keys(data, 0, -1, false, "Ref", "carrier", "id", "lines", "mode", "seals", "sig", "stamp", "stops", "token"),
 		oas.Take(value.Ref, &value.plain.Ref, errRefIsRequired),
 	); err != nil {
 		return err
@@ -148,6 +150,7 @@ func (body *Manifest) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error
 		plain
 		XMLName xml.Name          `json:"-" xml:"manifest"`
 		Carrier []ManifestCarrier `xml:"carrier"`
+		Stamp   []oas.Base64      `xml:"stamp"`
 		Token   []string          `xml:"token"`
 		Ref     []string          `xml:"Ref"`
 	}
@@ -160,6 +163,7 @@ func (body *Manifest) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error
 	if err := cmp.Or(
 		oas.Attrs(start),
 		oas.Once(value.Carrier, &value.plain.Carrier, "carrier", nil),
+		oas.Once(value.Stamp, &value.plain.Stamp, "stamp", nil),
 		oas.Once(value.Token, &value.plain.Token, "token", nil),
 		oas.Once(value.Ref, &value.plain.Ref, "Ref", errRefIsRequired),
 	); err != nil {
@@ -207,6 +211,8 @@ func (body Manifest) Validate() error {
 		validation.Field(&body.Carrier, validation.Skip.When(reflect.ValueOf(body.Carrier).IsZero())),
 		validation.Field(&body.Lines),
 		validation.Field(&body.Seals, validation.Each(validation.RuneLength(0, 8))),
+		validation.Field(&body.Sig, validation.RuneLength(0, 3)),
+		validation.Field(&body.Stamp, validation.RuneLength(0, 3)),
 		validation.Field(&body.Ref, validation.RuneLength(0, 4)))
 }
 
