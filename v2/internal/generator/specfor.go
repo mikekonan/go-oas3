@@ -135,7 +135,8 @@ func prune(doc map[string]any) {
 
 	for k, v := range doc {
 		if k != "components" {
-			refs(v, found)
+			// In a map, so refs sees the key of the root security.
+			refs(map[string]any{k: v}, found)
 		}
 	}
 
