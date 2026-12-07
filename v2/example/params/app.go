@@ -29,8 +29,6 @@ var byErr = oas.ClassifierFunc(func(err error) oas.Class {
 	switch {
 	case errors.Is(err, errNoBook), errors.Is(err, errNoMember):
 		return oas.NotFound
-	case errors.Is(err, errNotYours), errors.Is(err, errReadOnly):
-		return oas.Forbidden
 	default:
 		return 0
 	}
@@ -79,11 +77,11 @@ func (t tokens) Check(_ context.Context, in TokenInput, cred oas.Credential) (Re
 	r, ok := t[cred.Value]
 	switch {
 	case !ok:
-		return Reader{}, errNoReader
+		return Reader{}, oas.Deny(errNoReader)
 	case !slices.Contains(r.Shelves, in.GetShelf()):
-		return Reader{}, errNotYours
+		return Reader{}, oas.Forbid(errNotYours)
 	case slices.Contains(cred.Scopes, "shelves:write") && !r.Write:
-		return Reader{}, errReadOnly
+		return Reader{}, oas.Forbid(errReadOnly)
 	}
 
 	return r, nil
@@ -114,7 +112,7 @@ func sign(name string, body []byte) string {
 // sessions is the guard of Session.
 var sessions = oas.GuardFunc[SessionInput, string](func(_ context.Context, _ SessionInput, cred oas.Credential) (string, error) {
 	if cred.Value != "s1" {
-		return "", errNoSession
+		return "", oas.Deny(errNoSession)
 	}
 
 	return "s1", nil

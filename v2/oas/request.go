@@ -702,9 +702,10 @@ func (m RequestMeta) RawBody() []byte {
 	return bytes.Clone(data)
 }
 
-// Fail ends the request with err. The classifier of Mount gives its class,
-// the class gives a status the operation declares, and the policy of the
-// operation decides what the client sees.
+// Fail ends the request with err. A mark of Deny or Forbid, else the
+// classifier of Mount gives its class, the class gives a status the
+// operation declares, and the policy of the operation decides what the
+// client sees.
 func (r Request[K]) Fail(err error) Response[K] {
 	return Response[K]{r: failed(Failure{Err: err})}
 }

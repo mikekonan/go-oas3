@@ -172,9 +172,11 @@ So a handler that tries to return it does not compile.
 
 A request that does not parse, or that a guard rejects, does not reach the
 handler. `Mount` answers it with the first status the operation declares for
-the class: 400 or 422 for a bad request, 401 for a security failure, then
-`default`. A handler fails with `req.Fail(err)`; the classifier set with
-`oas.Classify` maps the error to a class, such as `oas.NotFound`.
+the class: 400 or 422 for a bad request, 401 for a missing credential, then
+`default`. A guard refuses with `oas.Deny(err)`, 401, or `oas.Forbid(err)`,
+403. A handler fails with `req.Fail(err)`. The classifier set with
+`oas.Classify` maps any other error to a class, such as `oas.NotFound`, and
+an error it does not know is 500.
 
 The service decides what a failure shows. `Respond` gets every failure of the
 request and returns the one the client gets. A method per error body type,

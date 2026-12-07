@@ -333,9 +333,10 @@ func (m *Mux) Done() error {
 // operation, so a service method of another operation does not compile.
 // fails are the statuses the spec declares for failures of the operation.
 //
-// A request that fails parsing or security is answered here, with the
-// class Invalid or Unauthorized, unless PassBadRequests names the
-// operation. PassBadRequests never lets a request past a typed guard.
+// A request that fails parsing or security is answered here, unless
+// PassBadRequests names the operation. A parameter that does not parse is
+// Invalid, a request without credentials is Unauthorized, and a guard
+// error has the class that classify gives it. PassBadRequests never lets a request past a typed guard.
 //
 // The cheap checks come first: the credentials, the parameters, the steps
 // before security, the guards. The body is read and decoded only for a
@@ -361,7 +362,7 @@ func Handle[Req any, K any, P interface {
 
 		if !h.present(c) {
 			c.emit(Event{Kind: EventSecurityFailed, Err: ErrNoCredentials})
-			c.respond(w, failed(c.deny(ErrNoCredentials)))
+			c.respond(w, failed(Failure{Err: ErrNoCredentials}))
 
 			return
 		}
@@ -387,7 +388,7 @@ func Handle[Req any, K any, P interface {
 
 		results, err := h.secure(c, &req)
 		if err != nil {
-			fs = append(fs, c.deny(err))
+			fs = append(fs, Failure{Err: err})
 		}
 
 		if len(fs) > 0 {
@@ -766,11 +767,22 @@ func (m *Mux) byContentType(rts []*route) http.Handler {
 	})
 }
 
+// classify is the class of an error: the mark of Deny or Forbid, then the
+// classifier, then Unauthorized for ErrNoCredentials and Internal for the
+// rest.
 func (m *Mux) classify(err error) Class {
+	if r, ok := errors.AsType[*refusal](err); ok {
+		return r.class
+	}
+
 	if m.classifier != nil {
 		if class := m.classifier.Classify(err); class != 0 {
 			return class
 		}
+	}
+
+	if errors.Is(err, ErrNoCredentials) {
+		return Unauthorized
 	}
 
 	return Internal
@@ -960,7 +972,7 @@ func (c *call) failure(fs []Failure) reply {
 	return x
 }
 
-// settle fills the class of a failure from the classifier and its status
+// settle fills the class of a failure from classify and its status
 // from the class, when they are not set.
 func (c *call) settle(f Failure) Failure {
 	if f.Class == 0 {
@@ -972,19 +984,6 @@ func (c *call) settle(f Failure) Failure {
 	}
 
 	return f
-}
-
-// deny is the failure of a request that security turned away: the class
-// from the classifier, Unauthorized when it gives none.
-func (c *call) deny(err error) Failure {
-	class := Unauthorized
-	if c.m.classifier != nil {
-		if k := c.m.classifier.Classify(err); k != 0 {
-			class = k
-		}
-	}
-
-	return Failure{Class: class, Err: err}
 }
 
 func (c *call) fail(w http.ResponseWriter, e Event) {

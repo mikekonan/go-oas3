@@ -34,9 +34,9 @@ const (
 // in one of three ways:
 //
 //   - return r, nil: the request goes on; the handler reads r in req.Steps.
-//   - return zero, err: the request fails. The classifier of Mount gives
-//     the class, Internal when it gives none, and the observer gets
-//     EventStepFailed.
+//   - return zero, err: the request fails. A mark of Deny or Forbid, else
+//     the classifier of Mount gives the class, Internal when it gives
+//     none, and the observer gets EventStepFailed.
 //   - return zero, Answer(...): the step answers instead of the handler.
 //
 // A step that also implements Finisher[R] sees the response before it goes

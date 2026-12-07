@@ -224,12 +224,16 @@ Check(ctx context.Context, in In, cred oas.Credential) (Who, error)
   `Expect: 100-continue` does not send it at all. A guard or a step that
   calls `RawBody()`, for example to check a signature, reads the body
   itself. v1 checked security before the body too.
-- A guard error rejects its branch. The classifier of `Mount` gives the
-  class, and `oas.Unauthorized` when it gives none, so a guard that cannot
-  reach its store should return an error the classifier knows, or the
-  client is told to log in again. A request without all the credentials
-  of any branch fails with `oas.ErrNoCredentials`, which `Respond` can tell
-  from a refused credential. `oas.PassBadRequests` never lets a request
+- A guard error rejects its branch. A guard marks a refusal with
+  `oas.Deny(err)`, 401, or `oas.Forbid(err)`, 403; `errors.Is` still finds
+  `err`. Any other error means the guard could not check, such as a store
+  that is down: the classifier of `Mount` gives its class, and
+  `oas.Internal` when it gives none, so the client is not told to log in
+  again. When one branch refuses and another fails, the request fails, as
+  the caller might have passed the other branch. A step, a finisher and
+  `req.Fail` take the same marks. A request without all the credentials
+  of any branch fails with `oas.ErrNoCredentials`, 401, which `Respond`
+  can tell from a refused credential. `oas.PassBadRequests` never lets a request
   past a guard.
 - `req.SecurityCheckResults` keeps the credentials of the branch that
   passed, as in v1.

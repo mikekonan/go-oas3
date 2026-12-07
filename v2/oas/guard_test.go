@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -140,11 +141,12 @@ func (s signature[In]) Check(_ context.Context, in In, cred oas.Credential) (cal
 	name, ok := s.keys[cred.Value]
 	switch {
 	case !ok:
-		return caller{}, errBadKey
+		return caller{}, oas.Deny(errBadKey)
 	case !slices.Equal(cred.Scopes, s.scopes):
+		// Not marked: the classifier of the service gives its class.
 		return caller{}, errNoScope
 	case in.GetID() != digest(cred.Value, in.RawBody()):
-		return caller{}, errForged
+		return caller{}, oas.Deny(errForged)
 	}
 
 	return caller{Name: name, Key: cred.Value}, nil
@@ -169,7 +171,7 @@ func digest(key string, body []byte) string {
 func plain(want string) oas.Guard[bearerInput, caller] {
 	return oas.GuardFunc[bearerInput, caller](func(_ context.Context, _ bearerInput, cred oas.Credential) (caller, error) {
 		if cred.Value != want {
-			return caller{}, errBadKey
+			return caller{}, oas.Deny(errBadKey)
 		}
 
 		return caller{Name: string(cred.Scheme)}, nil
@@ -306,7 +308,7 @@ func TestGuardSeesTypedRequest(t *testing.T) {
 }
 
 // TestRejected: a failed guard never reaches the handler; the class
-// comes from the classifier, Unauthorized by default. Without credentials
+// comes from Deny, Forbid or the classifier. Without credentials
 // the request is turned away before parsing. The body of a rejected
 // request is never decoded, though the guard read it for the signature.
 func TestRejected(t *testing.T) {
@@ -341,6 +343,75 @@ func TestRejected(t *testing.T) {
 			body := slices.ContainsFunc(events, func(e oas.Event) bool { return e.Kind == oas.EventPartParsed && e.In == oas.InBody })
 			if body || slices.Contains(kinds(events), oas.EventParsed) {
 				t.Fatalf("body decoded, events %v", kinds(events))
+			}
+		})
+	}
+}
+
+// TestGuardErrors: a guard marks a refusal with Deny or Forbid, and the
+// mark wins over the classifier. Any other error is a failure of the
+// service: the classifier gives its class, Internal when it gives none, so
+// a guard whose database is down does not answer 401. When one branch
+// refuses and another fails, the failure wins: the caller might have
+// passed the other branch.
+func TestGuardErrors(t *testing.T) {
+	errDown := errors.New("database is down")
+	fixed := func(err error) oas.Guard[bearerInput, caller] {
+		return oas.GuardFunc[bearerInput, caller](func(context.Context, bearerInput, oas.Credential) (caller, error) {
+			return caller{}, err
+		})
+	}
+	forbidDown := oas.Classify(oas.ClassifierFunc(func(err error) oas.Class {
+		if errors.Is(err, errDown) || errors.Is(err, errBadKey) {
+			return oas.Forbidden
+		}
+
+		return 0
+	}))
+	withSession := func(r *http.Request) { r.AddCookie(&http.Cookie{Name: "sid", Value: "s1"}) }
+
+	tests := []struct {
+		name    string
+		opts    []oas.Option
+		bearer  error
+		session error
+		r       *http.Request
+		status  int
+		cause   error
+	}{
+		{"deny", nil, oas.Deny(errBadKey), nil, signedRequest("k1"), 401, errBadKey},
+		{"deny wrapped", nil, fmt.Errorf("bearer: %w", oas.Deny(errBadKey)), nil, signedRequest("k1"), 401, errBadKey},
+		{"deny without a cause", nil, oas.Deny(nil), nil, signedRequest("k1"), 401, nil},
+		{"forbid", nil, oas.Forbid(errNoScope), nil, signedRequest("k1"), 403, errNoScope},
+		{"unmarked", nil, errDown, nil, signedRequest("k1"), 500, errDown},
+		{"unmarked, classified", []oas.Option{forbidDown}, errDown, nil, signedRequest("k1"), 403, errDown},
+		{"mark wins over the classifier", []oas.Option{forbidDown}, oas.Deny(errBadKey), nil, signedRequest("k1"), 401, errBadKey},
+		{"refused, then failed", nil, oas.Deny(errBadKey), errDown, signedRequest("k1", withSession), 500, errDown},
+		{"failed, then refused", nil, errDown, oas.Deny(errBadKey), signedRequest("k1", withSession), 500, errDown},
+		{"refused twice", nil, oas.Deny(errBadKey), oas.Forbid(errNoScope), signedRequest("k1", withSession), 401, errBadKey},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			g := defaultGuards()
+			g.bearer = fixed(tt.bearer)
+			if tt.session != nil {
+				g.session = fixed(tt.session)
+			}
+
+			var seen []oas.Failure
+			r := respondFunc(func(_ context.Context, _ oas.Operation, fs []oas.Failure) oas.Failure {
+				seen = fs
+
+				return fs[0]
+			})
+			w, got, _ := signCase{opts: tt.opts, guards: g, responder: r}.serve(t, tt.r)
+			if w.Code != tt.status || got != nil {
+				t.Fatalf("status %d, served %v", w.Code, got != nil)
+			}
+
+			if len(seen) != 1 || seen[0].Err == nil || tt.cause != nil && !errors.Is(seen[0].Err, tt.cause) {
+				t.Fatalf("failures %v, want the cause %v", seen, tt.cause)
 			}
 		})
 	}

@@ -35,7 +35,7 @@ var byErr = oas.ClassifierFunc(func(err error) oas.Class {
 var tokens = oas.GuardFunc[TokenInput, Reader](func(_ context.Context, _ TokenInput, cred oas.Credential) (Reader, error) {
 	name, ok := strings.CutPrefix(cred.Value, "t-")
 	if !ok || name == "eve" {
-		return Reader{}, errUnknown
+		return Reader{}, oas.Deny(errUnknown)
 	}
 
 	return Reader{Name: name}, nil

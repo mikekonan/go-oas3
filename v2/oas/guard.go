@@ -35,8 +35,10 @@ type Input interface {
 // share, so a guard that needs a field one of them lacks does not compile.
 // Who is what the check learns about the caller; the handler gets it in
 // req.Security. The handler and the finisher get the same value, so a slice
-// or a map in it is shared. An error rejects the requirement branch: the
-// classifier of Mount gives its class, Unauthorized when it gives none.
+// or a map in it is shared. An error rejects the requirement branch. A
+// refusal is an error marked with Deny or Forbid; any other error means the
+// guard could not check, such as a database that is down: the classifier
+// of Mount gives its class, Internal when it gives none.
 type Guard[In any, Who any] interface {
 	Check(ctx context.Context, in In, cred Credential) (Who, error)
 }
@@ -89,10 +91,32 @@ type pass struct {
 	step   string
 }
 
+// refusal is an error marked with Deny or Forbid.
+type refusal struct {
+	class Class
+	err   error
+}
+
 // ErrNoCredentials is the Err of the failure of a request that carries all
 // the credentials of no security branch, so that no guard ran. A
 // FailureResponder tells it from a credential that a guard refused.
 var ErrNoCredentials = errors.New("no credentials")
+
+var errRefused = errors.New("refused")
+
+// Deny marks err as a refusal with the class Unauthorized, such as a token
+// that is unknown or expired. The mark wins over the classifier, and errors.Is
+// still finds err. A guard returns it, and so may a step, a finisher or a
+// handler through Fail. Deny(nil) refuses too.
+func Deny(err error) error {
+	return refuse(Unauthorized, err)
+}
+
+// Forbid is Deny with the class Forbidden: the caller is known but may not
+// do this, such as a scope or an address that is not allowed.
+func Forbid(err error) error {
+	return refuse(Forbidden, err)
+}
 
 // Check calls f.
 func (f GuardFunc[In, Who]) Check(ctx context.Context, in In, cred Credential) (Who, error) {
@@ -175,8 +199,8 @@ func (r *Route[P]) carries(c *call, branch []SecurityScheme) bool {
 // secure runs the branches in order on the parsed parameters; the body is
 // not decoded yet. The first branch
 // whose every guard passes stores its Who values and keeps its finishers;
-// a branch that fails half way stores nothing. The error is the first one a
-// guard returned. With SkipSecurityCheck every guard runs on its own and a
+// a branch that fails half way stores nothing. The error is the first one
+// of the heaviest weight. With SkipSecurityCheck every guard runs on its own and a
 // failure only goes to the observer. The results are the credentials for
 // SecurityCheckResults that passed their guards: those of the branch that
 // passed, or with SkipSecurityCheck each one whose guard passed. A handler
@@ -221,7 +245,7 @@ func (r *Route[P]) secure(c *call, req P) (map[SecurityScheme]string, error) {
 			return results, nil
 		}
 
-		if errors.Is(failure, ErrNoCredentials) {
+		if weight(err) > weight(failure) {
 			failure = err
 		}
 	}
@@ -387,5 +411,36 @@ func checkOf[P any, In any, Who any, D any](g Guard[In, Who], bind func(req P) (
 		}
 
 		return p, nil
+	}
+}
+
+func (r *refusal) Error() string {
+	return r.err.Error()
+}
+
+func (r *refusal) Unwrap() error {
+	return r.err
+}
+
+func refuse(class Class, err error) error {
+	if err == nil {
+		err = errRefused
+	}
+
+	return &refusal{class: class, err: err}
+}
+
+// weight orders the errors of the branches of a request. A missing
+// credential weighs least, then a refusal. Any other error weighs most: the
+// guard could not check, and the caller might have passed that branch.
+func weight(err error) int {
+	_, refused := errors.AsType[*refusal](err)
+	switch {
+	case errors.Is(err, ErrNoCredentials):
+		return 0
+	case refused:
+		return 1
+	default:
+		return 2
 	}
 }

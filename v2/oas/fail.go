@@ -66,8 +66,9 @@ type Failure struct {
 	Err error
 }
 
-// Classifier tells the class of an error that a service returned with
-// Fail. A service has one, so the mapping lives in one place.
+// Classifier tells the class of an error that a service, a guard or a step
+// returned. A service has one, so the mapping lives in one place. It does
+// not see an error marked with Deny or Forbid.
 type Classifier interface {
 	Classify(err error) Class
 }
@@ -101,8 +102,9 @@ type FailStatus struct {
 	headers []string
 }
 
-// Classify sets the classifier of the errors that services return with
-// Fail. Without one, every error is Internal.
+// Classify sets the classifier of the errors that services, guards and
+// steps return. Without one, every error is Internal, except a refusal of
+// Deny or Forbid and ErrNoCredentials.
 func Classify(c Classifier) Option {
 	return func(m *Mux) {
 		m.classifier = c

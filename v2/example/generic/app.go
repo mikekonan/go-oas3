@@ -68,7 +68,7 @@ func (widgetsService) GetWidgetsSecure(_ context.Context, _ GetWidgetsSecureRequ
 func widgetsSchemas() SecuritySchemas {
 	return SecuritySchemas{Bearer: oas.GuardFunc[BearerInput, string](func(_ context.Context, _ BearerInput, cred oas.Credential) (string, error) {
 		if cred.Value != "valid-token" {
-			return "", errInvalidToken
+			return "", oas.Deny(errInvalidToken)
 		}
 
 		return cred.Value, nil
