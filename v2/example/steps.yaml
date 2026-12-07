@@ -1,0 +1,203 @@
+openapi: 3.0.0
+info:
+  title: steps
+  version: 1.0.0
+  x-audience: company-internal
+# Trail runs on every operation that does not turn it off.
+x-go-steps:
+  - Trail
+paths:
+  /books/{id}:
+    get:
+      tags: [books]
+      security:
+        - Token: []
+      x-go-steps:
+        - Trail: false
+        - Cache
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: the book
+          headers:
+            x-cache:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Seen"
+        "404":
+          description: no such book
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /shelves/{shelf}:
+    put:
+      tags: [shelves]
+      security:
+        - Token: []
+      x-go-steps:
+        - Hold: [shelves]
+        - Note
+      parameters:
+        - in: path
+          name: shelf
+          required: true
+          schema:
+            type: string
+            minLength: 2
+        - in: query
+          name: labels
+          schema:
+            type: array
+            items:
+              type: string
+      responses:
+        "200":
+          description: stored
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Seen"
+        "409":
+          description: someone else holds the shelf
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        default:
+          description: problem
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /loans:
+    post:
+      tags: [loans]
+      x-go-idempotency: Loans
+      security:
+        - Token: []
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Loan"
+      responses:
+        "201":
+          description: lent
+          headers:
+            x-loan:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Loan"
+        "409":
+          description: the same request is in progress
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "422":
+          description: the key was used for another request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /renewals:
+    post:
+      tags: [loans]
+      x-go-idempotency: {name: Loans, busy: 429, mismatch: 400}
+      security:
+        - Token: []
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Loan"
+      responses:
+        "200":
+          description: renewed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Loan"
+        "400":
+          description: the key was used for another request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "429":
+          description: the same request is in progress
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /health:
+    get:
+      tags: [health]
+      responses:
+        "204":
+          description: alive
+components:
+  x-go-steps:
+    Trail: {}
+    Hold:
+      x-go-type: string
+    # Note reads the result of Hold, which runs before it.
+    Note:
+      x-go-type: string
+    Cache:
+      at: beforeSecurity
+      x-go-type: string
+  securitySchemes:
+    Token:
+      type: http
+      scheme: bearer
+      x-go-type: Reader
+  schemas:
+    Seen:
+      type: object
+      properties:
+        op:
+          type: string
+        hold:
+          type: string
+        key:
+          type: string
+    Loan:
+      type: object
+      required: [book]
+      properties:
+        book:
+          type: integer
+          minimum: 1
+        id:
+          type: integer
+    Problem:
+      type: object
+      properties:
+        error:
+          type: string

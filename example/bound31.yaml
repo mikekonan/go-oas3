@@ -1,0 +1,27 @@
+openapi: 3.1.0
+info:
+  title: parcels
+  version: "1"
+paths:
+  /parcels:
+    post:
+      operationId: createParcel
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Parcel'
+      responses:
+        "204":
+          description: created
+components:
+  schemas:
+    Parcel:
+      type: object
+      properties:
+        weight:
+          type: number
+          exclusiveMinimum: 0.5
+        count:
+          type: integer
+          exclusiveMaximum: 10

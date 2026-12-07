@@ -1,0 +1,16 @@
+# category: spec-shape
+# want: GET /shelves: response 200: header X-Sig: format byte is not written to a header as base64: drop the format and set the base64 text
+openapi: 3.0.0
+info:
+  title: t
+  version: 1.0.0
+  x-audience: company-internal
+paths:
+  /shelves:
+    get:
+      responses:
+        "200":
+          description: ok
+          headers:
+            X-Sig:
+              schema: {type: array, items: {type: string, format: byte}}

@@ -1,0 +1,36 @@
+# category: spec-shape
+# want: POST /items request application/json: the discriminator kind picks the schema of a value, which a request does not check
+openapi: 3.0.0
+info:
+  title: t
+  version: 1.0.0
+  x-audience: company-internal
+paths:
+  /items:
+    post:
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Item'
+      responses:
+        "204":
+          description: done
+components:
+  schemas:
+    Item:
+      type: object
+      required: [kind]
+      properties:
+        kind: {type: string}
+      discriminator:
+        propertyName: kind
+        mapping:
+          book: '#/components/schemas/Book'
+    Book:
+      allOf:
+        - $ref: '#/components/schemas/Item'
+        - type: object
+          required: [isbn]
+          properties:
+            isbn: {type: string, minLength: 10}

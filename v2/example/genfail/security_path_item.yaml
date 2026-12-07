@@ -1,0 +1,17 @@
+# category: security
+# OpenAPI has no security on a path item. kin-openapi kept it as an
+# extension, so the operation was open.
+# want: the spec is not valid OpenAPI: .*extra sibling fields: \[security\]
+openapi: 3.0.3
+info: {title: t, version: 1.0.0, x-audience: company-internal}
+paths:
+  /crates/{id}:
+    security: [{Token: []}]
+    get:
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "204": {description: found}
+components:
+  securitySchemes:
+    Token: {type: http, scheme: bearer}

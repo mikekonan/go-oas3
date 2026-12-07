@@ -1,0 +1,21 @@
+# category: spec-shape
+# Both properties would get the field ID, and the code would not compile.
+# want: components.schemas.Parcel: "ID" and "id" give one Go name ID
+openapi: 3.0.3
+info: {title: t, version: 1.0.0, x-audience: company-internal}
+paths:
+  /parcels:
+    post:
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Parcel"}
+      responses:
+        "204": {description: kept}
+components:
+  schemas:
+    Parcel:
+      type: object
+      properties:
+        ID: {type: string}
+        id: {type: string}

@@ -1,0 +1,19 @@
+# category: spec-shape
+# A name with a space would read as a namespace and a name.
+# want: POST /parcels request application/xml.properties.label: the XML name "a b" is not an XML name
+openapi: 3.0.3
+info: {title: t, version: 1.0.0, x-audience: company-internal}
+paths:
+  /parcels:
+    post:
+      requestBody:
+        content:
+          application/xml:
+            schema:
+              type: object
+              properties:
+                label:
+                  type: string
+                  xml: {name: a b}
+      responses:
+        "204": {description: kept}

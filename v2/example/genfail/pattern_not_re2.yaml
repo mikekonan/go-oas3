@@ -1,0 +1,24 @@
+# category: spec-shape
+# want: regular expression "\^\(\?!x\)": .*give its RE2 form in x-go-regex
+openapi: 3.0.0
+info:
+  title: t
+  version: 1.0.0
+  x-audience: company-internal
+paths:
+  /things:
+    get:
+      parameters:
+        - in: query
+          name: code
+          schema:
+            type: string
+            pattern: '^(?!x)'
+        - in: query
+          name: other
+          schema:
+            type: string
+            pattern: '^(?!x)'
+      responses:
+        "204":
+          description: done

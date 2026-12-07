@@ -1,0 +1,12 @@
+# category: audience-missing
+# want: GET /things: x-audience is missing
+openapi: 3.0.0
+info:
+  title: genfail
+  version: 1.0.0
+paths:
+  /things:
+    get:
+      responses:
+        "204":
+          description: done

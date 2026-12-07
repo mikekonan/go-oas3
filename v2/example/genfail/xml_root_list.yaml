@@ -1,0 +1,16 @@
+# category: spec-shape
+# A list at the root has no element of its own, so it cannot be read back.
+# want: POST /parcels request application/xml: an XML body is an object with properties or a string
+openapi: 3.0.3
+info: {title: t, version: 1.0.0, x-audience: company-internal}
+paths:
+  /parcels:
+    post:
+      requestBody:
+        content:
+          application/xml:
+            schema:
+              type: array
+              items: {type: string}
+      responses:
+        "204": {description: kept}

@@ -1,0 +1,24 @@
+# category: param-shape
+# want: GET /parcels: parameter ids: style pipeDelimited is not supported
+openapi: 3.0.0
+info:
+  title: genfail
+  version: 1.0.0
+  x-audience: company-internal
+paths:
+  /parcels:
+    get:
+      parameters:
+        - in: query
+          name: ids
+          style: pipeDelimited
+          explode: false
+          schema:
+            type: array
+            items:
+              type: string
+      responses:
+        "204":
+          description: done
+        "400":
+          description: bad

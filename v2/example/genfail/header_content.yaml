@@ -1,0 +1,23 @@
+# category: header-content
+# want: GET /parcels: response 200: header x-filter: describe it with schema, content is not supported
+# flags: -compat
+openapi: 3.0.0
+info:
+  title: genfail
+  version: 1.0.0
+paths:
+  /parcels:
+    get:
+      responses:
+        "200":
+          description: done
+          headers:
+            x-filter:
+              content:
+                application/json:
+                  schema:
+                    type: object
+components:
+  schemas:
+    Parcel:
+      type: string

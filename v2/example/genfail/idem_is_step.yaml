@@ -1,0 +1,21 @@
+# category: idempotency
+# want: POST /things: x-go-idempotency: Things is also a step of components.x-go-steps
+openapi: 3.0.0
+info:
+  title: genfail
+  version: 1.0.0
+  x-audience: company-internal
+paths:
+  /things:
+    post:
+      x-go-idempotency: Things
+      responses:
+        "201":
+          description: made
+        "409":
+          description: busy
+        "422":
+          description: mismatch
+components:
+  x-go-steps:
+    Things: {}

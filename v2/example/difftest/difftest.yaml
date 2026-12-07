@@ -1,0 +1,408 @@
+openapi: 3.0.0
+info:
+  title: difftest
+  description: v1.0.81 and v2 in compatibility mode must answer every request with the same bytes.
+  version: 1.0.0
+  x-audience: company-internal
+paths:
+  /items/{id}/{rev}:
+    get:
+      tags: [items]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            minLength: 3
+            x-go-regex: ^[a-z0-9-]+$
+        - in: path
+          name: rev
+          required: true
+          schema:
+            type: integer
+        - in: query
+          name: limit
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+        - in: query
+          name: name
+          schema:
+            type: string
+            maxLength: 8
+        - in: query
+          name: kind
+          required: true
+          schema:
+            $ref: '#/components/schemas/Kind'
+        - in: query
+          name: since
+          schema:
+            $ref: '#/components/schemas/Time'
+        - in: query
+          name: active
+          schema:
+            $ref: '#/components/schemas/Flag'
+        - in: query
+          name: ref
+          schema:
+            type: string
+            format: uuid
+        - in: header
+          name: x-trace
+          required: true
+          schema:
+            type: string
+            maxLength: 6
+        - in: header
+          name: x-count
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: echo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Echo'
+        '400':
+          description: echo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Echo'
+
+  /items:
+    post:
+      tags: [items]
+      parameters:
+        - in: header
+          name: x-trace
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewItem'
+      responses:
+        '201':
+          description: echo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Echo'
+        '400':
+          description: echo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Echo'
+
+  /items/{id}:
+    put:
+      tags: [items]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Patch'
+      responses:
+        '200':
+          description: echo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Echo'
+        '400':
+          description: echo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Echo'
+    delete:
+      tags: [items]
+      security:
+        - Bearer: []
+        - Session: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: deleted
+        '401':
+          description: echo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Echo'
+
+  /keys:
+    get:
+      tags: [auth]
+      security:
+        - Key: []
+      responses:
+        '200':
+          description: echo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Echo'
+        '401':
+          description: no body
+
+  /keys/skip:
+    get:
+      tags: [auth]
+      x-go-skip-security-check: true
+      security:
+        - Key: []
+      responses:
+        '200':
+          description: echo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Echo'
+
+  /basic:
+    get:
+      tags: [auth]
+      security:
+        - Basic: []
+      responses:
+        '200':
+          description: echo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Echo'
+        '401':
+          description: no body
+
+  /blobs/{name}:
+    post:
+      tags: [blobs]
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              $ref: '#/components/schemas/Blob'
+      responses:
+        '200':
+          description: the blob back
+          headers:
+            x-blob-size:
+              schema:
+                type: integer
+            Set-Cookie:
+              schema:
+                type: string
+          content:
+            application/octet-stream:
+              schema:
+                $ref: '#/components/schemas/Blob'
+        '307':
+          description: moved
+          headers:
+            Location:
+              schema:
+                type: string
+        '400':
+          description: echo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Echo'
+
+  /shelves/{id}:
+    get:
+      tags: [shelves]
+      x-go-generics: true
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: shelf
+          headers:
+            x-shelf:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Shelf'
+        '404':
+          description: problem
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Echo'
+
+  /shelves:
+    get:
+      tags: [shelves]
+      parameters:
+        - in: query
+          name: format
+          schema:
+            type: string
+      responses:
+        '200':
+          description: shelf
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Shelf'
+            application/xml:
+              schema:
+                $ref: '#/components/schemas/Shelf'
+        '500':
+          description: problem
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Echo'
+
+components:
+  securitySchemes:
+    Bearer:
+      type: http
+      scheme: bearer
+    Basic:
+      type: http
+      scheme: basic
+    Key:
+      type: apiKey
+      in: header
+      name: X-Key
+    Session:
+      type: apiKey
+      in: cookie
+      name: sid
+
+  schemas:
+    Echo:
+      type: object
+      properties:
+        seen:
+          type: string
+        error:
+          type: string
+        kind:
+          type: integer
+
+    Kind:
+      type: string
+      enum: [book, disc]
+
+    Time:
+      type: string
+      x-go-type: time.Time
+      x-go-type-string-parse: github.com/spf13/cast.ToTimeE
+
+    Flag:
+      type: string
+      x-go-type: bool
+      x-go-type-string-parse: strconv.ParseBool
+
+    Blob:
+      type: string
+      format: binary
+
+    Size:
+      type: object
+      required: [w]
+      properties:
+        w:
+          type: integer
+          minimum: 1
+        h:
+          type: integer
+
+    NewItem:
+      type: object
+      required: [title, kind]
+      properties:
+        title:
+          type: string
+          minLength: 3
+          maxLength: 20
+          x-go-string-trimmable: true
+        kind:
+          $ref: '#/components/schemas/Kind'
+        note:
+          type: string
+          x-go-pointer: true
+          x-go-omitempty: true
+        count:
+          type: integer
+          minimum: 1
+        price:
+          type: number
+          minimum: 0
+          exclusiveMinimum: true
+        tags:
+          type: array
+          maxItems: 3
+          items:
+            type: string
+            minLength: 2
+        when:
+          $ref: '#/components/schemas/Time'
+        code:
+          type: string
+          x-go-regex: ^[A-Z]{3}$
+        id:
+          type: string
+          format: uuid
+        attrs:
+          type: object
+          additionalProperties:
+            type: string
+        size:
+          $ref: '#/components/schemas/Size'
+
+    Patch:
+      type: object
+      required: [title]
+      x-go-skip-validation: true
+      properties:
+        title:
+          type: string
+          minLength: 3
+
+    Shelf:
+      type: object
+      required: [id]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string

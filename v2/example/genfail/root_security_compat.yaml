@@ -1,0 +1,27 @@
+# category: root-security-compat
+# want: GET /parcels: -compat does not apply the security of the spec
+# flags: -compat
+openapi: 3.0.0
+info:
+  title: genfail
+  version: 1.0.0
+security:
+  - Key: []
+paths:
+  /parcels:
+    get:
+      responses:
+        "204":
+          description: done
+  /open:
+    get:
+      security: []
+      responses:
+        "204":
+          description: done
+components:
+  securitySchemes:
+    Key:
+      type: apiKey
+      in: header
+      name: x-key

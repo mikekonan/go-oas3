@@ -1,0 +1,26 @@
+# category: scopes-differ
+# want: GET /things: security scheme Token asks for scopes \[a\] and \[b\] in two branches
+openapi: 3.0.0
+info:
+  title: genfail
+  version: 1.0.0
+  x-audience: company-internal
+paths:
+  /things:
+    get:
+      security:
+        - Token: [a]
+        - Token: [b]
+          Key: []
+      responses:
+        "204":
+          description: done
+components:
+  securitySchemes:
+    Token:
+      type: http
+      scheme: bearer
+    Key:
+      type: apiKey
+      in: header
+      name: x-key

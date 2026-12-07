@@ -1,0 +1,16 @@
+# category: path-template
+# The OpenAPI validation finds it before the checks of the generator.
+# want: GET /parcels/\{id\} must define exactly all path parameters \(missing: \[id\]\)
+openapi: 3.0.0
+info:
+  title: genfail
+  version: 1.0.0
+  x-audience: company-internal
+paths:
+  /parcels/{id}:
+    get:
+      responses:
+        "204":
+          description: done
+        "400":
+          description: bad

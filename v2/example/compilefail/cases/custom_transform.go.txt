@@ -1,0 +1,10 @@
+// category: custom-transform
+// want: noKeys does not implement params\.Transforms \(missing method Keys\)
+// x-log names the transform keys: a service without it does not compile.
+package cases
+
+import "example/params"
+
+type noKeys struct{}
+
+var _ = params.Services{Transforms: noKeys{}}

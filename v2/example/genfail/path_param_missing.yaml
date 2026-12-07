@@ -1,0 +1,25 @@
+# category: path-template
+# want: GET /parcels/\{id\}: parameter parcelId is in: path, but the path has no \{parcelId\}
+# flags: -compat
+openapi: 3.0.0
+info:
+  title: genfail
+  version: 1.0.0
+paths:
+  /parcels/{id}:
+    get:
+      security: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: parcelId
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: done

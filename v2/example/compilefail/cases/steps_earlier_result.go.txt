@@ -1,0 +1,28 @@
+// category: steps
+// want: steps\.TrailStepInput does not satisfy held \(missing method StepHold\)
+// A step reads the result of another step only when that step runs before
+// it on every operation it is on. Trail runs on operations without Hold.
+package cases
+
+import (
+	"context"
+
+	"example/steps"
+
+	"github.com/mikekonan/go-oas3/v2/oas"
+)
+
+type held interface {
+	oas.Input
+	StepHold() string
+}
+
+type afterHold[In held] struct{}
+
+func (afterHold[In]) Before(_ context.Context, in In, _ []string) (struct{}, error) {
+	_ = in.StepHold()
+
+	return struct{}{}, nil
+}
+
+var _ = steps.Steps{Trail: afterHold[steps.TrailStepInput]{}}

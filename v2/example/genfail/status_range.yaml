@@ -1,0 +1,13 @@
+# category: spec-shape
+# want: GET /things: response 2XX: declare each status from 100 to 599, or default
+openapi: 3.0.0
+info:
+  title: t
+  version: 1.0.0
+  x-audience: company-internal
+paths:
+  /things:
+    get:
+      responses:
+        "2XX":
+          description: ok

@@ -1,0 +1,27 @@
+# category: spec-shape
+# want: components.schemas.Shelf.properties.contact: default "nobody" is not a valid email
+openapi: 3.0.0
+info:
+  title: t
+  version: 1.0.0
+  x-audience: company-internal
+paths:
+  /shelves:
+    post:
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Shelf'
+      responses:
+        "204":
+          description: done
+components:
+  schemas:
+    Shelf:
+      type: object
+      properties:
+        contact:
+          type: string
+          format: email
+          default: nobody

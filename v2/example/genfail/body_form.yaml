@@ -1,0 +1,17 @@
+# category: spec-shape
+# A form body cannot be read yet: the generated code would decode it as
+# JSON and answer 400 to every request.
+# want: POST /parcels request application/x-www-form-urlencoded: form and multipart bodies are not supported
+openapi: 3.0.3
+info: {title: t, version: 1.0.0, x-audience: company-internal}
+paths:
+  /parcels:
+    post:
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties: {ref: {type: string}}
+      responses:
+        "204": {description: kept}

@@ -1,0 +1,25 @@
+# category: spec-shape
+# want: POST /parcels request application/xml: additionalProperties, minProperties and maxProperties are checked in JSON only
+openapi: 3.0.0
+info:
+  title: t
+  version: 1.0.0
+  x-audience: company-internal
+paths:
+  /parcels:
+    post:
+      requestBody:
+        content:
+          application/xml:
+            schema: {$ref: '#/components/schemas/Parcel'}
+      responses:
+        "204":
+          description: ok
+components:
+  schemas:
+    Parcel:
+      type: object
+      additionalProperties: false
+      xml: {name: parcel}
+      properties:
+        weight: {type: integer}

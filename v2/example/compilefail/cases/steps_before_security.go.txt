@@ -1,0 +1,28 @@
+// category: steps
+// want: steps\.CacheStepInput does not satisfy caller \(missing method SecurityToken\)
+// A step that runs before security does not know the caller, even on an
+// operation under a scheme.
+package cases
+
+import (
+	"context"
+
+	"example/steps"
+
+	"github.com/mikekonan/go-oas3/v2/oas"
+)
+
+type caller interface {
+	oas.Input
+	SecurityToken() (steps.Reader, bool)
+}
+
+type byCaller[In caller] struct{}
+
+func (byCaller[In]) Before(_ context.Context, in In, _ []string) (string, error) {
+	who, _ := in.SecurityToken()
+
+	return who.Name, nil
+}
+
+var _ = steps.Steps{Cache: byCaller[steps.CacheStepInput]{}}

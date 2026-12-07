@@ -1,0 +1,13 @@
+// category: error-body
+// want: not enough arguments in call to v2new\.Mount
+// Mount takes the failure responder as an argument, not as a field, so a
+// service that forgets it does not compile.
+package cases
+
+import (
+	"github.com/go-chi/chi/v5"
+
+	"example/difftest/v2new"
+)
+
+var _ = v2new.Mount(chi.NewRouter(), v2new.Services{})

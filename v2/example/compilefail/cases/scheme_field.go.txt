@@ -1,0 +1,26 @@
+// category: scheme-field
+// want: v2new\.BearerInput does not satisfy signed \(missing method GetXSignature\)
+// A guard that reads a parameter which some operation under the scheme
+// does not have cannot be bound to the scheme.
+package cases
+
+import (
+	"context"
+
+	"example/difftest/v2new"
+
+	"github.com/mikekonan/go-oas3/v2/oas"
+)
+
+type signed interface {
+	oas.Input
+	GetXSignature() string
+}
+
+type sig[In signed] struct{}
+
+func (sig[In]) Check(_ context.Context, in In, _ oas.Credential) (string, error) {
+	return in.GetXSignature(), nil
+}
+
+var _ = v2new.SecuritySchemas{Bearer: sig[v2new.BearerInput]{}}

@@ -19,7 +19,7 @@ Generates Go server boilerplate from an OpenAPI v3 specification: a chi router, 
 ## Quick Start
 
 ### Prerequisites
-- **Go 1.22+**
+- **Go 1.25+**
 - Valid OpenAPI 3.0+ specification file
 - Basic understanding of Go modules
 

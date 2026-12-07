@@ -1,0 +1,10 @@
+// category: foreign-body
+// want: cannot use v2gen\.Shelf\{\} .* as v2gen\.Echo value
+// 201 of PostItems carries Echo, not Shelf.
+package cases
+
+import "example/difftest/v2gen"
+
+func _() v2gen.PostItemsResponse {
+	return v2gen.PostItems201.Body(v2gen.Shelf{})
+}

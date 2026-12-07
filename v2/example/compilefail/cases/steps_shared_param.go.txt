@@ -1,0 +1,28 @@
+// category: steps
+// want: steps\.TrailStepInput does not satisfy shelved \(missing method GetShelf\)
+// A step that reads a parameter which some operation with the step does
+// not have cannot be bound to the step.
+package cases
+
+import (
+	"context"
+
+	"example/steps"
+
+	"github.com/mikekonan/go-oas3/v2/oas"
+)
+
+type shelved interface {
+	oas.Input
+	GetShelf() string
+}
+
+type byShelf[In shelved] struct{}
+
+func (byShelf[In]) Before(_ context.Context, in In, _ []string) (struct{}, error) {
+	_ = in.GetShelf()
+
+	return struct{}{}, nil
+}
+
+var _ = steps.Steps{Trail: byShelf[steps.TrailStepInput]{}}

@@ -1,0 +1,19 @@
+# category: flag-type
+# want: GET /things: x-log flag count does not fit query\.q: it is string
+openapi: 3.0.0
+info:
+  title: genfail
+  version: 1.0.0
+  x-audience: company-internal
+paths:
+  /things:
+    get:
+      parameters:
+        - in: query
+          name: q
+          schema:
+            type: string
+          x-log: {count: true}
+      responses:
+        "204":
+          description: done

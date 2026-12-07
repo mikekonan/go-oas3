@@ -1,0 +1,26 @@
+# category: spec-shape
+# want: schema "Crate": multipleOf must be greater than zero
+openapi: 3.0.0
+info:
+  title: t
+  version: 1.0.0
+  x-audience: company-internal
+paths:
+  /crates:
+    post:
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Crate'
+      responses:
+        "204":
+          description: done
+components:
+  schemas:
+    Crate:
+      type: object
+      properties:
+        weight:
+          type: number
+          multipleOf: 0

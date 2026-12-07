@@ -1,0 +1,18 @@
+# category: idempotency
+# want: POST /things: x-go-idempotency is a group name or .name, busy, mismatch.: .*bussy
+openapi: 3.0.0
+info:
+  title: genfail
+  version: 1.0.0
+  x-audience: company-internal
+paths:
+  /things:
+    post:
+      x-go-idempotency: {name: Things, bussy: 429}
+      responses:
+        "201":
+          description: made
+        "409":
+          description: busy
+        "422":
+          description: mismatch

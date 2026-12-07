@@ -1,0 +1,23 @@
+# category: spec-shape
+# A required name that is not a property has no field in the struct, so
+# it was never checked.
+# want: components.schemas.Crate: required names that are not properties: lable; the type has no field for them
+openapi: 3.0.3
+info: {title: warehouse, version: 1.0.0, x-audience: company-internal}
+paths:
+  /crates:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Crate"}
+      responses:
+        "204": {description: ok}
+components:
+  schemas:
+    Crate:
+      type: object
+      required: [lable]
+      properties:
+        label: {type: string}

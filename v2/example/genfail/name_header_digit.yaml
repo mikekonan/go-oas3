@@ -1,0 +1,13 @@
+# category: spec-shape
+# A response header is a field of the headers type.
+# want: GET /parcels: response 204: header: "3d" gives the Go name "3d", which is not an exported Go name
+openapi: 3.0.3
+info: {title: t, version: 1.0.0, x-audience: company-internal}
+paths:
+  /parcels:
+    get:
+      responses:
+        "204":
+          description: none
+          headers:
+            3d: {schema: {type: string}}

@@ -1,0 +1,24 @@
+# category: dup-key
+# want: GET /things: x-log key id is taken by both query\.a flag value and query\.b flag value
+openapi: 3.0.0
+info:
+  title: genfail
+  version: 1.0.0
+  x-audience: company-internal
+paths:
+  /things:
+    get:
+      parameters:
+        - in: query
+          name: a
+          schema:
+            type: string
+          x-log: {value: {key: id}}
+        - in: query
+          name: b
+          schema:
+            type: string
+          x-log: {line: final, value: {key: id}}
+      responses:
+        "204":
+          description: done

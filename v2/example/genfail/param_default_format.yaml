@@ -1,0 +1,20 @@
+# category: spec-shape
+# want: GET /loans: parameter since: default "2024-02-30" is not a valid date
+openapi: 3.0.0
+info:
+  title: t
+  version: 1.0.0
+  x-audience: company-internal
+paths:
+  /loans:
+    get:
+      parameters:
+        - in: query
+          name: since
+          schema:
+            type: string
+            format: date
+            default: "2024-02-30"
+      responses:
+        "204":
+          description: done

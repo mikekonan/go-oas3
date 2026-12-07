@@ -1,0 +1,31 @@
+# category: spec-shape
+# want: POST /parcels request application/json.properties.label: oneOf, anyOf and not are not checked in a request
+openapi: 3.0.0
+info:
+  title: t
+  version: 1.0.0
+  x-audience: company-internal
+paths:
+  /parcels:
+    post:
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Parcel'
+      responses:
+        "200":
+          description: done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Parcel'
+components:
+  schemas:
+    Parcel:
+      type: object
+      properties:
+        label:
+          oneOf:
+            - type: string
+            - type: integer

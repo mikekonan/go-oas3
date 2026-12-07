@@ -1,0 +1,26 @@
+# category: spec-shape
+# Two parts that describe one property differently cannot both hold in one
+# Go field.
+# want: schema Box: allOf\[1\]: property id is in another part too
+openapi: 3.0.3
+info: {title: t, version: 1.0.0, x-audience: company-internal}
+paths:
+  /boxes:
+    post:
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Box"
+      responses:
+        "204": {description: done}
+components:
+  schemas:
+    Box:
+      allOf:
+        - type: object
+          properties:
+            id: {type: string}
+        - type: object
+          properties:
+            id: {type: integer}

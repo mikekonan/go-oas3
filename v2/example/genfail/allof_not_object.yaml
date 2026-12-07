@@ -1,0 +1,25 @@
+# category: spec-shape
+# allOf merges objects; a string part has no properties to merge.
+# want: schema Box: allOf\[1\]: a part is a string: allOf merges objects only; write the rules of a string in one schema
+openapi: 3.0.3
+info: {title: t, version: 1.0.0, x-audience: company-internal}
+paths:
+  /boxes:
+    post:
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Box"
+      responses:
+        "204": {description: done}
+components:
+  schemas:
+    Code:
+      type: string
+    Box:
+      allOf:
+        - type: object
+          properties:
+            id: {type: string}
+        - $ref: "#/components/schemas/Code"

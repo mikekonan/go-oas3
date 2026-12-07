@@ -1,0 +1,17 @@
+# Types that several specs share. params.yaml refers to them. A $ref here
+# names a type of this file; the spec that uses it gives it a Go type.
+types:
+  time:
+    type: string
+    format: date-time
+  code:
+    type: string
+    minLength: 2
+  loan:
+    type: object
+    required: [due, code]
+    properties:
+      due:
+        $ref: '#/types/time'
+      code:
+        $ref: '#/types/code'

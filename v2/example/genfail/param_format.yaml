@@ -1,0 +1,21 @@
+# category: param-shape
+# want: GET /parcels: parameter cursor: format byte is not read from a parameter
+openapi: 3.0.0
+info:
+  title: genfail
+  version: 1.0.0
+  x-audience: company-internal
+paths:
+  /parcels:
+    get:
+      parameters:
+        - in: query
+          name: cursor
+          schema:
+            type: string
+            format: byte
+      responses:
+        "204":
+          description: done
+        "400":
+          description: bad

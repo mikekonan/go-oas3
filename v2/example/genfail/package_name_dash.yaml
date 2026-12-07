@@ -1,0 +1,14 @@
+# category: flags
+# want: the package is named after the directory, and "my-pkg" is not a Go name
+# flags: -path _tmp/my-pkg
+openapi: 3.0.0
+info:
+  title: t
+  version: 1.0.0
+  x-audience: company-internal
+paths:
+  /things:
+    get:
+      responses:
+        "204":
+          description: ok

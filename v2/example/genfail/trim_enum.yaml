@@ -1,0 +1,31 @@
+# category: format
+# want: components.schemas.Parcel.properties.code: x-go-string-trimmable is for a string, not an enum
+# flags: -compat
+openapi: 3.0.0
+info:
+  title: genfail
+  version: 1.0.0
+  x-audience: company-internal
+paths:
+  /parcels:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Parcel"
+      responses:
+        "204":
+          description: done
+        "400":
+          description: bad
+components:
+  schemas:
+    Parcel:
+      type: object
+      properties:
+        code:
+          type: string
+          enum: [box, bag]
+          x-go-string-trimmable: true

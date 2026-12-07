@@ -1,0 +1,15 @@
+// category: other-op
+// want: in call to oas\.Pick
+// A status chosen at run time is picked from the declared ones only.
+// Candidates of different operations do not mix.
+package cases
+
+import (
+	"github.com/mikekonan/go-oas3/v2/oas"
+
+	"example/difftest/v2gen"
+)
+
+func _(code int) v2gen.PostItemsResponse {
+	return oas.Pick(code, v2gen.PostItems201, v2gen.PutItemsID200).Body(v2gen.Echo{})
+}

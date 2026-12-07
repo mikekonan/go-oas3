@@ -1,0 +1,10 @@
+// category: other-op
+// want: cannot convert
+// Not even an explicit conversion turns one operation's response into another's.
+package cases
+
+import "example/difftest/v2gen"
+
+func _() v2gen.PostItemsResponse {
+	return v2gen.PostItemsResponse(v2gen.PutItemsID200.Body(v2gen.Echo{}))
+}

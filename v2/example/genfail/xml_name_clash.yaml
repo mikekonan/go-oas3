@@ -1,0 +1,29 @@
+# category: spec-shape
+# Two parts of an allOf give one XML name to two properties.
+# encoding/xml then fails on every value of the type.
+# want: POST /crates request application/xml: properties label and tag take the same XML name "label", so encoding/xml fails on every value of the type
+openapi: 3.0.3
+info: {title: t, version: 1.0.0, x-audience: company-internal}
+paths:
+  /crates:
+    post:
+      requestBody:
+        content:
+          application/xml:
+            schema: {$ref: "#/components/schemas/Crate"}
+      responses:
+        "204": {description: kept}
+components:
+  schemas:
+    Labeled:
+      type: object
+      properties:
+        label: {type: string}
+    Tagged:
+      type: object
+      properties:
+        tag: {type: string, xml: {name: label}}
+    Crate:
+      allOf:
+        - $ref: "#/components/schemas/Labeled"
+        - $ref: "#/components/schemas/Tagged"

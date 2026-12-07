@@ -1,0 +1,884 @@
+openapi: 3.0.0
+info:
+  title: params
+  version: 1.0.0
+  x-audience: company-internal
+x-log:
+  fields:
+    header.x-request-id: {value: true}
+x-trace:
+  fields:
+    header.x-request-id: {value: true}
+tags:
+  - name: books
+  - name: shelves
+  - name: members
+  - name: authors
+    description: no operation has it
+paths:
+  /books:
+    get:
+      tags: [books]
+      x-rate-limit: 10
+      x-owner:
+        team: shelf
+      parameters:
+        - in: query
+          name: ids
+          schema:
+            type: array
+            uniqueItems: true
+            items:
+              type: integer
+              minimum: 1
+            default: [7, 8]
+        - in: query
+          name: names
+          required: true
+          explode: false
+          schema:
+            type: array
+            items:
+              type: string
+              minLength: 2
+        - in: header
+          name: x-tags
+          schema:
+            type: array
+            items:
+              type: string
+              x-go-regex: '^[a-z]+$'
+            default: []
+        - in: query
+          name: flag
+          schema:
+            type: boolean
+        - in: query
+          name: ratio
+          schema:
+            type: number
+            minimum: 0.5
+            default: 1
+        - in: query
+          name: since
+          schema:
+            type: string
+            format: date-time
+        - in: query
+          name: note
+          schema:
+            type: string
+            x-go-pointer: true
+        - in: query
+          name: kind
+          schema:
+            $ref: '#/components/schemas/Kind'
+        - in: query
+          name: page
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        - in: query
+          name: isbn
+          schema:
+            type: string
+            maxLength: 10
+            pattern: '^[0-9]{10}$'
+        - in: query
+          name: count
+          schema:
+            $ref: '#/components/schemas/Count'
+        - in: query
+          name: shelved
+          schema:
+            $ref: '#/components/schemas/Shelved'
+        - in: query
+          name: wait
+          schema:
+            type: integer
+            x-go-type: time.Duration
+        - in: query
+          name: isbns
+          schema:
+            type: array
+            x-go-type: Isbns
+            items:
+              type: string
+              x-go-type: Isbn
+        - in: query
+          name: kinds
+          schema:
+            type: array
+            items:
+              allOf: [{$ref: '#/components/schemas/Kind'}]
+              description: a kind of the book
+      responses:
+        '200':
+          description: what the service got
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Seen'
+        default:
+          description: problem
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+    post:
+      tags: [books]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Book'
+          application/xml:
+            schema:
+              $ref: '#/components/schemas/Copy'
+      responses:
+        '200':
+          description: what the service got
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Seen'
+  /formats:
+    post:
+      tags: [books]
+      parameters:
+        - in: query
+          name: formats
+          schema:
+            type: array
+            items:
+              type: string
+              enum: [paper, audio]
+        - in: query
+          name: currency
+          schema:
+            type: string
+            format: iso4217-currency-code
+            enum: [USD, EUR]
+        - in: query
+          name: land
+          schema:
+            type: string
+            format: iso3166-alpha-3
+            enum: [DEU, FRA]
+        - in: query
+          name: lands
+          schema:
+            type: array
+            items:
+              type: string
+              format: iso3166-alpha-3
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                layout:
+                  type: string
+                  enum: [grid, list]
+                currencies:
+                  type: array
+                  items:
+                    type: string
+                    format: iso4217-currency-code
+                    enum: [USD, EUR]
+                sizes:
+                  type: array
+                  items:
+                    type: string
+                    enum: [s, m]
+                labels:
+                  type: object
+                  maxProperties: 2
+                sealed:
+                  type: object
+                  additionalProperties: false
+      responses:
+        "200":
+          description: the first format, in a header and in the body
+          headers:
+            x-format:
+              schema:
+                type: string
+                enum: [paper, audio]
+            x-formats:
+              description: all formats of the query, joined by commas, not sent for none
+              schema:
+                type: array
+                minItems: 1
+                items:
+                  allOf: [{$ref: '#/components/schemas/Kind'}]
+                  description: a format of the query
+            x-count:
+              description: the number of formats of the query, not sent for none
+              schema:
+                type: integer
+                x-go-omitempty: true
+            x-layout:
+              description: the layout of the body when it has one
+              schema:
+                type: string
+                x-go-pointer: true
+          content:
+            application/json:
+              schema:
+                type: string
+                enum: [paper, audio]
+        "400":
+          description: bad request
+  /books/{id}:
+    get:
+      tags: [books]
+      x-audience: external-public
+      security: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: the book
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Book"
+        "400":
+          description: bad id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "404":
+          description: no such book
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /racks:
+    get:
+      tags: [books]
+      description: a nil list or map body goes out empty, a nullable one as null; 304 has no body
+      security: []
+      parameters:
+        - in: query
+          name: kind
+          required: true
+          schema:
+            type: string
+            enum: [list, map, maybe, same]
+        - in: query
+          name: lot
+          required: true
+          schema:
+            type: string
+            x-go-type: string
+            x-go-type-string-parse: net/url.PathUnescape
+        - in: query
+          name: aisle
+          schema:
+            type: string
+            x-go-type: string
+            x-go-type-string-parse: parseAisle
+      responses:
+        "200":
+          description: a list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Rack"
+        "201":
+          description: a map
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  type: integer
+        "203":
+          description: a list that may be null
+          content:
+            application/json:
+              schema:
+                type: array
+                nullable: true
+                items:
+                  type: string
+        "304":
+          description: the content of a status without a body is left out
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Rack"
+        default:
+          description: problem
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /shelves/{shelf}:
+    # A parameter of the path: both operations get it.
+    parameters:
+      - in: path
+        name: shelf
+        required: true
+        schema:
+          type: string
+          minLength: 2
+    get:
+      tags: [shelves]
+      security:
+        - Token: []
+      responses:
+        "200":
+          description: the shelf
+          headers:
+            x-sign:
+              description: the service leaves it nil, so it is declared but not sent until the finisher sets it
+              schema:
+                type: string
+                x-go-pointer: true
+            x-trace:
+              description: a header, not the extension
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Seen"
+        "401":
+          description: who are you
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "403":
+          description: not yours
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+    put:
+      tags: [shelves]
+      security:
+        - Token: [shelves:write]
+        - Session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Book"
+      responses:
+        "200":
+          description: stored
+          headers:
+            x-sign:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Seen"
+        "400":
+          description: a bad book, signed for the reader
+          headers:
+            x-sign:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "401":
+          description: who are you
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "403":
+          description: not yours
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /members/{member}:
+    x-audience: component-internal
+    post:
+      tags: [members]
+      x-log:
+        fields:
+          body: {length: true}
+          headers: {count: true}
+          response.body.op: {value: true}
+      x-trace:
+        fields:
+          body: {length: true}
+          body.email: {value: false, hash: true}
+          response.body.op: {value: true}
+      parameters:
+        - in: path
+          name: member
+          required: true
+          schema:
+            type: string
+          x-log: {value: true}
+          x-trace: {value: true}
+        - in: header
+          name: x-request-id
+          schema:
+            type: string
+        - in: query
+          name: note
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Member"
+      responses:
+        "200":
+          description: what the service got
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Seen"
+        "404":
+          description: no such member
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+components:
+  securitySchemes:
+    Token:
+      type: http
+      scheme: bearer
+      x-go-type: Reader
+      x-scopes: [shelves:write]
+    Session:
+      type: apiKey
+      in: cookie
+      name: sid
+  schemas:
+    Kind:
+      type: string
+      enum: [paper, audio]
+    Count:
+      type: integer
+      minimum: 1
+      multipleOf: 3
+    Half:
+      type: number
+      multipleOf: 0.5
+    Shelved:
+      type: boolean
+      x-go-pointer: true
+    Title:
+      type: string
+      minLength: 2
+      pattern: '^[A-Z]'
+    Book:
+      type: object
+      required: [copies]
+      properties:
+        title:
+          $ref: '#/components/schemas/Title'
+          x-go-omitempty: true
+        copies:
+          type: integer
+          minimum: 1
+        lang:
+          type: string
+          default: en
+        secret:
+          type: string
+          writeOnly: true
+        pages:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+        shelves:
+          type: array
+          items:
+            type: array
+            uniqueItems: true
+            minItems: 1
+            items:
+              type: string
+              minLength: 1
+        author:
+          type: object
+          required: [name]
+          additionalProperties: false
+          properties:
+            name: {type: string, minLength: 2}
+            born: {type: integer, minimum: 1000}
+        editions:
+          type: array
+          uniqueItems: true
+          items: {$ref: '#/components/schemas/Edition'}
+        byLang:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/Edition'}
+        sets:
+          type: array
+          items:
+            type: array
+            items: {$ref: '#/components/schemas/Edition'}
+        labels:
+          type: object
+          minProperties: 1
+          maxProperties: 2
+          additionalProperties: {type: string, maxLength: 3}
+        weight: {type: number, multipleOf: 0.1}
+        # No type: an object and a list by their rules.
+        size:
+          required: [width]
+          properties:
+            width: {type: integer, minimum: 1}
+        slots:
+          items: {type: integer, minimum: 1}
+          maxItems: 2
+        rooms:
+          type: object
+          required: [main]
+          additionalProperties: {type: integer}
+        rows:
+          type: array
+          items:
+            type: object
+            minProperties: 1
+            additionalProperties: {type: integer, minimum: 1}
+        levels:
+          type: object
+          additionalProperties:
+            type: object
+            maxProperties: 1
+            additionalProperties: {type: string}
+        stock: {type: integer, multipleOf: 5}
+        half: {$ref: '#/components/schemas/Half'}
+        halves:
+          type: array
+          items: {$ref: '#/components/schemas/Half'}
+        mark: {type: string, pattern: '^[A-Z]{2}$'}
+        isbn: {type: string, x-go-type: Isbn}
+        related:
+          type: array
+          items: {type: string, x-go-type: Isbn}
+        none:
+          type: array
+          maxItems: 0
+          items: {type: string}
+        codes:
+          type: array
+          items: {type: string, pattern: '^[A-Z]{3}$'}
+        attrs:
+          type: object
+          required: [color]
+          properties:
+            color: {type: string, minLength: 2}
+            size: {type: integer}
+          additionalProperties: {type: string}
+        series: {$ref: '#/components/schemas/Series'}
+    Series:
+      type: object
+      required: [name]
+      maxProperties: 2
+      properties:
+        name: {type: string, minLength: 2}
+        next: {$ref: '#/components/schemas/Series'}
+        first: {$ref: '#/components/schemas/Book'}
+    Copy:
+      type: object
+      required: [copies]
+      xml: {name: copy}
+      properties:
+        copies: {type: integer, minimum: 1}
+        marks:
+          type: array
+          uniqueItems: true
+          items: {type: string}
+          default: [new]
+        stamps:
+          type: array
+          items: {type: string}
+          default: []
+    Edition:
+      type: object
+      required: [year]
+      additionalProperties: false
+      properties:
+        year: {type: integer, minimum: 1450}
+    Member:
+      type: object
+      required: [name, email]
+      properties:
+        name:
+          type: string
+          x-log: {value: {max: 2}}
+          x-trace: {value: true}
+        email:
+          type: string
+          format: email
+          x-log: {value: {mask: 2}, length: true}
+          x-trace: {value: {mask: 2}}
+        password:
+          type: string
+          format: password
+          x-log: {length: true}
+        notes:
+          type: object
+          additionalProperties:
+            type: string
+          x-log: {transform: keys}
+        card:
+          type: string
+          format: uuid
+          x-log: {value: true}
+        isbn:
+          type: string
+          x-go-type: Isbn
+          x-log: {value: {mask: 2}, length: true}
+        reader:
+          type: object
+          x-go-type: Reader
+          properties:
+            name: {type: string, x-log: {value: true}}
+        address:
+          type: object
+          properties:
+            city: {type: string, x-log: {value: true}}
+    Seen:
+      type: object
+      properties:
+        op:
+          type: string
+        ids:
+          type: array
+          items:
+            type: integer
+        names:
+          type: array
+          items:
+            type: string
+        tags:
+          type: array
+          items:
+            type: string
+        flag:
+          type: boolean
+        ratio:
+          type: number
+        since:
+          type: string
+        note:
+          type: string
+          x-go-pointer: true
+        kind:
+          type: string
+        page:
+          type: integer
+        title:
+          type: string
+          x-go-omitempty: true
+    Problem:
+      type: object
+      properties:
+        error:
+          type: string
+    Note:
+      type: object
+      properties:
+        text:
+          type: string
+          x-go-string-trimmable: true
+    Slot:
+      description: required properties that may be null
+      type: object
+      required: [place, mark, side]
+      properties:
+        place:
+          type: string
+          nullable: true
+        mark:
+          type: string
+          nullable: true
+          x-go-pointer: true
+        side:
+          type: string
+          nullable: true
+          enum: [left, right]
+    Rack:
+      description: a required list, map or bytes that is not nullable goes out empty, not as null
+      type: object
+      required: [tags, sizes, blob, notes]
+      properties:
+        tags:
+          type: array
+          items:
+            type: string
+        sizes:
+          type: object
+          additionalProperties:
+            type: integer
+        blob:
+          type: string
+          format: byte
+        notes:
+          type: array
+          nullable: true
+          items:
+            type: string
+        extra:
+          type: array
+          items:
+            type: string
+    Card:
+      description: a readOnly property is required in responses only
+      type: object
+      required: [id, title]
+      properties:
+        id:
+          type: string
+          readOnly: true
+          minLength: 3
+        title:
+          type: string
+    Time:
+      description: the Go type of a time; the time of shelf_lib.yml has it too
+      type: string
+      x-go-type: time.Time
+    ShelfCode:
+      description: the code of shelf_lib.yml under another name
+      $ref: 'shelf_lib.yml#/types/code'
+    Loan:
+      $ref: 'shelf_lib.yml#/types/loan'
+    Stamp:
+      type: object
+      required: [id]
+      properties:
+        id: {type: string, readOnly: true}
+    Tag:
+      type: object
+      properties:
+        id: {type: string}
+        name: {type: string}
+    StampedTag:
+      description: the readOnly of one part holds, whichever part comes first
+      allOf:
+        - $ref: '#/components/schemas/Stamp'
+        - $ref: '#/components/schemas/Tag'
+    TagStamped:
+      allOf:
+        - $ref: '#/components/schemas/Tag'
+        - $ref: '#/components/schemas/Stamp'
+    MarkedTag:
+      description: a part may only mark a property readOnly
+      allOf:
+        - $ref: '#/components/schemas/Tag'
+        - type: object
+          required: [id]
+          properties:
+            id: {readOnly: true}
+    NamedTag:
+      description: a part may require a property of another part
+      allOf:
+        - $ref: '#/components/schemas/Tag'
+        - type: object
+          required: [name]
+          properties:
+            note: {type: string}
+    Pack:
+      description: an allOf of a $ref and an object in place
+      allOf:
+        - $ref: '#/components/schemas/Plain'
+        - description: a part that only describes
+        - type: object
+          required: [count]
+          maxProperties: 5
+          properties:
+            count:
+              type: integer
+              maximum: 10
+            short:
+              description: a $ref with words beside it keeps its rules
+              allOf: [{$ref: '#/components/schemas/Short'}]
+            shorts:
+              type: array
+              items: {allOf: [{$ref: '#/components/schemas/Short'}], description: one of them}
+            copy: {$ref: '#/components/schemas/PlainCopy'}
+    Short: {type: string, maxLength: 3}
+    PlainCopy:
+      description: Plain under another name keeps its checks
+      allOf: [{$ref: '#/components/schemas/Plain'}]
+    Plain:
+      description: its v1 helper type has the name of the local copy
+      type: object
+      required: [text]
+      properties:
+        text:
+          type: string
+    Label:
+      description: checks of values that are not plain strings
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          x-go-pointer: true
+          minLength: 2
+        note:
+          type: string
+          x-go-pointer: true
+          minLength: 2
+        weight:
+          type: integer
+          x-go-pointer: true
+          minimum: 1
+        id:
+          type: string
+          format: uuid
+          minLength: 36
+          pattern: "^[0-9a-f-]+$"
+        stamp:
+          type: string
+          format: byte
+          minLength: 5
+          maxLength: 12
+        mails:
+          type: array
+          items:
+            type: string
+            format: email
+            maxLength: 5
+        none:
+          type: string
+          maxLength: 0
+        tag:
+          type: string
+          x-go-pointer: true
+          x-go-string-trimmable: true
+          maxLength: 3
+        shade:
+          type: string
+          nullable: true
+          enum: [dark, light]
+        fit:
+          type: string
+          enum: [slim, wide]
