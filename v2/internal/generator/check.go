@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
 	"regexp"
 	"slices"
 	"strconv"
@@ -464,6 +463,13 @@ func (generator *Generator) formatRules(swagger *openapi3.T, ops []operation) []
 	var errs []error
 	for _, v := range eachSchema(swagger, ops) {
 		s := v.ref.Value
+		// -compat does not validate the spec, and the bounds read only the
+		// form of OpenAPI 3.0, so the bound would be lost without a word.
+		if v.fresh && (s.ExclusiveMin.Value != nil || s.ExclusiveMax.Value != nil) {
+			errs = append(errs, fmt.Errorf("%s: a number in exclusiveMinimum or exclusiveMaximum is OpenAPI 3.1: "+
+				"write minimum or maximum with exclusiveMinimum or exclusiveMaximum: true", v.where))
+		}
+
 		if !v.fresh || generator.typee.hasXGoType(s) {
 			continue
 		}
@@ -475,10 +481,6 @@ func (generator *Generator) formatRules(swagger *openapi3.T, ops []operation) []
 
 		if generator.typed() && isSchemaType(s.Type, "string") && s.Format == "byte" && generator.regex(s) != nil {
 			errs = append(errs, fmt.Errorf("%s: a pattern of format byte is not checked, as the value holds the decoded bytes: drop the pattern", v.where))
-		}
-
-		if m := s.MultipleOf; generator.typed() && m != nil && !(*m > 0 && !math.IsInf(*m, 1)) {
-			errs = append(errs, fmt.Errorf("%s: multipleOf %v is not a number above 0", v.where, *m))
 		}
 	}
 

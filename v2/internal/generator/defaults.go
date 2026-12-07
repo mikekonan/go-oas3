@@ -186,15 +186,8 @@ func (generator *Generator) schemaDefault(s *openapi3.Schema) ([]any, bool, erro
 		value = values[0]
 	}
 
-	if err := s.VisitJSON(value); err != nil {
-		// The error of kin-openapi prints the whole schema and value.
-		if e, ok := errors.AsType[*openapi3.SchemaError](err); ok {
-			err = errors.New(e.Reason)
-		}
-
-		return nil, false, fmt.Errorf("default %v does not fit the schema: %w", s.Default, err)
-	}
-
+	// The format first: kin-openapi checks some formats too, with a text
+	// that changes between its versions.
 	if generator.formatRule(items) != nil {
 		for _, v := range values {
 			// The rule skips "", as every rule of ozzo does.
@@ -202,6 +195,15 @@ func (generator *Generator) schemaDefault(s *openapi3.Schema) ([]any, bool, erro
 				return nil, false, fmt.Errorf("default %q is not a valid %s", text, items.Format)
 			}
 		}
+	}
+
+	if err := s.VisitJSON(value); err != nil {
+		// The error of kin-openapi prints the whole schema and value.
+		if e, ok := errors.AsType[*openapi3.SchemaError](err); ok {
+			err = errors.New(e.Reason)
+		}
+
+		return nil, false, fmt.Errorf("default %v does not fit the schema: %w", s.Default, err)
 	}
 
 	return values, true, nil

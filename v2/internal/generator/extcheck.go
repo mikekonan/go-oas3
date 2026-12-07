@@ -213,7 +213,7 @@ func (generator *Generator) typeRules(swagger *openapi3.T, ops []operation) []er
 		object := len(s.Properties) > 0 || len(s.Required) > 0 || s.AdditionalProperties.Schema != nil ||
 			s.AdditionalProperties.Has != nil || s.MinProps > 0 || s.MaxProps != nil
 		list := s.Items != nil || s.MinItems > 0 || s.MaxItems != nil || s.UniqueItems
-		scalar := s.Min != nil || s.Max != nil || s.MultipleOf != nil || s.ExclusiveMin || s.ExclusiveMax ||
+		scalar := s.Min != nil || s.Max != nil || s.MultipleOf != nil || s.ExclusiveMin.IsTrue() || s.ExclusiveMax.IsTrue() ||
 			s.MinLength > 0 || s.MaxLength != nil || s.Pattern != "" || s.Format != ""
 		switch {
 		case object && !list && !scalar:

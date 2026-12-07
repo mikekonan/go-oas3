@@ -763,7 +763,7 @@ func (generator *Generator) multipleRule(v *openapi3.Schema) []jen.Code {
 // from x-go-type keeps its own range.
 func (generator *Generator) bounds(v *openapi3.Schema) []jen.Code {
 	low, high := v.Min, v.Max
-	lowEx, highEx := v.ExclusiveMin, v.ExclusiveMax
+	lowEx, highEx := v.ExclusiveMin.IsTrue(), v.ExclusiveMax.IsTrue()
 	if generator.typed() && isSchemaType(v.Type, "integer") && v.Format == "int32" && !generator.typee.hasXGoType(v) {
 		if low == nil || *low < math.MinInt32 {
 			low, lowEx = new(float64(math.MinInt32)), false
@@ -1605,8 +1605,8 @@ func matchesEmpty(expr string) bool {
 
 // excludesZero tells whether the numeric bounds of v reject zero.
 func excludesZero(v *openapi3.Schema) bool {
-	low := v.Min != nil && (*v.Min > 0 || *v.Min == 0 && v.ExclusiveMin)
-	high := v.Max != nil && (*v.Max < 0 || *v.Max == 0 && v.ExclusiveMax)
+	low := v.Min != nil && (*v.Min > 0 || *v.Min == 0 && v.ExclusiveMin.IsTrue())
+	high := v.Max != nil && (*v.Max < 0 || *v.Max == 0 && v.ExclusiveMax.IsTrue())
 
 	return low || high
 }

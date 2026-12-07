@@ -1,5 +1,5 @@
 # category: spec-shape
-# want: components.schemas.Crate.properties.weight: multipleOf 0 is not a number above 0
+# want: schema "Crate": multipleOf must be greater than zero
 openapi: 3.0.0
 info:
   title: t

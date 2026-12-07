@@ -22,8 +22,8 @@ func TestBounds(t *testing.T) {
 	}{
 		{name: "half", schema: openapi3.Schema{Min: new(2.5), Max: new(7.5)}, want: "v4.Min(3), v4.Max(7)"},
 		{name: "negative", schema: openapi3.Schema{Min: new(-7.5), Max: new(-2.5)}, want: "v4.Min(-7), v4.Max(-3)"},
-		{name: "exclusive half", schema: openapi3.Schema{Min: new(2.5), ExclusiveMin: true}, want: "v4.Min(3)"},
-		{name: "exclusive whole", schema: openapi3.Schema{Min: new(2.0), ExclusiveMin: true}, want: "v4.Min(2).Exclusive()"},
+		{name: "exclusive half", schema: openapi3.Schema{Min: new(2.5), ExclusiveMin: openapi3.ExclusiveBound{Bool: new(true)}}, want: "v4.Min(3)"},
+		{name: "exclusive whole", schema: openapi3.Schema{Min: new(2.0), ExclusiveMin: openapi3.ExclusiveBound{Bool: new(true)}}, want: "v4.Min(2).Exclusive()"},
 		{name: "max beyond int64", schema: openapi3.Schema{Min: new(0.0), Max: &big}, want: "v4.Min(0)"},
 		{name: "min beyond int64", schema: openapi3.Schema{Min: &big}, want: "v4.Min(math.MaxInt64).Exclusive()"},
 		{name: "number", schema: openapi3.Schema{Type: &openapi3.Types{"number"}, Min: new(2.5)}, want: "v4.Min(2.5)"},
