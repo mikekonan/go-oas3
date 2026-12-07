@@ -58,11 +58,22 @@ func (loader *Loader) Load() (*openapi3.T, error) {
 		},
 	))
 
+	var doc *openapi3.T
 	if remote {
-		return openapiLoader.LoadFromURI(u)
+		doc, err = openapiLoader.LoadFromURI(u)
+	} else {
+		doc, err = openapiLoader.LoadFromFile(loader.config.SwaggerAddr)
 	}
 
-	return openapiLoader.LoadFromFile(loader.config.SwaggerAddr)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := check(doc); err != nil {
+		return nil, err
+	}
+
+	return doc, nil
 }
 
 // client adds headers to the requests that go to the scheme and host of

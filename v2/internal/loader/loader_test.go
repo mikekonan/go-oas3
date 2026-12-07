@@ -94,3 +94,55 @@ func TestRemoteSpecReadsNoFiles(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+// TestCheck: kin-openapi matched keys without case and did not read query
+// or additionalOperations. A spec that relied on the old reading stops
+// instead of making other code.
+func TestCheck(t *testing.T) {
+	const head = "openapi: 3.0.3\ninfo: {title: t, version: 1.0.0}\n"
+	tests := []struct {
+		name string
+		spec string
+		want string
+	}{
+		{
+			name: "schema key in another case",
+			spec: "paths: {}\ncomponents:\n  schemas:\n    Parcel:\n      type: object\n" +
+				"      properties:\n        code: {type: string, MaxLength: 3}\n",
+			want: "components.schemas.Parcel.properties.code: write maxLength, not MaxLength",
+		},
+		{
+			name: "parameter key in another case",
+			spec: "paths:\n  /parcels:\n    get:\n      parameters:\n" +
+				"        - {name: page, In: query, schema: {type: integer}}\n" +
+				"      responses: {\"200\": {description: ok}}\n",
+			want: "paths./parcels.get.parameters.0: write in, not In",
+		},
+		{
+			name: "query operation",
+			spec: "paths:\n  /parcels:\n    query:\n      responses: {\"200\": {description: ok}}\n",
+			want: "paths./parcels: query and additionalOperations are OpenAPI 3.2",
+		},
+		{
+			name: "property named like a key",
+			spec: "paths: {}\ncomponents:\n  schemas:\n    Parcel:\n      type: object\n" +
+				"      properties:\n        MaxLength: {type: integer}\n",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "spec.yaml")
+			if err := os.WriteFile(path, []byte(head+tt.spec), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			_, err := New(&configurator.Config{SwaggerAddr: path}).Load()
+			switch {
+			case tt.want == "" && err != nil:
+				t.Fatalf("Load() = %v, want no error", err)
+			case tt.want != "" && (err == nil || !strings.Contains(err.Error(), tt.want)):
+				t.Fatalf("Load() = %v, want %q", err, tt.want)
+			}
+		})
+	}
+}
